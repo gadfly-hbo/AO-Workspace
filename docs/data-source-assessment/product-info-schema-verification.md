@@ -1,5 +1,9 @@
 # 商品信息底表空表 Schema 核验报告
 
+> **历史快照定位（2026-12-02 追加说明，原始核验内容未篡改）**：本报告记录的是 **v1 时期、main schema 恰好 13 张表** 的商品域核验结果，当时两处 `source_kind` 仍为商品来源硬编码 CHECK。
+> 此后 002 新增 5 张渠道表并扩展两处值域，003 又移除两处硬编码 CHECK、改由 `control/source_registry.yaml` 管理。
+> **当前状态**请见 [商品域回归核验报告](./product-info-schema-regression.md)、[全库 18 表核验报告](./channel-brand-shop-account-schema-verification.md) 与 [渠道底表结构 v1 收尾说明](./channel-brand-shop-account-schema-closeout.md)。
+
 - 核验时间：2026-12-02
 - 数据库：`/Users/huangbo/Dev/Audience-Operation-Workspace/data/aow.duckdb`
 - DuckDB 版本：1.4.4

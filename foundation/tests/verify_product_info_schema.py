@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""只读核验商品信息底表空表 Schema。
+"""只读核验商品域底表结构（商品域回归核验）。
 
 只读取 DuckDB 元数据并执行 SELECT COUNT(*)；不写入数据库、不读取真实业务文件。
 依据：docs/data-source-assessment/product-info-table-design.md（字段设计已确认）。
+
+定位：本脚本是**商品域回归核验**，不是全库核验。
+  * 只断言商品域 13 张表存在且结构零漂移；允许其他数据域（渠道、画像、经营、模型）新增表。
+  * 003 迁移后 source_kind 不再有硬编码枚举 CHECK，来源值域由 control/source_registry.yaml 管理。
+  * 全库 18 表权威核验见 verify_channel_brand_shop_account_schema.py。
 """
 from __future__ import annotations
 
@@ -12,10 +17,28 @@ import sys
 from pathlib import Path
 
 import duckdb
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB = ROOT / "data" / "aow.duckdb"
-DEFAULT_REPORT = ROOT / "docs" / "data-source-assessment" / "product-info-schema-verification.md"
+DEFAULT_REPORT = ROOT / "docs" / "data-source-assessment" / "product-info-schema-regression.md"
+REGISTRY_PATH = ROOT / "control" / "source_registry.yaml"
+
+PRODUCT_DOMAIN_TABLE_COUNT = 13
+SOURCE_KIND_COLUMNS = ("meta_ingestion_batch", "meta_ingestion_source_file")
+
+
+def load_source_registry(path: Path = REGISTRY_PATH) -> dict:
+    """读取全仓库唯一来源白名单权威文件。"""
+    with open(path, encoding="utf-8") as f:
+        reg = yaml.safe_load(f)
+    if not isinstance(reg, dict) or not reg.get("sources"):
+        raise ValueError(f"来源白名单格式不正确: {path}")
+    return reg
+
+
+def enabled_source_kinds(reg: dict) -> set[str]:
+    return {s["source_kind"] for s in reg["sources"] if s.get("enabled")}
 
 # (字段名, 类型, 是否可空, 默认值)
 C = lambda n, t, null=False, default=None: (n, t, null, default)
@@ -33,7 +56,7 @@ EXPECTED = {
             C("created_at", TS, False, CT), C("updated_at", TS, False, CT),
         ],
         "pk": ("ingestion_id",), "fks": [], "uniques": [],
-        "checks": ["source_kindIN('product360')", "statusIN('pending','running','success','failed','rolled_back')"],
+        "checks": ["statusIN('pending','running','success','failed','rolled_back')"],
     },
     "meta_source_file": {
         "columns": [
@@ -54,7 +77,7 @@ EXPECTED = {
             (("source_file_id",), "meta_source_file", ("source_file_id",)),
         ],
         "uniques": [],
-        "checks": ["source_kindIN('product360','product_wide_lookup')", "parse_statusIN('pending','success','failed')"],
+        "checks": ["parse_statusIN('pending','success','failed')"],
     },
     "meta_ingestion_error": {
         "columns": [
@@ -231,10 +254,11 @@ def verify(db: Path) -> tuple[bool, list[str], dict]:
             "SELECT table_name FROM duckdb_tables() WHERE schema_name='main' ORDER BY table_name"
         ).fetchall()]
         info["actual_tables"] = actual_tables
-        if set(actual_tables) != set(ORDER):
-            errors.append(f"main 表集合不一致: extra={set(actual_tables)-set(ORDER)}, missing={set(ORDER)-set(actual_tables)}")
-        if len(actual_tables) != 13:
-            errors.append(f"main 表数量={len(actual_tables)}，期望 13")
+        missing = set(ORDER) - set(actual_tables)
+        if missing:
+            errors.append(f"商品域表缺失: {sorted(missing)}")
+        info["extra_tables"] = sorted(set(actual_tables) - set(ORDER))
+        info["product_domain_table_count"] = len([t for t in ORDER if t in actual_tables])
 
         cols = con.execute(
             "SELECT table_name, column_index, column_name, data_type, is_nullable, column_default "
@@ -252,6 +276,11 @@ def verify(db: Path) -> tuple[bool, list[str], dict]:
             cons.setdefault(t, {}).setdefault(ctype, []).append(text)
 
         for t in ORDER:
+            if t not in actual_tables:
+                errors.append(f"{t} 不存在")
+                info["tables"][t] = {"columns": [], "column_count": 0}
+                info["counts"][t] = None
+                continue
             exp = EXPECTED[t]
             actual_cols = by_table.get(t, [])
             exp_cols = [(n, ty, null, d) for n, ty, null, d in exp["columns"]]
@@ -313,10 +342,43 @@ def verify(db: Path) -> tuple[bool, list[str], dict]:
         if snap.get("valid_month") != ("DATE", True):
             errors.append(f"product_attr_snapshot.valid_month 应为 DATE 可空，实际 {snap.get('valid_month')}")
 
+        # 003 后：source_kind 不得再有硬编码枚举 CHECK，且必须为 VARCHAR NOT NULL
+        sk_checks = [(t, tx) for t, ct, tx in constraints if ct == "CHECK" and "source_kind" in tx]
+        if sk_checks:
+            errors.append(f"仍存在 source_kind 硬编码 CHECK（003 应已移除）: {sk_checks}")
+        sk_defs = {}
+        for t in SOURCE_KIND_COLUMNS:
+            cm = {n: (ty, null) for n, ty, null, _ in by_table.get(t, [])}
+            sk_defs[t] = cm.get("source_kind")
+            if cm.get("source_kind") != ("VARCHAR", False):
+                errors.append(f"{t}.source_kind 应为 VARCHAR NOT NULL，实际 {cm.get('source_kind')}")
+
+        # 控制面唯一来源白名单
+        registry_info: dict = {}
+        try:
+            reg = load_source_registry()
+            kinds = enabled_source_kinds(reg)
+            registry_info = {
+                "path": str(REGISTRY_PATH.relative_to(ROOT)),
+                "registry_version": reg.get("registry_version"),
+                "enabled_source_kinds": sorted(kinds),
+                "database_hardcoded_check": reg.get("enforcement", {}).get("database_hardcoded_check"),
+            }
+            for k in ("product360", "product_wide_lookup"):
+                if k not in kinds:
+                    errors.append(f"控制面白名单缺少启用的商品域来源: {k}")
+            if reg.get("enforcement", {}).get("database_hardcoded_check") is not False:
+                errors.append("控制面 enforcement.database_hardcoded_check 应为 false")
+        except Exception as e:
+            errors.append(f"无法读取来源白名单 {REGISTRY_PATH}: {type(e).__name__}: {e}")
+
         info["special_checks"] = {
             "dim_product.brand_code": dp.get("brand_code"),
             "meta_source_file_has_ingestion_id": "ingestion_id" in [n for n, *_ in by_table.get("meta_source_file", [])],
             "product_attr_snapshot.valid_month": snap.get("valid_month"),
+            "source_kind_hardcoded_checks": sk_checks,
+            "source_kind_definitions": sk_defs,
+            "source_registry": registry_info,
         }
     finally:
         con.close()
@@ -325,12 +387,14 @@ def verify(db: Path) -> tuple[bool, list[str], dict]:
 
 def write_report(path: Path, ok: bool, errors: list[str], info: dict) -> None:
     lines = [
-        "# 商品信息底表空表 Schema 核验报告",
+        "# 商品域底表结构回归核验报告",
         "",
         f"- 核验时间：2026-12-02",
         f"- 数据库：`{info['db']}`",
         f"- DuckDB 版本：{info['duckdb_version']}",
         f"- 核验方式：只读元数据＋`SELECT COUNT(*)`；未写入数据库。",
+        f"- 核验定位：**商品域回归核验**（13 张商品域表结构零漂移）；允许其他数据域新增表。",
+        f"- 历史证据：13 表时期的 v1 核验见 `product-info-schema-verification.md`（未篡改）。",
         f"- 总体结果：**{'PASS' if ok else 'FAIL'}**",
         "",
         "## 1. 表存在性与记录数",
@@ -341,7 +405,9 @@ def write_report(path: Path, ok: bool, errors: list[str], info: dict) -> None:
     for t in ORDER:
         cnt = info["counts"].get(t)
         lines.append(f"| `{t}` | {cnt} | {'PASS' if cnt == 0 else 'FAIL'} |")
-    lines += ["", f"main 表数量：{len(info['actual_tables'])}；期望 13。", ""]
+    lines += ["", f"商品域表存在数：{info.get('product_domain_table_count')}／13。",
+              f"main 实际表数量：{len(info['actual_tables'])}（商品域 13＋其他数据域）。",
+              f"其他数据域表（允许存在，不在本脚本断言范围）：{info.get('extra_tables')}。", ""]
     lines += ["## 2. 字段与约束核验", ""]
     for t in ORDER:
         lines.append(f"- `{t}`：字段数 {info['tables'][t]['column_count']}；字段顺序/类型/可空性/默认值、PK、FK、UNIQUE、CHECK 已比对。")
@@ -352,12 +418,15 @@ def write_report(path: Path, ok: bool, errors: list[str], info: dict) -> None:
     lines.append(f"- `product_attr_snapshot.valid_month`：{sc['product_attr_snapshot.valid_month']}（期望 ('DATE', True)）")
     lines.append("- `meta_ingestion_source_file` 复合主键：`(ingestion_id, source_file_id)`。")
     lines.append("- 可空复合外键：`meta_ingestion_error.source_file_id`、`lookup_source_file_id` 允许 NULL；非空时关联批次文件。")
+    lines.append(f"- `source_kind` 硬编码 CHECK：{sc.get('source_kind_hardcoded_checks')}（期望 []，003 已移除）")
+    lines.append(f"- `source_kind` 列定义：{sc.get('source_kind_definitions')}（期望两处均为 ('VARCHAR', False)）")
+    lines.append(f"- 控制面来源白名单：{sc.get('source_registry')}")
     lines += ["", "## 4. 错误清单", ""]
     if errors:
         lines += [f"- {e}" for e in errors]
     else:
         lines.append("- 无。")
-    lines += ["", "## 5. 边界", "", "- 未执行 INSERT/COPY/CTAS；未写入任何业务或元数据记录。", "- 未读取真实业务文件用于导入。", "- 所有 13 张表 COUNT(*) = 0。", ""]
+    lines += ["", "## 5. 边界", "", "- 未执行 INSERT/COPY/CTAS；未写入任何业务或元数据记录。", "- 未读取真实业务文件用于导入。", "- 商品域 13 张表 COUNT(*) = 0（当前为空表阶段）。", "- 未修改 `foundation/sql/001_product_info_schema.sql`。", "- 本脚本不限制全库表数量；其他数据域新增表不会导致商品域回归失败。", ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
