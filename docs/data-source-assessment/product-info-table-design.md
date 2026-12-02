@@ -480,3 +480,6 @@ IP、下单尺码段、主尺码段、产品分组、产品分组编码、产品
 - Git 忽略：`data/aow.duckdb`、`*.duckdb.wal`、`*.duckdb.tmp` 均被根 `.gitignore` 忽略。
 - 方言差异：未发现 DuckDB 1.4.4 与已确认设计的约束支持差异；未删除或改名任何已确认字段/约束。
 - 数据写入：无。未执行 INSERT/COPY/CTAS，未读取真实业务文件用于导入。
+
+> **当前状态补充（2026-12-02，003 之后）**：本节是 v1 时期 13 表的历史核验结果，原文保留。此后 main schema 已扩展为 **18 张表**（新增 5 张渠道主体表），且 `meta_ingestion_batch.source_kind` 与 `meta_ingestion_source_file.source_kind` 的硬编码枚举 CHECK 已由 003 移除，统一为 `VARCHAR NOT NULL`，来源值域改由 [`control/source_registry.yaml`](../../control/source_registry.yaml) 管理。
+> 商品域 13 张表的字段、字段顺序、类型、可空性、默认值、主外键、UNIQUE 与其他 CHECK **零漂移**；`verify_product_info_schema.py` 已改造为商品域回归核验（不再限制全库表数量），当前结果 **PASS**，见 [商品域回归核验报告](./product-info-schema-regression.md)。本文档的商品字段设计本身未变更。

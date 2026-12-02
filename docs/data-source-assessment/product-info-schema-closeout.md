@@ -53,3 +53,15 @@
 - 面料词典、廓形值域、FAB 预测时点可用性和 group_tag 当前无值不阻塞空表结构收尾，但阻塞后续模型正式验收。
 - 未修改历史 Archive 项目，未修改前端 Demo。
 - 未提交 DuckDB 数据库、WAL、原始 ZIP、XLSX、CSV 或任何真实业务数据。
+
+## 4. 当前状态补充（2026-12-02，渠道 v1 与 003 之后）
+
+本文档第 1—3 节是**商品域 v1（13 表）时期的历史收尾记录，原文保留未篡改**。此后发生的变化：
+
+- main schema 由 13 张表扩展为 **18 张表**（新增 `ods_channel_shop_account_raw`、`dim_brand`、`dim_shop`、`dim_channel_account`、`rel_shop_account`），全部仍为 0 行。
+- 002 曾扩展两处 `source_kind` 值域；**003 已移除这两处硬编码 CHECK**，两列统一为 `VARCHAR NOT NULL`，来源值域改由 [`control/source_registry.yaml`](../../control/source_registry.yaml) 管理。
+- `verify_product_info_schema.py` 已从「全库只能 13 表」改造为**商品域回归核验**，允许其他数据域新增表；商品域字段与约束严格检查全部保留，当前 **PASS**。
+- 商品域 13 张表结构零漂移；001 文件未修改。
+- 真实数据清洗、导入与验收仍然后置；人群画像、经营事实、匹配与模型表尚未建设。
+
+当前权威记录见 [渠道底表结构 v1 收尾说明](./channel-brand-shop-account-schema-closeout.md)。
