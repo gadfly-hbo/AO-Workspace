@@ -113,6 +113,8 @@ data/**/*.feather
 data/**/*.arrow
 
 # --- 验证临时文件、截图与 Playwright 依赖 ---
+# .local/ 是工程规范指定的 RED/GREEN 证据与复核隔离目录（见 docs/engineering-workflow.md §5.1）
+.local/
 tmp/
 temp/
 .tmp/
