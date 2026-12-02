@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --primitive-pine-950: 0.24 0.035 174;
+    --primitive-pine-700: 0.43 0.07 174;
+    --primitive-pine-100: 0.94 0.025 164;
+    --primitive-mist-50: 0.978 0.006 150;
+    --primitive-mist-100: 0.955 0.008 150;
+
+    --background: var(--primitive-mist-50);
+    --foreground: var(--primitive-pine-950);
+    --card: 0.995 0.002 150;
+    --card-foreground: var(--primitive-pine-950);
+    --popover: 0.995 0.002 150;
+    --popover-foreground: var(--primitive-pine-950);
+    --primary: var(--primitive-pine-700);
+    --primary-foreground: 0.985 0.006 150;
+    --secondary: var(--primitive-pine-100);
+    --secondary-foreground: 0.35 0.055 174;
+    --muted: var(--primitive-mist-100);
+    --muted-foreground: 0.47 0.02 170;
+    --accent: var(--primitive-pine-100);
+    --accent-foreground: 0.35 0.055 174;
+    --destructive: 0.55 0.19 25;
+    --destructive-foreground: 0.985 0.006 25;
+    --border: 0.895 0.012 150;
+    --input: 0.895 0.012 150;
+    --ring: 0.55 0.085 174;
+    --radius: 0.625rem;
+    --sidebar-background: 0.955 0.014 164;
+    --sidebar-foreground: 0.34 0.028 174;
+    --sidebar-primary: var(--primitive-pine-700);
+    --sidebar-primary-foreground: 0.985 0.006 150;
+    --sidebar-accent: 0.91 0.035 164;
+    --sidebar-accent-foreground: 0.3 0.055 174;
+    --sidebar-border: 0.875 0.016 154;
+    --sidebar-ring: var(--ring);
+
+    --score-a: oklch(0.58 0.115 164);
+    --score-b: oklch(0.66 0.13 78);
+    --score-c: oklch(0.56 0.17 28);
+    --shadow-soft: 0 12px 32px oklch(0.28 0.025 170 / 0.055);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+    box-sizing: border-box;
+  }
+  html {
+    min-width: 320px;
+    background: oklch(var(--background));
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+    font-family: "Aptos", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  button, a, input, textarea, select {
+    font: inherit;
+  }
+  button, [role="button"], a {
+    cursor: pointer;
+  }
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 3px solid oklch(var(--ring) / 0.34);
+    outline-offset: 2px;
+  }
+  ::selection {
+    color: oklch(0.25 0.04 174);
+    background: oklch(0.87 0.06 164);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
