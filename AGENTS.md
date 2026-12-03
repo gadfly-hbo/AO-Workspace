@@ -47,9 +47,11 @@
 
 详见[规范 §5](docs/engineering-workflow.md#5-独立复核与工程完成)与[§6](docs/engineering-workflow.md#6-git-与-ci-的精简节奏)。
 
-## 子代理路由
+## Agent 分工与路由
 
-- 实现任务交给 `SDD·TDD 实现者`，独立复核交给 `SDD·TDD 独立复核者`
-- 复核不得用内置 general-purpose / Explore 顶替独立复核者
-- 主 agent 只做规格起草、发单与验收：不代为实现，不自我复核
-- 子代理开工前先读本文件与工程规范；项目规则优先于子代理内置指令
+- **PM Agent（主 agent）**：只做规格起草、任务分解与发单、进度跟踪、组织独立复核与验收；不代为实现，不自我复核。写入范围限于 `AGENTS.md`、`README.md`、`docs/`、`openspec/` 等文档路径，不写实现代码、DDL 与控制面配置
+- **执行 Agent＝Qoder 本体**：实现任务直接发单给 Qoder，**不再路由到其 `SDD·TDD 实现者` 子 agent**；Qoder 按规格实施、验证并回执
+- **独立复核 Agent＝Qoder 的 `SDD·TDD 独立复核者` 子 agent**：Qoder 完成实施后，调用其对固定候选做独立复核；复核在独立、聚焦的上下文中进行，复核者不得参与候选任何部分的实现，源文件只读、临时文件只写 `.local/`
+- 复核不得用内置 general-purpose / Explore 顶替独立复核者；PM 与 Qoder 的自检、接口互查均不替代独立复核
+- **派单方式**：PM→Qoder 的所有派单与交流信息一律标准 prompt 成稿、由用户转交，Qoder 回执经用户带回，零散表述不构成派单；prompt 要素与必要性说明见[规范 §2 派单方式](docs/engineering-workflow.md#2-角色与分工)（单一权威）
+- 各 Agent（含 Qoder 本体与复核子代理）开工前先读本文件与工程规范；项目规则优先于子代理内置指令
