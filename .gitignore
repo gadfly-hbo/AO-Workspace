@@ -157,3 +157,9 @@ pnpm-debug.log*
 !skills/**
 !src/**
 !public/**
+
+# --- 系统垃圾文件重排除 ---
+# 必须置于上方「明确保留」负向块之后：!docs/**、!skills/** 会把 .DS_Store 重新纳入，
+# 末位规则才能压过负向保留（git 取最后匹配的规则）。
+.DS_Store
+._*
