@@ -1,6 +1,6 @@
 # result · pm-qoder-collaboration
 
-2026-12-03 · 执行：PM Agent（规格与记录）／Qoder（Git 交付） · 状态：第三轮复验 PASS，Git 交付完成（PR #3 待合并授权）
+2026-12-03 · 执行：PM Agent（规格与记录）／Qoder（Git 交付与合并） · 状态：**已合并 main（squash `87ba02b`），变更工程收口**
 
 ## v0.1 实际交付
 
@@ -24,7 +24,7 @@
 3. **UTF-8 编码（AC-5 部分）：PASS**——四份文件均通过 UTF-8 读取校验，无乱码。
 4. **引用完整性（AC-5 部分）：PASS**——README 新增链接目标均真实存在；规范 §12 新增锚点 `#2-角色与分工` 与 §2 标题一致；AGENTS.md 既有规范锚点未改动。
 5. **结构核验脚本：不适用**（无 DDL／数据变更，未运行，不记 PASS）。
-6. **Git 提交／推送：NOT_RUN**（当时）——后续见「Git 交付」节。
+6. **Git 提交／推送：NOT_RUN**（当时）——后续见「Git 交付与合并」节。
 
 ## 首轮独立复核：FAIL（2026-12-03，Qoder 调用 `SDD·TDD 独立复核者`，全量档）
 
@@ -77,29 +77,32 @@
 - **AC-1～AC-9 全矩阵重核 9/9 PASS**（未沿用前两轮任何 PASS）。
 - 第二轮 B-2／S-2／S-3 均实测修复，G-3～G-6 全部落地；**0 阻断、0 应修**。
 - v0.2→v0.3 增量：AGENTS.md 与规范各仅 1 行替换、README 0 行变化。
-- 新建议（均不阻断，转入遗留）：G-7（派单方式段升小标题以精确锚定）、G-8（spec 未决问题处加前向指针）、G-9（允许修改路径显式列 bootstrap 目录）、G-10（本文件措辞收窄，已随本次状态更新落实）、G-11（状态行 09:47 原话内联或标注摘要）。
+- 新建议（均不阻断，转入遗留）：G-7（派单方式段升小标题以精确锚定）、G-8（spec 未决问题处加前向指针）、G-9（允许修改路径显式列 bootstrap 目录）、G-10（本文件措辞收窄，已落实）、G-11（状态行 09:47 原话内联或标注摘要）。
 - 复核者更正一处引用：第二轮 review.md 将「不改写已确认部分」引为 `openspec/README.md:34`，实测应为 `:55`（历史事实保留 `:59`）；冻结原文未改，已在第三轮段更正。
 - PASS 边界：仅为独立复核结论，不代替工程检查／Git 推送／产品验收。
 
-## Git 交付：已完成（2026-12-03，Qoder 执行；PM 已独立核验）
+## Git 交付与合并：已完成（2026-12-03，Qoder 执行；PM 独立核验）
 
-- 前置门：第三轮 PASS 满足，按用户 09:47 授权执行（范围＝工作分支提交、推送、开 PR，**不含合并 main**）。
-- 分支 `docs/pm-qoder-collaboration`（从 `bce2fff` 建，无分叉）；提交 **`a2240b9`**（`a2240b94ea59302da0ba4ba316b65c7e2e4d0a8b`，2026-12-03 10:47 +0800）。
-- 提交内容：恰为 **8 份文件**（3 份修改文档＋5 份 openspec md），819 行新增、35 行删除；逐文件 add（未用 `git add -A`），**无 `.DS_Store`、无 `data/`、无 `.local/`**（Qoder 双重核对，PM 以 `git show --stat a2240b9` 独立复核一致）。
-- 已推送并设跟踪；**PR #3**：https://github.com/gadfly-hbo/AO-Workspace/pull/3 ——PM 以 `gh pr view` 核验：state **OPEN**、base `main`、head `docs/pm-qoder-collaboration`、mergedAt＝null。
-- `main` 未被改动：本地与 `origin/main` 仍同为 `bce2fff`（PM 已核）。
-- 本次状态更新（第三轮 PASS 与交付事实入记录）由 Qoder 追加提交至同分支，PR #3 随之更新；不改变已复核候选的实质内容。
+- 前置门：第三轮 PASS 满足，按用户 09:47 授权执行（范围＝工作分支提交、推送、开 PR，不含合并 main）。
+- 分支 `docs/pm-qoder-collaboration`（从 `bce2fff` 建，无分叉）；主提交 **`a2240b9`**（2026-12-03 10:47 +0800）：恰为 **8 份文件**（3 份修改文档＋5 份 openspec md），逐文件 add（未用 `git add -A`），**无 `.DS_Store`、无 `data/`、无 `.local/`**（Qoder 双重核对，PM 以 `git show --stat` 独立复核一致）。
+- 收尾提交 **`d0ad844`**：仅本文件的第三轮 PASS 与交付事实记录更新（提交前 Qoder 核 diff 确认纯记录更新，已复核候选实质内容未动）。
+- **PR #3**：https://github.com/gadfly-hbo/AO-Workspace/pull/3 ——**MERGED**，mergedAt＝2026-12-03T03:39:37Z（11:39 +0800）。
+- **squash 合并提交 `87ba02b`**（用户 2026-12-03 11:37 原话「确认合并」授权；主题与三轮复核正文保留，合并前核验：PR 含两提交、文件清单恰为 8 份、main 无分叉）。
+- 本地 `main` 已快进 `bce2fff..87ba02b`；远端与本地工作分支均已删除，残留跟踪引用已 prune。
+- **PM 独立核验**：`git log` 显示 main＝`87ba02b`；`git rev-parse main origin/main` 一致；`gh pr view 3` 显示 MERGED、mergeCommit＝`87ba02b`；`git ls-remote` 确认工作分支已删。
+- 本节合并事实与 spec「确认记录」的 11:37 条目为合并后补记，随下一变更（G-2）一并提交，不影响已合并候选内容。
 
 ## 未验证项与限制（交付说明必须带出，规范 §5.2）
 
-- **授权原话真实性＝NOT_PROVED**：四条原话对应对话发生在 PM 会话，仓库内无独立可核验副本。
-- **`engineering-workflow-bootstrap` 完整独立复核＝NOT_RUN**：属另一变更，仅事实性陈述经核对（全部属实）；**不得因 bundled 进同一 PR 视为已复核**。
+- **授权原话真实性＝NOT_PROVED**：原话对应对话发生在 PM 会话，仓库内无独立可核验副本。
+- **`engineering-workflow-bootstrap` 完整独立复核＝NOT_RUN**：已随合并入库，但从未被独立复核，**不得因 bundled 视为已复核**。
 - 变异测试、DDL 核验脚本、UI／Demo 门：**不适用**（纯文档、无 DDL）。
-- **合并 main＝NOT_RUN**：squash 合并须用户另行授权。
 - 范围外既有实现的合规性：未判定。
+- 产品验收：由用户对固定候选作出；用户已授权合并（11:37），按规范 Git 合并不自动代替产品验收，如有异议随时回退评估。
 
 ## 遗留建议与后续点
 
-- 随下一任务处理：G-2（`.gitignore` 负向规则修复，出 spec）、G-7／G-8／G-9／G-11（文档措辞与锚点级建议，不阻断）。
+- 随下一任务处理：G-2（`.gitignore` 负向规则修复，出 spec）、G-7／G-8／G-9／G-11（文档措辞与锚点级建议，不阻断）；本文件的合并补记与 spec 11:37 条目随该变更一并提交。
 - 后续独立变更：进度双写收编（AGENTS.md 单源）、补 `requirements.txt`（规范 §8.3）。
-- 产品验收：由用户对 PR #3 的固定候选作出；工程检查、独立复核、Git 推送已分别记录，均不代替产品验收。
+- 仓库既有遗留（非本变更范围）：`feat/product-info-schema-v1`、`feat/channel-brand-shop-account-schema-v1` 两个旧分支（PR #1／#2 遗留）未清理；`docs/.DS_Store`、`skills/.DS_Store` 仍未跟踪（G-2 未修）。
+- 变更历程归档：三轮复核（FAIL→FAIL→PASS）、8 份文件入库、PR #3 已合并、main 已快进至 `87ba02b`。本记录归档后不再更新，后续修正由新变更承接。

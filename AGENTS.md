@@ -53,5 +53,5 @@
 - **执行 Agent＝Qoder 本体**：实现任务直接发单给 Qoder，**不再路由到其 `SDD·TDD 实现者` 子 agent**；Qoder 按规格实施、验证并回执
 - **独立复核 Agent＝Qoder 的 `SDD·TDD 独立复核者` 子 agent**：Qoder 完成实施后，调用其对固定候选做独立复核；复核在独立、聚焦的上下文中进行，复核者不得参与候选任何部分的实现，源文件只读、临时文件只写 `.local/`
 - 复核不得用内置 general-purpose / Explore 顶替独立复核者；PM 与 Qoder 的自检、接口互查均不替代独立复核
-- **派单方式**：PM→Qoder 的所有派单与交流信息一律标准 prompt 成稿、由用户转交，Qoder 回执经用户带回，零散表述不构成派单；prompt 要素与必要性说明见[规范 §2 派单方式](docs/engineering-workflow.md#2-角色与分工)（单一权威）
+- **派单方式**：PM→Qoder 的所有派单与交流信息一律标准 prompt 成稿、由用户转交，Qoder 回执经用户带回，零散表述不构成派单；prompt 要素与必要性说明见[规范 §2.1 派单方式](docs/engineering-workflow.md#21-派单方式)（单一权威）
 - 各 Agent（含 Qoder 本体与复核子代理）开工前先读本文件与工程规范；项目规则优先于子代理内置指令
