@@ -40,9 +40,13 @@ def main() -> None:
     writable["access"]["read_only"] = False
     expect_rejection(writable, "允许写入")
 
-    duplicate = copy.deepcopy(valid)
-    duplicate["assets"].append(copy.deepcopy(duplicate["assets"][0]))
-    expect_rejection(duplicate, "重复资产")
+    duplicate_id = copy.deepcopy(valid)
+    duplicate_id["assets"].append(dict(duplicate_id["assets"][0], table="dim_product_duplicate"))
+    expect_rejection(duplicate_id, "重复资产：asset_id 重复")
+
+    duplicate_table = copy.deepcopy(valid)
+    duplicate_table["assets"].append(dict(duplicate_table["assets"][0], asset_id="product_style_duplicate"))
+    expect_rejection(duplicate_table, "重复资产：表名重复")
 
     ods = copy.deepcopy(valid)
     ods["assets"][0]["table"] = "ods_product360_info_kv"
