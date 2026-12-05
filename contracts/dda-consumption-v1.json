@@ -1,0 +1,16 @@
+{
+  "consumption_id": "ao-workspace",
+  "consumption_version": "1.0.0",
+  "contract_id": "domain-data-contract",
+  "supported_major": 1,
+  "required_access": {
+    "read_only": true
+  },
+  "required_assets": [
+    "product_style",
+    "product_attr_snapshot",
+    "channel_account",
+    "portrait_context",
+    "audience_portrait_fact"
+  ]
+}

@@ -1,0 +1,893 @@
+{
+ "manifest": "clear-and-restore-record",
+ "change_id": "product-repository-bootstrap",
+ "generated_at": "2026-12-05T11:11:22+08:00",
+ "order": "先清除，再重建",
+ "clear": {
+  "git_head": "c9009234eca0db0cfdaacadf0c9b5010b7ff626b",
+  "git_write_operations": false,
+  "dda_written": false,
+  "archived_count": 67,
+  "business_data": [
+   {
+    "path": "tmp/channel_mock/aow_mock.duckdb",
+    "size": 14168064,
+    "sha256": "f573685d5df0df2c0c6c8e2da1c676d90098c2da11014330516ba437d90f36b7",
+    "deleted_without_archive": true,
+    "deleted_at": "2026-12-05T11:06:12+08:00",
+    "raw_source_in_dda": "data/raw/_incoming/channel/品牌渠道店铺账号等信息表.xlsx",
+    "raw_source_sha256": "a9a10fbdab3f9c5ce28827086007d6f935836fe5164d871d31bd3439169373ca",
+    "note": "首次运行因脚本内手敲哈希有误而保留；改为从 DDA 接收清单与 AO 归档证据取哈希核对一致后删除"
+   }
+  ],
+  "deleted_count": 79,
+  "deleted_by_kind": {
+   "JUNK_DS_STORE": 3,
+   "NOT_IN_HEAD_ARCHIVE": 67,
+   "TRACKED_IDENTICAL_IN_HEAD": 8,
+   "BUSINESS_DATA_DERIVED": 1
+  },
+  "deleted_bytes": 19050958,
+  "pruned_empty_dirs": 43,
+  "local_dangling_symlinks_removed": [
+   ".local/g1_review_close2/mirror/Audience Operation Workspace/数据源接收/20261203_统一人群画像底表/01_原始只读",
+   ".local/g1_review_close2/mutmirror/Audience Operation Workspace/数据源接收/20261203_统一人群画像底表/01_原始只读",
+   ".local/g1_review_p002/mirror/Audience Operation Workspace/数据源接收/20261203_统一人群画像底表/01_原始只读",
+   ".local/g1_review_s2/wbroot/Audience Operation Workspace/数据源接收/20261203_统一人群画像底表/01_原始只读"
+  ],
+  "root_entries_after": [
+   ".git",
+   ".local"
+  ],
+  "status": "PASS"
+ },
+ "local_archive": {
+  "root": ".local/legacy/pre-rebuild-20261205/",
+  "count": 67,
+  "bytes": 4718643,
+  "manifest": ".local/legacy/pre-rebuild-20261205/MANIFEST.json",
+  "manifest_status": "PASS",
+  "note": "归档已随 .local/ 整体删除；未进入 Git 的旧内容不再可恢复，Git HEAD 跟踪过的旧文件仍留在 Git 历史中",
+  "removed_at": "2026-12-05T12:38:28+08:00",
+  "status": "REMOVED",
+  "removed_by": "用户 2026-12-05 追加要求：清除干净，以免 agent 误读"
+ },
+ "restore": {
+  "generated_at": "2026-12-05T11:06:35+08:00",
+  "count": 6,
+  "items": [
+   {
+    "path": "contracts/dda-consumption-v1.json",
+    "size": 342,
+    "sha256": "3cb3212e0ce0127c9051c95cc848e0e58d4da6138cd4b62d549b93abda1b1868",
+    "restored_from": ".local/legacy/pre-rebuild-20261205/contracts/dda-consumption-v1.json"
+   },
+   {
+    "path": "src/ao_workspace/__init__.py",
+    "size": 192,
+    "sha256": "98509660e3aed8621db0134808e57430f1c858efc11c82f7031abbc6cf3f83d7",
+    "restored_from": ".local/legacy/pre-rebuild-20261205/src/ao_workspace/__init__.py"
+   },
+   {
+    "path": "src/ao_workspace/data_contract.py",
+    "size": 3679,
+    "sha256": "b79be50f248d9377fa8ee9177afdf22453a51c05c0785c267bbc22294d564730",
+    "restored_from": ".local/legacy/pre-rebuild-20261205/src/ao_workspace/data_contract.py"
+   },
+   {
+    "path": "tests/consumer/verify_dda_contract.py",
+    "size": 1805,
+    "sha256": "c17a72bac529190eeb37327b745a327d85d137a3b78a80bafc3898b256ba0a7d",
+    "restored_from": ".local/legacy/pre-rebuild-20261205/tests/consumer/verify_dda_contract.py"
+   },
+   {
+    "path": "tests/consumer/verify_repository_boundary.py",
+    "size": 10898,
+    "sha256": "d56e5048b60c5aa52a7563ed600b1cb2b192e26c01a3ce5bf2ed7d7e87acb6a2",
+    "restored_from": ".local/legacy/pre-rebuild-20261205/tests/consumer/verify_repository_boundary.py"
+   },
+   {
+    "path": "docs/contracts/product-input-mapping-v1.md",
+    "size": 27496,
+    "sha256": "d61ef8e8b7a11ad62cf79f35c83f7781d5d7e837b18de46f66391dee266c9a63",
+    "restored_from": ".local/legacy/pre-rebuild-20261205/docs/contracts/product-input-mapping-v1.md",
+    "removed_after_restore_at": "2026-12-05T12:38:28+08:00",
+    "removed_reason": "用户 2026-12-05 追加要求清除干净；数据产品后续重新启动"
+   }
+  ]
+ },
+ "deleted_files": [
+  {
+   "path": ".DS_Store",
+   "kind": "JUNK_DS_STORE",
+   "size": 10244,
+   "sha256": "bc8ee81d9d395eff4eabc8b929ec5dfbbb2b9a42aef06ce9e2645b6c5158cb69",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": false
+  },
+  {
+   "path": ".gitignore",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2600,
+   "sha256": "ab17b0599f217ecbdef6b485bd16e36ea377f823a0523cc432df1a1c8208870f",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "AGENTS.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2829,
+   "sha256": "cde2a861df365beb0e524c3b718eb9f9a7ef490bb4b8cc4b4ab651ed00947ed0",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "Audience Operation Workspace/.migration-work/inbox/DDA第三轮补收回执.txt",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 12495,
+   "sha256": "81612d9005977e555fafd8f1276ecc20f52d2f8cf94c3b79db64b982a0c8e0c9",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "Audience Operation Workspace/.migration-work/inbox/DDA第二轮补迁接收回执.txt",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 11136,
+   "sha256": "87a6b79ac31833a0a38d325d41c270362bb44cd2235c52317350cb0ed6233fc7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "Audience Operation Workspace/.migration-work/inbox/截屏2026-12-04 23.41.20.png",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 67843,
+   "sha256": "38424380376a7cd980b1312d481339fad2a77dca97cea1035419206929c0ce77",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "Audience Operation Workspace/migration-output/MIGRATION-RESULT.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3708,
+   "sha256": "7bc0bdeda89d9cc6b19c542f5dab34ab76a5dd902e77443dd638e9f64a1ff925",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "Audience Operation Workspace/数据库底表设计开发流程与核心要点总结.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 19578,
+   "sha256": "287cc0cf87cada232acd4ab4e89ed36efa2bbb3939b543167fcfcf34a4c2c17e",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "README.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1686,
+   "sha256": "18bfac231b0cc2f90bad6e355fa50fa209b3d453ac16a9bccab8b05265217e06",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "contracts/dda-consumption-v1.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 342,
+   "sha256": "3cb3212e0ce0127c9051c95cc848e0e58d4da6138cd4b62d549b93abda1b1868",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "data/raw/.gitkeep",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "docs/contracts/product-input-mapping-v1.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 27496,
+   "sha256": "d61ef8e8b7a11ad62cf79f35c83f7781d5d7e837b18de46f66391dee266c9a63",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "docs/engineering-workflow.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4833,
+   "sha256": "7a39e8e63f39ede12e2d2fdafd2d5d63592ab7046ca7fa1846abc46101dcbaa2",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "docs/product-architecture.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3025,
+   "sha256": "988255853e3c1e2a859618e44c67e3563ef3d841f4dfd7791274232c2b6723a6",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/.DS_Store",
+   "kind": "JUNK_DS_STORE",
+   "size": 6148,
+   "sha256": "8953f22e69426d0b4e052df04ccd12800912a0c10c9907ae0ef9e959f11395a0",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": false
+  },
+  {
+   "path": "openspec/README.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3414,
+   "sha256": "47e6ccd4faf93d3c7326ace23ce4816ecd85f30f0dd1712058faf5b9a3876ce5",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/evidence/dda-receipt-recheck.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1923316,
+   "sha256": "a9f4a0fd1ee1c7ced7b4c52d0540d02308d34f785e6a145076ec9372d8727a37",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/evidence/deleted-files-manifest.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1585451,
+   "sha256": "90e7075ee7714612921dc65fa00b8db83cef1e47b732ef5af954a20783a7391a",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/evidence/final-tree-manifest.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 54145,
+   "sha256": "d12c0977d1d24035ceeba434b13ee989566b380ba179aa6c20749683fea480c8",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/evidence/process-cleanup-manifest.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 600713,
+   "sha256": "d1e3a4bb106df4b08e7502aeeedc0a9c7a011cebd6bd99176e5d6feaf2918ba7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/evidence/prototype-archive-manifest.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 14859,
+   "sha256": "372ff3701553edccccea37cc504d482840d9f74ca9fc658c380a91812e1acd2b",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/evidence/retained-files-manifest.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 27158,
+   "sha256": "dd1f7f1202711bd680183070c318c95748381f8c3ec96a04e33d9fdb4f15fbbd",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/result.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 18387,
+   "sha256": "51a01edda368853d6c53185e6e43d7833e6cf5e4779e0f7086e72891725a69fa",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/ao-legacy-cleanup/spec.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 7117,
+   "sha256": "8e11e4aef33996a0beacdeacc1eb16ddebbec29acfc883a89fb98ee91e5fae60",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/dda-ao-decoupling/result.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3543,
+   "sha256": "8ca2b14780e8f5ea5f2184c274aaa197844961acdfc9c4605af5f689376f0c66",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/dda-ao-decoupling/spec.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2787,
+   "sha256": "0dc2056b0a821bdc6eb3f2c56a0523d0084488d450549dd07225de9f146faad7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/engineering-workflow-bootstrap/result.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 1542,
+   "sha256": "99ddcd9b3aca42950322000182f53607fa4c18ec873932c55c1ab5827f13048d",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "openspec/changes/engineering-workflow-bootstrap/spec.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 1818,
+   "sha256": "8c6ea0e5ae73a5e53f70a328f735af72d850adbfc8b7d580e8e7848b3d7c3e06",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "openspec/changes/gitignore-dsstore-fix/result.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 6975,
+   "sha256": "dcae1262717c6071c09c9ebd25a1cc6bac7e2c5ea2c0bb932cdb90cc96f13b49",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "openspec/changes/gitignore-dsstore-fix/review.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 15683,
+   "sha256": "b801c311ee86cc28cdc49858c72ca77faaa7813f2dc089c43636275e8fbc7fd6",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "openspec/changes/gitignore-dsstore-fix/spec.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 7001,
+   "sha256": "a9d4b480e807409d6281a8021e6d63dee0edd491c44acea704a42313bed52d9c",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "openspec/changes/pm-qoder-collaboration/result.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 11210,
+   "sha256": "52b7d6256fa7a9f14213f0ddda1b920217c548b4130d81dad8c7b050522c6e9a",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "openspec/changes/pm-qoder-collaboration/review.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 91830,
+   "sha256": "02732446a02334372861618ba0898f30864030414b038bc615f42c2afb5af9bb",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "openspec/changes/pm-qoder-collaboration/spec.md",
+   "kind": "TRACKED_IDENTICAL_IN_HEAD",
+   "size": 12627,
+   "sha256": "ba652569fb607e903e0837bb4f2293a783319119b88c607a02984b8eda69f6d9",
+   "removed": "file",
+   "head_recoverable": true,
+   "archived": false
+  },
+  {
+   "path": "src/ao_workspace/__init__.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 192,
+   "sha256": "98509660e3aed8621db0134808e57430f1c858efc11c82f7031abbc6cf3f83d7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "src/ao_workspace/data_contract.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3679,
+   "sha256": "b79be50f248d9377fa8ee9177afdf22453a51c05c0785c267bbc22294d564730",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tests/.DS_Store",
+   "kind": "JUNK_DS_STORE",
+   "size": 6148,
+   "sha256": "184bc6cc6c231c091a8df9602f1d6cf887d895f494e681a33c77739d718b1146",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": false
+  },
+  {
+   "path": "tests/consumer/verify_dda_contract.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1805,
+   "sha256": "c17a72bac529190eeb37327b745a327d85d137a3b78a80bafc3898b256ba0a7d",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tests/consumer/verify_repository_boundary.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 10898,
+   "sha256": "d56e5048b60c5aa52a7563ed600b1cb2b192e26c01a3ce5bf2ed7d7e87acb6a2",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_mock/fill_mock.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 8262,
+   "sha256": "78b37c610dcf1005f8ee6d58333240ebf8fc234bf2a90caba1899643e98e12f2",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_mock/fill_summary.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 909,
+   "sha256": "eefdfa350f8b39b890504b185b63a9f949bdecb404682c15ea8378c605c51901",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_mock/inspect_mock.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 14141,
+   "sha256": "82116be3b7cdf279cc46b682ef720fac487c0402c40fe9c27e4e48e37dc10e39",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_mock/inspection.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 7938,
+   "sha256": "0e00e72b717f39493cd9377db9029c9e5e428b594e1fdf423f4ae46f3e319251",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/baseline_18_before_003.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 55322,
+   "sha256": "4edd5a681463a1e10066b0f2020d5ac95dfb574d116c6b0f141249eb44a6668e",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/baseline_product_verification.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3158,
+   "sha256": "63a186a38a9537028939a2ee76e3e35b9b1aa97729bf60ac240f926343172ab1",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/column_census.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 22431,
+   "sha256": "4b1b868a5be5f9b14575b03389f30c464851e83fdb8eb6dd6ff6b7ba952f140a",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/dryrun003_after.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 54967,
+   "sha256": "b7e44d60d7d8330fa73a493c94bed716bea146fecee8e6a5109799f27f02517d",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/dryrun_full.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4623,
+   "sha256": "b56b2bc7286a4d799abcec3b13a65e3fe19550e94fee8c458b4a9829ca89d62d",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/dryrun_product.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4227,
+   "sha256": "7bf8da6686282371b4c56a175203cf3d8e515cc62d1ef476cc02c5e967cc373a",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/dryrun_verification.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4034,
+   "sha256": "3eb37b616f9f7215bdadb39ccc2c2b6548338c108930a0565fe5cbad47cfb0fa",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/green_channel.log",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 712,
+   "sha256": "1b6e060f8364cd01fe5760b9cac8f1e763a6ca720df6c31ea112742abc240563",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/green_full_003.log",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 712,
+   "sha256": "1b6e060f8364cd01fe5760b9cac8f1e763a6ca720df6c31ea112742abc240563",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/green_product_003.log",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 556,
+   "sha256": "22d63e306698ba97978995e7075e6900d2cd659b6f85e68f942fcc27476e18cd",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe10_placeholders.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2119,
+   "sha256": "0a4ec7981790f092e7405cae222e1e8fde73f3496c7849822e09bde99c621283",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe11_counts.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2246,
+   "sha256": "3e6652f90a619ba2147459b7e667bab040173b5045d34b5b7f6159e11129c20f",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe1_structure.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1637,
+   "sha256": "fa8a095e5e8c2f2b4b9e2eb6640ff5ab9955f8f59b9f21a344a2c590230558d4",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe2_census.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2179,
+   "sha256": "fbd3f013ef4941f53e69c7d7b0b1dd82fa33e26135889fa7d460f17cc21d1cca",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe3_relations.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3436,
+   "sha256": "589ef14874651c1320cd9a0e7b904bd1304677e9300879f5cc99146fd577fe85",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe4_values.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 2990,
+   "sha256": "8236a22367b38168c9dab253ba581a137ccf14deca19872a2eb73012042f4b11",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe5_grain.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 5632,
+   "sha256": "10d33e9a7e821026ec025cfa4972485b65a1819865deb8c0b672a70a5e7ec100",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe6_semantics.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4282,
+   "sha256": "c3188b4f664faf0243bba34c6af1fb5601eff84453efe399ca5b682d525872b7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe7_detail.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4893,
+   "sha256": "4c39a56de52c50066d5106db1f1d5d29221d5640953d39f3d752dc692123e395",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe8_final.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3132,
+   "sha256": "0e4c531de9c82df55ce62bdc09e7df9b3c0865bbcd9eebe87b9d87a344fe860e",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/probe9_geo.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1520,
+   "sha256": "5766460f61348162a25bf00ccc44360fa1aea0698b1bd510664cd10c8a8e78e0",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/product_after_002.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3894,
+   "sha256": "d953e8d4661f2d51826473f6ee3e7908d13e2813fcef8fd24d690f51d5f5fc39",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/red_channel.log",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 3631,
+   "sha256": "870a2636392e064b7cfd187faf669fa32d695154af5d16ccfac4029e0fdc4582",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/red_channel_verification.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 7005,
+   "sha256": "a30a0ce35e1f631808e57453c51c20d2ecc227accb8c3b6b3b9269b3f0a401e5",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/red_full_003.log",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1388,
+   "sha256": "1d61f8f64d9a918e6fa03f24622497cd5b75286ce2208aec4889b3456d09856b",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/red_full_003.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 5611,
+   "sha256": "4c2580694aa9e96cbd055623716be8008622f9c8477e0041bf1d1ec2211f6da4",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/red_product_003.log",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 1251,
+   "sha256": "06ed4a40868bcc38c1d292be47add39b53fd099b1ebfd613084a4341e3f6721d",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/red_product_003.md",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 5215,
+   "sha256": "815b196a9d74d4a194f539fdac9c9c24d57b74d244b81e91425a16fac2844ecd",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/rel.json",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 20,
+   "sha256": "b06fca9358565bf9c42a0bf548710b7da0f721f6224dadf16441ceef229b8a12",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/run_003.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4351,
+   "sha256": "3a313f5fb1c06c54bfe5ae810ca074c00b50d3c6211c219267042d7e5a67e5e7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/update_doc_v3.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 8750,
+   "sha256": "7d53bb9f897a9825714238841be774fcc0600776d28edf6b01cc1d6c0ea4a781",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/update_doc_v3b.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 17854,
+   "sha256": "f10ba0303bc62adf7c55c94ef85a92672349bbb96edc220c918d07d15525ed46",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/update_docs_003.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 13211,
+   "sha256": "09d6a6f94b0cf6b4e3cfd3e2455618cce55c22ce50f8bdeb55a56483a119aa51",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/verify_doc.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4037,
+   "sha256": "36a0ac71618f8215d0b30ddfefbf42cd0ef38b427cb440c26c2ee31d6bb88b3c",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_probe/verify_doc_v2.py",
+   "kind": "NOT_IN_HEAD_ARCHIVE",
+   "size": 4357,
+   "sha256": "5225b1b5563965a9f4235f3e20976a2512d467ef669e474e831406a613f1869d",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": true
+  },
+  {
+   "path": "tmp/channel_mock/aow_mock.duckdb",
+   "kind": "BUSINESS_DATA_DERIVED",
+   "size": 14168064,
+   "sha256": "f573685d5df0df2c0c6c8e2da1c676d90098c2da11014330516ba437d90f36b7",
+   "removed": "file",
+   "head_recoverable": false,
+   "archived": false
+  }
+ ],
+ "followup_removal": {
+  "requested_at": "2026-12-05T12:38:28+08:00",
+  "request": "清除干净，以免agent误读，后续建数据产品，会重新启动",
+  "removed_active_file": {
+   "path": "docs/contracts/product-input-mapping-v1.md",
+   "size": 27496,
+   "sha256": "d61ef8e8b7a11ad62cf79f35c83f7781d5d7e837b18de46f66391dee266c9a63"
+  },
+  "removed_local_directory": {
+   "path": ".local/",
+   "files": 264,
+   "bytes": 36916880,
+   "by_area": {
+    "(root)": {
+     "files": 1,
+     "bytes": 10244
+    },
+    "ao-cleanup-stage": {
+     "files": 1,
+     "bytes": 6657
+    },
+    "ao-cleanup-stage/deleted": {
+     "files": 32,
+     "bytes": 13392742
+    },
+    "ao-cleanup-stage/logs": {
+     "files": 22,
+     "bytes": 33906
+    },
+    "ao-cleanup-stage/minimal": {
+     "files": 22,
+     "bytes": 207816
+    },
+    "ao-cleanup-stage/rebuild": {
+     "files": 2,
+     "bytes": 24648
+    },
+    "ao-cleanup-stage/recheck": {
+     "files": 11,
+     "bytes": 3448982
+    },
+    "ao-cleanup-stage/snapshots": {
+     "files": 5,
+     "bytes": 14261831
+    },
+    "ao-cleanup-stage/tools": {
+     "files": 12,
+     "bytes": 117855
+    },
+    "legacy/ao-product-prototype": {
+     "files": 83,
+     "bytes": 634605
+    },
+    "legacy/migration-prompts": {
+     "files": 5,
+     "bytes": 41442
+    },
+    "legacy/pre-rebuild-20261205": {
+     "files": 68,
+     "bytes": 4736152
+    }
+   },
+   "removed_files": 264,
+   "removed_symlinks": 0,
+   "removed_dirs": 58
+  },
+  "ds_store_swept": [
+   ".DS_Store"
+  ],
+  "root_entries_after": [
+   ".git",
+   ".gitignore",
+   "AGENTS.md",
+   "README.md",
+   "contracts",
+   "docs",
+   "openspec",
+   "src",
+   "tests"
+  ]
+ }
+}

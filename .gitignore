@@ -1,165 +1,75 @@
-# ------------------------------------------------------------------
-# Audience Operation Workspace (AO-Workspace) — root .gitignore
-# 目标：只排除依赖、构建产物、凭据、真实业务数据与临时验证文件；
-#       源码（前端 / SQL / Python / MCP / Skill）与 docs 方案文档必须纳入版本管理。
-# ------------------------------------------------------------------
+# AO · 人群运营工作台 — 根 .gitignore
+# 只排除依赖、构建产物、凭据、真实业务数据与本地工作区；
+# 契约、规范、源码与测试必须纳入版本管理。
 
 # --- macOS / 编辑器 ---
 .DS_Store
-.DS_Store?
 ._*
 .AppleDouble
-.LSOverride
-Thumbs.db
+.idea/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
-.idea/
 *.swp
-*.swo
 *~
-
-# --- Node 依赖与构建产物 ---
-node_modules/
-jspm_packages/
-.pnp
-.pnp.js
-.yarn/*
-!.yarn/patches
-!.yarn/releases
-!.yarn/plugins
-!.yarn/versions
-
-dist/
-dist-ssr/
-build/
-out/
-.output/
-.vite/
-.turbo/
-.nuxt/
-.next/
-.swc/
-storybook-static/
-*.tsbuildinfo
 
 # --- Python 缓存与虚拟环境 ---
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
 .venv/
 venv/
-ENV/
-env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.dmypy.json
 .coverage
-.coverage.*
-coverage.xml
 htmlcov/
-.tox/
-.nox/
 *.egg-info/
-.eggs/
-pip-wheel-metadata/
 
-# --- 密钥、凭据与环境变量 ---
+# --- Node 依赖与构建产物（前端与工具链） ---
+node_modules/
+dist/
+dist-ssr/
+build/
+.out/
+.output/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# --- 密钥与凭据 ---
 .env
 .env.*
 !.env.example
-!.env.template
 *.pem
 *.key
-*.p12
-*.pfx
-*.keystore
 credentials.json
-credentials/
 secrets/
-secrets.*
 service-account*.json
 .netrc
-.npmrc
-.pypirc
-.htpasswd
-auth.json
 
-# --- 数据库与本地数据文件 ---
+# --- 真实业务数据：仓库不保存原始导出、领域数据库、清洗产物与模型工件 ---
 *.duckdb
 *.duckdb.wal
-*.duckdb.tmp
-*.ddb
 *.db
-*.db-journal
 *.sqlite
 *.sqlite3
-*.sqlite-journal
-*.mdb
-*.accdb
-*.parquet.tmp
+*.parquet
+*.xlsx
+*.xls
+*.csv
+*.mhtml
+*.mht
+*.jsonl
+*.feather
+*.arrow
 
-# --- 真实业务数据：data/raw/ 只保留目录占位 ---
-data/raw/*
-!data/raw/.gitkeep
-data/**/*.csv
-data/**/*.xlsx
-data/**/*.xls
-data/**/*.jsonl
-data/**/*.feather
-data/**/*.arrow
-
-# --- 验证临时文件、截图与 Playwright 依赖 ---
-# .local/ 是工程规范指定的 RED/GREEN 证据与复核隔离目录（见 docs/engineering-workflow.md §5.1）
+# --- 本地工作区：归档、证据、RED/GREEN 现场与临时文件，不入 Git ---
 .local/
 tmp/
 temp/
-.tmp/
-.playwright/
-ms-playwright/
-playwright-report/
-playwright/.cache/
-test-results/
-blob-report/
-screenshots/
-screenshot/
-__screenshots__/
-.visual-regression/
-baseline-screenshots/
-*.screenshot.png
-*-snapshot.png
 *.tmp
-*.temp
 *.bak
 *.orig
 *.rej
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# --- 工具临时工作区 ---
-**/.planning-inputs/docx-view/
-.cache/
-.pytest_cache/
-
-# --- 明确保留（防止被上面的宽泛规则误伤） ---
-!docs/**
-!control/**
-!foundation/sql/**
-!foundation/src/**
-!foundation/mcp/**
-!foundation/tests/**
-!skills/**
-!src/**
-!public/**
-
-# --- 系统垃圾文件重排除 ---
-# 必须置于上方「明确保留」负向块之后：!docs/**、!skills/** 会把 .DS_Store 重新纳入，
-# 末位规则才能压过负向保留（git 取最后匹配的规则）。
-.DS_Store
-._*

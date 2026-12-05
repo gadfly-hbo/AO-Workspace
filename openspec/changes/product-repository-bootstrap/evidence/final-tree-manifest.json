@@ -1,0 +1,139 @@
+{
+ "manifest": "final-tree-manifest",
+ "change_id": "product-repository-bootstrap",
+ "generated_at": "2026-12-05T12:40:43+08:00",
+ "note": "路径相对 AO 根；本清单文件自身（openspec/changes/product-repository-bootstrap/evidence/final-tree-manifest.json）无法收录自己的哈希，计入 file_count。仓库内无 .local/。",
+ "active_tree": {
+  "file_count": 16,
+  "bytes": 78581,
+  "files": [
+   {
+    "path": ".gitignore",
+    "size": 1135,
+    "sha256": "a29320638ff5e33af799d3869798daeaf2bafaf59bd24aba6241efb1de0ed058"
+   },
+   {
+    "path": "AGENTS.md",
+    "size": 2959,
+    "sha256": "9643189d078bd2c13778961134251e877c7fe6f7b3342214d36cb31dff44c645"
+   },
+   {
+    "path": "README.md",
+    "size": 1930,
+    "sha256": "356ad83eb81f2f5a82c04a3b127e16ab73b84d3e0b99b88da5f056205712e728"
+   },
+   {
+    "path": "contracts/dda-consumption-v1.json",
+    "size": 342,
+    "sha256": "3cb3212e0ce0127c9051c95cc848e0e58d4da6138cd4b62d549b93abda1b1868"
+   },
+   {
+    "path": "docs/collaboration/dda-collaboration.md",
+    "size": 3829,
+    "sha256": "166b9028a54ebe84a1f1709e64b8963c520ecd44d288f26b51d0a91a72e14478"
+   },
+   {
+    "path": "docs/engineering-workflow.md",
+    "size": 6716,
+    "sha256": "77a51daefa6e9309637853b3d131b778300a45748a4c8cc0f77786ddb7b38e64"
+   },
+   {
+    "path": "docs/product-architecture.md",
+    "size": 4506,
+    "sha256": "6fb8945113cf9228f36241283406442992caeb40746ea7d0e7485e5c1c1fc479"
+   },
+   {
+    "path": "openspec/README.md",
+    "size": 2222,
+    "sha256": "16ebe729b0ea7f97fbced60fe5d5fe92357dd013863c5ac85cf3e6b36aeb1b1f"
+   },
+   {
+    "path": "openspec/changes/product-repository-bootstrap/evidence/clear-and-restore-record.json",
+    "size": 27052,
+    "sha256": "9cbc0b19ee79abeedcc0f894a54f720d003c9186729f8602ab63f8355d165a78"
+   },
+   {
+    "path": "openspec/changes/product-repository-bootstrap/result.md",
+    "size": 6586,
+    "sha256": "229a868f5352b17e042788d9dc86d2a8f58cfc47aa17a033ea38ca15fcd57314"
+   },
+   {
+    "path": "openspec/changes/product-repository-bootstrap/spec.md",
+    "size": 4800,
+    "sha256": "57d901408d293a6e4e07e5c61ec902883268af846bb323f7fd7c767de0dae6f5"
+   },
+   {
+    "path": "src/ao_workspace/__init__.py",
+    "size": 192,
+    "sha256": "98509660e3aed8621db0134808e57430f1c858efc11c82f7031abbc6cf3f83d7"
+   },
+   {
+    "path": "src/ao_workspace/data_contract.py",
+    "size": 3679,
+    "sha256": "b79be50f248d9377fa8ee9177afdf22453a51c05c0785c267bbc22294d564730"
+   },
+   {
+    "path": "tests/consumer/verify_dda_contract.py",
+    "size": 1805,
+    "sha256": "c17a72bac529190eeb37327b745a327d85d137a3b78a80bafc3898b256ba0a7d"
+   },
+   {
+    "path": "tests/consumer/verify_repository_boundary.py",
+    "size": 10828,
+    "sha256": "c54a5f959e27a804e0fa7b556d99f822ae23b66531741d55a5a6f25e696d2efe"
+   }
+  ],
+  "directories": [
+   "contracts",
+   "docs",
+   "docs/collaboration",
+   "openspec",
+   "openspec/changes",
+   "openspec/changes/product-repository-bootstrap",
+   "openspec/changes/product-repository-bootstrap/evidence",
+   "src",
+   "src/ao_workspace",
+   "tests",
+   "tests/consumer"
+  ],
+  "symlinks": [],
+  "note": "16 个骨架文件（含本清单自身）；不含 Finder 随时可能生成的 .DS_Store（已被 .gitignore 忽略）"
+ },
+ "local_directory_present": false,
+ "git": {
+  "head": "c9009234eca0db0cfdaacadf0c9b5010b7ff626b",
+  "branch": "main",
+  "git_write_operations_performed": false,
+  "status_porcelain_counts_readonly": {
+   " D": 116,
+   " M": 5,
+   "??": 6
+  }
+ },
+ "acceptance": {
+  "boundary": {
+   "exit_code": 0,
+   "result": "PASS",
+   "scanned_files": 17,
+   "violations": 0,
+   "violation_counts": {},
+   "self_test_pass": true,
+   "self_test_cleanup_verified": true
+  },
+  "contract": {
+   "exit_code": 0,
+   "result": "PASS",
+   "contract_id": "domain-data-contract",
+   "contract_version": "1.0.0",
+   "consumption_version": "1.0.0",
+   "available_assets": 18,
+   "rejection_cases": 5,
+   "dependency": "contract-file-only"
+  },
+  "compileall": {
+   "exit_code": 0,
+   "interpreter": "/usr/bin/python3 3.9.6（python 不在 PATH）",
+   "pycache_in_worktree": 0
+  }
+ }
+}
