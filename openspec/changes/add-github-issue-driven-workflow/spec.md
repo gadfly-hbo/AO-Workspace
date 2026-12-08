@@ -21,3 +21,10 @@
   - `AGENTS.md`
   - `openspec/changes/add-github-issue-driven-workflow/{spec,review,result}.md`
 - **不做事项**：本变更仅更新流程规范，暂不在 GitHub 实际批量创建 Phase 1–4 Issues（待用户明确指令后再拆解发布）；不运行未经授权的 `git commit` / `git push`。
+
+---
+
+## 3. 范围修订（v1.1 · 2026-12-08）
+
+- **用户确认原话**：“开发流程规范里面增加一条，issue开发完成后，最终要返回到你这边来进行issue关闭。你作为PM-agent，负责issue发布及接受回执关闭。”（2026-12-08）
+- **新增验收标识 `ISSUE-FLOW-04`**：在 `docs/engineering-workflow.md`（升至 v4.2）与 `AGENTS.md` 中明确主会话即 **PM-Agent**，负责统一发布 GitHub Issues、接收所有执行方（含外部 Agent）的交付回执并核验关闭 Issue，执行方不得自行关闭 Issue。
