@@ -16,7 +16,7 @@ AO（Audience Operation Workbench，人群运营工作台）是人群运营方�
 
 ## 工作方式
 
-主会话承接项目管理：起草规格，经用户确认后派发 `SDD·TDD 实现者` 子 agent 实现，再派发 `SDD·TDD 独立复核者` 子 agent 复核；满足小改动条件时由主会话直做。流程、复核分档与前端门禁见 [工程规范](docs/engineering-workflow.md)。
+主会话承接项目管理：起草规格与 UI Demo，经用户确认后拆解为垂直切片任务发布至 GitHub Issues（可由当前会话或其他 Agent 领取推进），领取后派发 `SDD·TDD 实现者` 子 agent 实现、再派发 `SDD·TDD 独立复核者` 子 agent 复核；满足小改动条件时由主会话直做。流程、Issue 领取规则、复核分档与前端门禁见 [工程规范](docs/engineering-workflow.md)。
 
 ## 硬约束
 
