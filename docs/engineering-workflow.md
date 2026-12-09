@@ -1,6 +1,6 @@
 # AO 工程规范
 
-版本 v4.3 · 2026-12-09 · 人群运营工作台（双模一体数据与 Agent 产品仓库）开发流程的统一来源
+版本 v4.4 · 2026-12-09 · 人群运营工作台（双模一体数据与 Agent 产品仓库）开发流程的统一来源
 
 ## 1. 范围与依据
 
@@ -60,13 +60,13 @@
 4. **回执核验、二轮兜底、自动三端拉齐与 PM-Agent 统一关单**：每个实现分支、PR、提交及 `openspec/changes/<change-id>/result.md` 均关联对应 Issue 编号。无论 Issue 由哪个 Agent 或会话领取开发，**执行方不得自行关闭 Issue**；开发完成后必须向 **PM-Agent（主会话）** 提交交付回执（含 PR/提交哈希、测试与门禁输出、独立复核结论及未验证项）。
    - **第 1 轮核验未通过**：PM-Agent 列出明确缺陷清单返回原工程 Agent 修正后第二次交回；
    - **第 2 轮交回仍有问题**：PM-Agent 直接接手完成修正（打破返修循环，确保交付闭环）；
-   - **核验通过后的固定收口顺序**：由 PM-Agent 执行提交推送、开 PR（使用 `Refs #N` 勿用 `Closes #N`）并合入 `main` 推送远端 → **PM-Agent 自动执行三端同步拉齐（按 §8.1，无需用户手动触发）** → **PM-Agent 统一关闭 Issue**并解锁下游依赖 Issue。
+   - **核验通过后的固定收口顺序**：由 PM-Agent 执行提交推送、开 PR（使用 `Refs #N` 勿用 `Closes #N`）并合入 `main` 推送远端 → **PM-Agent 自动执行三端同步拉齐（按 §8.1，无需用户手动触发）** → **清理该 Issue 对应的临时工作树与已合入工作分支（按 §8.2）** → **PM-Agent 统一关闭 Issue**并解锁下游依赖 Issue。
 
 ## 5. 工作顺序、测试与前端 UI 门禁
 
 ### 5.1 开发与测试闭环
 
-明确目标与验收 → PM-Agent（主会话）维护规格与 UI Demo 并获用户确认 → PM-Agent 拆解并发布 GitHub Issues（由本会话或其他 Agent 领取）→ 领取 Issue 后实现者先写失败测试（真 RED）→ 最小实现（GREEN）→ 真实路径验证 → 跑受影响检查 → 独立复核者复核 → 提交回执返回 PM-Agent 核验验收 → 合入 `main` 并推送至 GitHub 远端 → PM-Agent 自动执行三端同步拉齐（GitHub / MacBook / Mac mini）→ PM-Agent 统一关闭 Issue。
+明确目标与验收 → PM-Agent（主会话）维护规格与 UI Demo 并获用户确认 → PM-Agent 拆解并发布 GitHub Issues（由本会话或其他 Agent 领取）→ 领取 Issue 后实现者先写失败测试（真 RED）→ 最小实现（GREEN）→ 真实路径验证 → 跑受影响检查 → 独立复核者复核 → 提交回执返回 PM-Agent 核验验收 → 合入 `main` 并推送至 GitHub 远端 → PM-Agent 自动执行三端同步拉齐（GitHub / MacBook / Mac mini）→ 清理该 Issue 对应的临时工作树与已合入分支 → PM-Agent 统一关闭 Issue。
 
 - **确定性行为（含 7 类 Fail-Closed 门禁）**：先有可复现失败测试，留下永久回归（正向、反向、边界、失败、禁止副作用断言）。
 - **探索与模型质量**：明确任务、基线与观察条件，保留真实实验记录，不伪造确定性 RED。
@@ -123,8 +123,20 @@ python3 -m compileall -q src tests
 | **MacBook** | `/Users/huangbo/Dev/Audience-Operation-Workspace` | 本地开发 / PM-Agent 工作端 |
 | **Mac mini** | `/Users/bendandebaba/DevWorkSpace/Audience-Operation-Workspace` | 常驻开发 / 多 Agent 执行端 |
 
-- **自动触发与关单顺序**：每次 Issue 合并至 `main` 并推送至 GitHub 远端成为最新 `origin/main` 后，由 **PM-Agent 自动执行一次三端同步拉齐**（底层复用 `git-sync` 逻辑与本地 `.git/config` 中的 `sync.targets`，**无需用户手动记住或触发**），拉齐完成后再由 PM-Agent 关闭该 Issue。`/git-sync` 保留作为用户平时随时可用的临时手动三端拉齐入口；`sync.targets` 仅存各机本地不入 Git。
+- **自动触发与关单顺序**：每次 Issue 合并至 `main` 并推送至 GitHub 远端成为最新 `origin/main` 后，由 **PM-Agent 自动执行一次三端同步拉齐**（底层复用 `git-sync` 逻辑与本地 `.git/config` 中的 `sync.targets`，**无需用户手动记住或触发**），拉齐并按 §8.2 清理临时工作树与已合入分支后，再由 PM-Agent 关闭该 Issue。`/git-sync` 保留作为用户平时随时可用的临时手动三端拉齐入口；`sync.targets` 仅存各机本地不入 Git。
 - **Fail-Closed 安全规则**：对端拉齐仅允许 `git fetch` + `git merge --ff-only origin/main`。若对端存在未提交修改、未处于 `main` 分支、正在进行 merge/rebase 或提交历史分叉，须安全跳过并明确汇报，严禁覆盖、重置或强推对端工作树。
+
+### 8.2 合入 `main` 后临时工作树与分支清理规范
+
+每次 Issue 对应的 PR 已合入 `origin/main` 并完成三端同步拉齐后，PM-Agent 须在关闭 Issue 前自动清理该 Issue 产生的临时工作树与已合入分支，保持主仓与本地磁盘整洁：
+
+1. **清理范围**：
+   - 使用 `git worktree remove` 移除该 Issue 对应的临时工作树（如 `.qoder/worktrees/<issue-worktree>` 及其内部的 `.local/<issue>/` 临时运行日志与证据副本），并执行 `git worktree prune`；
+   - 删除该 Issue 对应的已合入本地工作分支与远端临时分支；
+   - 若临时工作树的父目录（如 `.qoder/worktrees/`、`.qoder/`）已为空，一并移除，确保主仓 `git status` 无残留未跟踪目录。
+2. **Fail-Closed 安全前置条件**：
+   - 清理前必须确认目标 PR/提交已合入 `origin/main`，且持久化的 `openspec/changes/<change-id>/{spec,result,review}.md` 已在 `main` 上落盘；
+   - 若临时工作树中存在**未合入且不属于本次已交付候选**的独立改动，或无法确认该工作树归属，须安全跳过并向用户明确汇报，严禁强制删除未合入工作。
 
 ## 9. 结果状态与完成定义
 

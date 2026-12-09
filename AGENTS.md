@@ -16,7 +16,7 @@ AO（Audience Operation Workbench，人群运营工作台）是人群运营方�
 
 ## 工作方式
 
-主会话作为 **PM-Agent** 承接项目管理：起草规格与 UI Demo，经用户确认后拆解为垂直切片任务发布至 GitHub Issues（可由当前会话或其他 Agent 领取推进），领取后派发 `SDD·TDD 实现者` 子 agent 实现、再派发 `SDD·TDD 独立复核者` 子 agent 复核；**Issue 开发完成后不得由执行方自行关闭，须返回 PM-Agent 提交回执核验（首轮有问题返回工程 Agent 修正，二轮交回仍有问题由 PM-Agent 直接接手修正），通过后由 PM-Agent 开 PR 合入 `main`、自动拉齐三端并统一关闭 Issue**；满足小改动条件时由主会话直做。流程、Issue 领取与收执关单规则、复核分档与前端门禁见 [工程规范](docs/engineering-workflow.md)。
+主会话作为 **PM-Agent** 承接项目管理：起草规格与 UI Demo，经用户确认后拆解为垂直切片任务发布至 GitHub Issues（可由当前会话或其他 Agent 领取推进），领取后派发 `SDD·TDD 实现者` 子 agent 实现、再派发 `SDD·TDD 独立复核者` 子 agent 复核；**Issue 开发完成后不得由执行方自行关闭，须返回 PM-Agent 提交回执核验（首轮有问题返回工程 Agent 修正，二轮交回仍有问题由 PM-Agent 直接接手修正），通过后由 PM-Agent 开 PR 合入 `main`、自动拉齐三端、清理该 Issue 临时工作树与已合入分支并统一关闭 Issue**；满足小改动条件时由主会话直做。流程、Issue 领取与收执关单规则、复核分档与前端门禁见 [工程规范](docs/engineering-workflow.md)。
 
 ## 硬约束
 
@@ -41,4 +41,4 @@ python3 -m compileall -q src tests
 
 ## 变更与交付
 
-非平凡变更在 `openspec/changes/<change-id>/` 维护 `spec.md`、`result.md`（及 `review.md`）。结果统一使用 `PASS` / `FAIL` / `NOT_RUN` / `UNKNOWN` / `NOT_PROVED`，工程检查、独立复核、Git 交付和产品验收分别报告。每次 Issue 合并 `main` 并推送至 GitHub 远端后，PM-Agent 须按 [工程规范 §8.1](docs/engineering-workflow.md) **自动执行三端同步拉齐（GitHub 远端 / MacBook / Mac mini），拉齐后再关闭 Issue**（`/git-sync` 保留供临时手动拉齐）。
+非平凡变更在 `openspec/changes/<change-id>/` 维护 `spec.md`、`result.md`（及 `review.md`）。结果统一使用 `PASS` / `FAIL` / `NOT_RUN` / `UNKNOWN` / `NOT_PROVED`，工程检查、独立复核、Git 交付和产品验收分别报告。每次 Issue 合并 `main` 并推送至 GitHub 远端后，PM-Agent 须按 [工程规范 §8.1–§8.2](docs/engineering-workflow.md) **自动执行三端同步拉齐（GitHub 远端 / MacBook / Mac mini）并清理该 Issue 对应的临时工作树与已合入分支，完成后再关闭 Issue**（`/git-sync` 保留供临时手动拉齐）。
