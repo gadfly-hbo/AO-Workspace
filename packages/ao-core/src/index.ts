@@ -136,3 +136,75 @@ export type {
   M2ReviewStats,
   M2SaveDraftInput,
 } from './m2/index.js';
+export {
+  M3KernelError,
+  M3_RULES,
+  countQ4OverrideReasonChars,
+  evalMapAndPush,
+  resolveMapQuadrant,
+} from './m3/index.js';
+export type { M3KernelErrorCode } from './m3/index.js';
+export type {
+  M3ABreakdown,
+  M3Audience,
+  M3CrossPlatformScores,
+  M3Deps,
+  M3Direction,
+  M3EntityType,
+  M3Evaluation,
+  M3FeatureScope,
+  M3FMatch,
+  M3GateStatus,
+  M3Input,
+  M3MBreakdown,
+  M3Motivation,
+  M3OverrideAuditData,
+  M3PushModule,
+  M3PushTarget,
+  M3Quadrant,
+  M3ScoreCalculation,
+} from './m3/index.js';
+export {
+  M4KernelError,
+  M4_RULES,
+  optimizeAssortment,
+} from './m4/index.js';
+export type { M4KernelErrorCode } from './m4/index.js';
+export type {
+  M4AssortmentPlanData,
+  M4Candidate,
+  M4Deps,
+  M4EntityType,
+  M4Input,
+  M4KickedReplacement,
+  M4KickReason,
+  M4LiveRole,
+  M4LiveSequenceStage,
+  M4MapScores,
+  M4Plan,
+  M4PriceBand,
+  M4QuadrantMix,
+  M4RiskLights,
+  M4Role,
+  M4Scene,
+  M4SceneBenchmark,
+  M4SelectedItem,
+} from './m4/index.js';
+export {
+  M5KernelError,
+  M5_RULES,
+  issueContentWorkorder,
+} from './m5/index.js';
+export type { M5KernelErrorCode } from './m5/index.js';
+export type {
+  M5ChannelCode,
+  M5Deps,
+  M5EntityType,
+  M5EvidenceTrack,
+  M5FabeSlot,
+  M5Input,
+  M5Manifest,
+  M5ScriptBlock,
+  M5WorkOrder,
+  M5WorkOrderData,
+} from './m5/index.js';
