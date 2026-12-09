@@ -36,3 +36,16 @@
 - **独立只读复核**：`PASS`（0 P0 / 0 P1，`ISSUE-FLOW-04` 通过）。
 - **AO 固定校验**：`verify_dda_contract.py`、`verify_repository_boundary.py`（72 文件扫描，0 违规）、`compileall` 全部 `PASS`。
 - **Git 提交 / 推送**：`NOT_RUN`（待用户授权）。
+
+---
+
+## 5. v1.2 范围修订结果（`ISSUE-FLOW-05` · 2026-12-09）
+
+- **交付**：`docs/engineering-workflow.md` 升至 v4.3（新增 §8.1 三端同步拉齐规范，同步 §4.1 第 4 条与 §5.1）、`AGENTS.md` 同步更新，固化 GitHub 远端 / MacBook / Mac mini 三端同步拉齐机制与 Fail-Closed 规则。
+- **独立只读复核**：`PASS`（0 P0 / 0 P1，`ISSUE-FLOW-05` 通过）。
+- **AO 固定校验**：`verify_dda_contract.py`、`verify_repository_boundary.py`（0 违规）、`compileall` 全部 `PASS`。
+- **Git 提交 / 推送 / 三端同步**：`NOT_RUN`（当前工作区处于 `feat/issue-5-ao-core-foundation` 分支，存在 Issue `#5` 进行中代码，未切换分支也未执行提交，待用户决定提交时机）。
+- **v1.2 补充细化与 Mac mini 初始化（2026-12-09）**：
+  - 规范已统一固化为“合入 `main` 并推送至 GitHub 远端 → PM-Agent 自动拉齐三端 → PM-Agent 统一关闭 Issue”，`/git-sync` 保留供临时手动拉齐；独立复核 `PASS`（0 P0/P1/P2），AO 固定三项校验 `PASS`。
+  - 已在 Mac mini（`/Users/bendandebaba/DevWorkSpace/Audience-Operation-Workspace`）完成首次 `git clone`（停在 `main` `7b9fbe0`），并在 MacBook 与 Mac mini 双向本地 `.git/config` 配好 `sync.targets`（均不入 Git）。
+- **v1.2 返修与二轮兜底规则补充（2026-12-09）**：已在 `docs/engineering-workflow.md` §4.1 第 4 条与 `AGENTS.md` 写入“首轮返修、二轮兜底接手、开 PR 合入 `main` → 自动拉齐三端 → 关闭 Issue”闭环规则。

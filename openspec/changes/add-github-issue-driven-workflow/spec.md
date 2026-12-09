@@ -28,3 +28,13 @@
 
 - **用户确认原话**：“开发流程规范里面增加一条，issue开发完成后，最终要返回到你这边来进行issue关闭。你作为PM-agent，负责issue发布及接受回执关闭。”（2026-12-08）
 - **新增验收标识 `ISSUE-FLOW-04`**：在 `docs/engineering-workflow.md`（升至 v4.2）与 `AGENTS.md` 中明确主会话即 **PM-Agent**，负责统一发布 GitHub Issues、接收所有执行方（含外部 Agent）的交付回执并核验关闭 Issue，执行方不得自行关闭 Issue。
+
+---
+
+## 4. 范围修订（v1.2 · 2026-12-09）
+
+- **用户确认原话**：“我在Mac mini上建了一个项目文件夹 `/Users/bendandebaba/DevWorkSpace/Audience-Operation-Workspace`，后续，我希望Audience-Operation-Workspace这个产品在三端：MacBook `/Users/huangbo/Dev/Audience-Operation-Workspace`、Macmini `/Users/bendandebaba/DevWorkSpace/Audience-Operation-Workspace`、github远端 `https://github.com/gadfly-hbo/AO-Workspace` 都能保持同步，在每次issue完成，合并main后，github远端为最新main，进行一次三端同步拉齐。以此最为开发流程规范。”（2026-12-09）
+- **新增验收标识 `ISSUE-FLOW-05`**：在 `docs/engineering-workflow.md`（升至 v4.3，新增 §8.1 并同步 §4.1/§5.1）与 `AGENTS.md` 中固化三端路径与“每次 Issue 合并 `main` 推送至 GitHub 后执行三端同步拉齐（仅允许 fast-forward、Fail-Closed 不破坏对端工作树）”规范。
+
+- **v1.2 补充细化（2026-12-09）**：用户明确要求合并 `main` 并推送远端后由 PM-Agent **自动执行三端同步拉齐（无需用户手动触发），拉齐完成后再关闭 Issue**；`/git-sync` 保留供用户平时临时手动三端拉齐使用。
+- **v1.2 返修与二轮兜底规则（2026-12-09）**：用户明确规定 PM-Agent 审核交付回执时，首轮有问题返回工程 Agent 修正；第二次交回若仍有问题，由 PM-Agent 直接接手修正并完成提交推送、开 PR 合入 `main`、自动拉齐三端并关闭 Issue。
