@@ -1,0 +1,23 @@
+{
+  "name": "ao-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json",
+    "build": "tsc -p packages/ao-core/tsconfig.build.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "smoke": "node packages/ao-core/scripts/smoke.mjs",
+    "check": "pnpm typecheck && pnpm build && pnpm test:coverage && pnpm smoke"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

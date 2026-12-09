@@ -1,0 +1,7 @@
+packages:
+  - 'packages/*'
+
+# pnpm 12 起，pnpm 自有设置从 .npmrc 迁移到本文件（.npmrc 只读 auth/registry/TLS/proxy）；
+# 见 https://pnpm.io/settings 。.npmrc 中同名 npm 兼容键保留作兜底。
+saveExact: true
+updateNotifier: false
