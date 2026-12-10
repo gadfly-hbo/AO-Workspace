@@ -8,11 +8,11 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json",
-    "build": "tsc -p packages/ao-core/tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json && tsc -p packages/ao-mcp/tsconfig.json && tsc -p packages/ao-cli/tsconfig.json",
+    "build": "tsc -p packages/ao-core/tsconfig.build.json && tsc -p packages/ao-mcp/tsconfig.build.json && tsc -p packages/ao-cli/tsconfig.build.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "smoke": "node packages/ao-core/scripts/smoke.mjs",
+    "smoke": "node packages/ao-core/scripts/smoke.mjs && node packages/ao-mcp/scripts/smoke.mjs && node packages/ao-cli/scripts/smoke.mjs",
     "check": "pnpm typecheck && pnpm build && pnpm test:coverage && pnpm smoke"
   },
   "devDependencies": {
