@@ -1,0 +1,32 @@
+{
+  "name": "@ao/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "ao": "./dist/bin/ao.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ao/core": "workspace:*",
+    "@ao/mcp": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4"
+  }
+}

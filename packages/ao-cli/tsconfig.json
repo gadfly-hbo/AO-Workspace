@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@ao/core": ["../ao-core/src/index.ts"],
+      "@ao/mcp": ["../ao-mcp/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
