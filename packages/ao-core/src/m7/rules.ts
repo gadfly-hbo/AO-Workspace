@@ -1,0 +1,36 @@
+export const M7_RULES = Object.freeze({
+  featureScope: 'pre_launch_only',
+  portraitDimensions: Object.freeze([
+    'age_le30',
+    'age_31_40',
+    'age_ge41',
+    'female_ratio',
+    's_p3_score',
+    's_s1_score',
+    's_fric_score',
+  ] as const),
+  portraitWeights: Object.freeze({
+    age_le30: 1,
+    age_31_40: 1,
+    age_ge41: 1,
+    female_ratio: 1,
+    s_p3_score: 1,
+    s_s1_score: 1,
+    s_fric_score: 1,
+  } as const),
+  priorityCutoffs: Object.freeze({ s: 70, a: 45 }),
+  allocationScale: 10000,
+  externalModelTimeoutMs: 10000,
+  audit: Object.freeze({ minBuyerUv: 2000 }),
+  transfer: Object.freeze({
+    sourceScoreBelow: 45,
+    targetScoreAtLeast: 70,
+    minMatchDelta: 20,
+    stockRatio: 0.5,
+  }),
+  deviation: Object.freeze({ topK: 3, roundScale: 10000 }),
+  comparisonTolerance: 1e-9,
+  messages: Object.freeze({
+    uvGate: '商品累计去重购买人数 UV={current_uv}，未达 {required_uv} 刚性门槛，样本不足，暂不评估货渠匹配与跨店调拨。',
+  }),
+} as const);
