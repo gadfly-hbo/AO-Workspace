@@ -1,0 +1,51 @@
+export { M7KernelError } from './errors.js';
+export type { M7KernelErrorCode, M7KernelErrorOptions } from './errors.js';
+export { auditChannelTransferAndEval } from './audit-transfer.js';
+export { computeDeviationMetrics } from './deviation.js';
+export { computePortraitMatchScore } from './portrait.js';
+export { predictChannelAllocation } from './predict-alloc.js';
+export { M7_RULES } from './rules.js';
+export type {
+  M7AllocationPlan,
+  M7AllocationRecommendation,
+  M7AuditAction,
+  M7AuditActionInput,
+  M7AuditActionOutput,
+  M7AuditDeps,
+  M7AuditInput,
+  M7AuditResult,
+  M7CandidateEntity,
+  M7DecisionInput,
+  M7DecisionOutput,
+  M7DecisionStatus,
+  M7DeviationEval,
+  M7DeviationExportOutput,
+  M7DeviationMetrics,
+  M7DeviationReportData,
+  M7DimensionMae,
+  M7ExportDeviationInput,
+  M7ExternalPortraitProvider,
+  M7FeatureScope,
+  M7InferencePrediction,
+  M7InferenceRequest,
+  M7InferenceRequestProduct,
+  M7InferenceResponse,
+  M7LedgerData,
+  M7LedgerDecisionStatus,
+  M7LedgerPathType,
+  M7ObservedPortraitInput,
+  M7PortraitNumericVector,
+  M7PortraitSnapshot,
+  M7PortraitVector,
+  M7PostLaunchStage,
+  M7PredictDeps,
+  M7PredictInput,
+  M7PredictionStatus,
+  M7PredictProduct,
+  M7PriorityTier,
+  M7RejectedInferencePrediction,
+  M7StoreMatch,
+  M7SuccessfulInferencePrediction,
+  M7TransferSuggestion,
+  M7UnpredictedProduct,
+} from './types.js';
