@@ -1,0 +1,3966 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AO 老客召回专题 · 智能助手与传统模式双模原型</title>
+  <style>
+    /* =====================================================================
+       AO v2.3 Restrained UI Design System (Offline, Zero External Deps)
+       80%+ Tailwind Neutral + 1 Brand (#6D28D9) + 2 Status (#15803D / #B91C1C)
+       Font Sizes: 12 / 14 / 16 / 18px | Weights: 400 / 500 / 700 | 4px Grid
+       Zero Gradient | Zero Shadow | Zero Loop Animation | Zero Emoji
+       ===================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      box-shadow: none !important;
+      background-image: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 1.5;
+      background: #FFFFFF;
+      color: #171717;
+    }
+
+    /* Strict Typography Reset: prevent UA arbitrary font-size / font-weight */
+    h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, dt, dd, figure, blockquote,
+    table, thead, tbody, tfoot, tr, th, td, caption,
+    button, input, select, textarea, optgroup, option, label, fieldset, legend,
+    details, summary, code, pre, kbd, samp, small, strong, b, em, span, div, a,
+    section, article, aside, header, footer, nav, main {
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: inherit;
+    }
+
+    strong, b {
+      font-weight: 700;
+    }
+
+    .ao-shell {
+      --n-0: #FFFFFF;
+      --n-50: #FAFAFA;
+      --n-100: #F5F5F5;
+      --n-200: #E5E5E5;
+      --n-300: #D4D4D4;
+      --n-400: #A3A3A3;
+      --n-500: #666666;
+      --n-600: #525252;
+      --n-700: #404040;
+      --n-800: #262626;
+      --n-900: #171717;
+      --n-950: #0A0A0A;
+
+      --brand: #6D28D9;
+      --brand-hover: #5B21B6;
+      --brand-soft: #F5F3FF;
+
+      --ok: #15803D;
+      --ok-soft: #F0FDF4;
+
+      --err: #B91C1C;
+      --err-soft: #FEF2F2;
+
+      --fs-xl: 18px;
+      --fs-lg: 16px;
+      --fs-md: 14px;
+      --fs-sm: 12px;
+
+      --r-sm: 4px;
+      --r-md: 8px;
+
+      font-family: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--n-900);
+      background: var(--n-0);
+      font-size: var(--fs-md);
+      font-weight: 400;
+      line-height: 1.5;
+      min-height: 100vh;
+      width: 100%;
+      max-width: 100%;
+      display: flex;
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+    }
+
+    .ao-shell :is(button, a, input, select, textarea, summary, [tabindex], [role="tab"]):focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    ::selection {
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    /* Font size & weight utilities (strictly 4 sizes, 3 weights) */
+    .fs-xl { font-size: var(--fs-xl); }
+    .fs-lg { font-size: var(--fs-lg); }
+    .fs-md { font-size: var(--fs-md); }
+    .fs-sm { font-size: var(--fs-sm); }
+
+    .fw-regular { font-weight: 400; }
+    .fw-medium { font-weight: 500; }
+    .fw-bold { font-weight: 700; }
+
+    .ao-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+    }
+
+    .muted-text {
+      color: var(--n-500);
+      font-size: var(--fs-sm);
+      font-weight: 400;
+    }
+
+    .section-label {
+      display: block;
+      margin: 0 0 4px;
+      color: var(--n-500);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+    }
+
+    .code-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: var(--fs-sm);
+      font-weight: 400;
+      padding: 0 4px;
+      border-radius: var(--r-sm);
+      background: var(--n-100);
+      color: var(--n-800);
+      overflow-wrap: anywhere;
+    }
+
+    /* Progressive Disclosure (<details class="ao-fold">) */
+    details.ao-fold {
+      border-top: 1px solid var(--n-200);
+      padding-top: 8px;
+      margin-top: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    details.ao-fold.fold-compact {
+      border-top: 0;
+      padding-top: 0;
+      margin-top: 4px;
+    }
+    details.ao-fold > summary {
+      cursor: pointer;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--n-600);
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      user-select: none;
+      padding: 4px 0;
+    }
+    details.ao-fold > summary::-webkit-details-marker {
+      display: none;
+    }
+    details.ao-fold > summary::before {
+      content: "▸";
+      font-size: var(--fs-sm);
+      font-weight: 400;
+      color: var(--n-500);
+      display: inline-block;
+    }
+    details.ao-fold[open] > summary::before {
+      transform: rotate(90deg);
+    }
+    details.ao-fold > summary:hover {
+      color: var(--brand);
+    }
+    .ao-fold-body {
+      margin-top: 8px;
+      padding: 12px;
+      border-radius: var(--r-sm);
+      background: var(--n-50);
+      border: 1px solid var(--n-200);
+      font-size: var(--fs-sm);
+      color: var(--n-700);
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    /* Left Navigation Sidebar (0px collapsed by default in Agent Mode) */
+    .sidebar {
+      width: 224px;
+      flex-shrink: 0;
+      background: var(--n-900);
+      color: var(--n-200);
+      border-right: 1px solid var(--n-800);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 12px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 45;
+    }
+    .sidebar.is-collapsed {
+      display: none !important;
+      width: 0 !important;
+      min-width: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      overflow: hidden !important;
+    }
+
+    .overlay-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 10, 10, 0.45);
+      z-index: 40;
+    }
+    .overlay-backdrop.is-open {
+      display: block;
+    }
+
+    @media (max-width: 1099px) {
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: min(240px, 100vw);
+        height: 100vh;
+      }
+    }
+
+    .sidebar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--n-800);
+    }
+    .sidebar-group-label {
+      margin: 16px 4px 8px;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--n-400);
+    }
+    .sidebar-nav-list {
+      display: grid;
+      gap: 4px;
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 36px;
+      padding: 8px 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--n-300);
+      font-size: var(--fs-md);
+      font-weight: 400;
+      text-align: left;
+      cursor: pointer;
+    }
+    .nav-btn:hover {
+      background: var(--n-800);
+      color: var(--n-0);
+    }
+    .nav-btn.is-active {
+      background: var(--n-800);
+      border-color: var(--brand);
+      color: var(--n-0);
+      font-weight: 500;
+    }
+    .sidebar-dark-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 28px;
+      padding: 4px 8px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--n-700);
+      background: var(--n-800);
+      color: var(--n-200);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .sidebar-dark-btn:hover {
+      background: var(--n-700);
+      color: var(--n-0);
+    }
+    .sidebar-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--n-800);
+      font-size: var(--fs-sm);
+      color: var(--n-400);
+    }
+
+    /* Main Center Stage */
+    .main-stage {
+      flex: 1;
+      min-width: 0;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--n-0);
+    }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      min-height: 52px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--n-200);
+      background: var(--n-0);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--r-sm);
+      background: var(--brand);
+      color: var(--n-0);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .topbar-brand-title {
+      font-size: var(--fs-md);
+      font-weight: 700;
+      color: var(--n-900);
+      white-space: nowrap;
+    }
+
+    /* Provenance banner under topbar */
+    .provenance-strip {
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--n-200);
+      background: var(--n-50);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Mode Switcher Tablist */
+    .mode-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--r-sm);
+      background: var(--n-100);
+      border: 1px solid var(--n-200);
+    }
+    .mode-tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 28px;
+      padding: 4px 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--n-600);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mode-tab:hover {
+      color: var(--n-900);
+    }
+    .mode-tab[aria-selected="true"] {
+      background: var(--brand);
+      color: var(--n-0);
+      font-weight: 700;
+    }
+
+    /* Center + Right Trace Drawer Container */
+    .workspace-row {
+      flex: 1;
+      display: flex;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .workspace-center {
+      flex: 1;
+      min-width: 0;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Mode visibility */
+    .ao-shell[data-mode="agent"] #classic-workspace {
+      display: none;
+    }
+    .ao-shell[data-mode="classic"] #agent-workspace {
+      display: none;
+    }
+
+    /* Right Trace & Ledger Drawer (0px collapsed by default) */
+    .trace-drawer {
+      width: 340px;
+      flex-shrink: 0;
+      border-left: 1px solid var(--n-200);
+      background: var(--n-50);
+      display: flex;
+      flex-direction: column;
+      min-height: calc(100vh - 52px);
+      max-height: 100vh;
+      z-index: 46;
+    }
+    .trace-drawer.is-collapsed {
+      display: none !important;
+      width: 0 !important;
+      min-width: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      overflow: hidden !important;
+    }
+
+    @media (max-width: 1279px) {
+      .trace-drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(340px, 100vw);
+        height: 100vh;
+      }
+    }
+
+    .trace-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--n-200);
+      background: var(--n-0);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .trace-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--n-200);
+      background: var(--n-0);
+    }
+    .trace-tab-btn {
+      padding: 8px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--n-600);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .trace-tab-btn[aria-selected="true"] {
+      color: var(--brand);
+      border-bottom-color: var(--brand);
+      font-weight: 700;
+    }
+    .trace-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+    .trace-card {
+      background: var(--n-0);
+      border: 1px solid var(--n-200);
+      border-radius: var(--r-sm);
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+    .trace-card.is-blocked {
+      border-color: var(--err);
+      background: var(--err-soft);
+    }
+    .trace-pre {
+      margin: 0;
+      padding: 8px;
+      border-radius: var(--r-sm);
+      background: var(--n-900);
+      color: var(--n-100);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: var(--fs-sm);
+      font-weight: 400;
+      line-height: 1.45;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Buttons (all labels strictly <= 6 chars) */
+    .ao-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 8px 12px;
+      border-radius: var(--r-sm);
+      font-size: var(--fs-md);
+      font-weight: 500;
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ao-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .ao-btn-sm {
+      min-height: 32px;
+      padding: 4px 12px;
+      font-size: var(--fs-sm);
+    }
+    .ao-btn-primary {
+      background: var(--brand);
+      color: var(--n-0);
+      border-color: var(--brand);
+    }
+    .ao-btn-primary:hover:not(:disabled) {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+    }
+    .ao-btn-secondary {
+      background: var(--n-0);
+      color: var(--n-900);
+      border-color: var(--n-300);
+    }
+    .ao-btn-secondary:hover:not(:disabled) {
+      background: var(--n-100);
+    }
+    .ao-btn-danger {
+      background: var(--n-0);
+      color: var(--err);
+      border-color: var(--err);
+    }
+    .ao-btn-danger:hover:not(:disabled) {
+      background: var(--err-soft);
+    }
+
+    /* Badges */
+    .ao-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 8px;
+      border-radius: var(--r-sm);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      line-height: 1.6;
+      border: 1px solid transparent;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .ao-badge-ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+      border-color: var(--ok);
+    }
+    .ao-badge-err {
+      background: var(--err-soft);
+      color: var(--err);
+      border-color: var(--err);
+    }
+    .ao-badge-brand {
+      background: var(--brand-soft);
+      color: var(--brand);
+      border-color: var(--brand);
+    }
+    .ao-badge-neutral {
+      background: var(--n-100);
+      color: var(--n-700);
+      border-color: var(--n-300);
+    }
+
+    /* Alert Boxes */
+    .alert-box {
+      padding: 12px 16px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--n-200);
+      background: var(--n-50);
+      color: var(--n-800);
+      font-size: var(--fs-md);
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .alert-danger {
+      background: var(--err-soft);
+      border-color: var(--err);
+      color: var(--err);
+    }
+    .alert-ok {
+      background: var(--ok-soft);
+      border-color: var(--ok);
+      color: var(--n-900);
+    }
+    .alert-brand {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--n-900);
+    }
+
+    /* Surfaces & Grids */
+    .surface-block {
+      background: var(--n-50);
+      border: 1px solid var(--n-200);
+      border-radius: var(--r-md);
+      padding: 16px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .surface-white {
+      background: var(--n-0);
+      border: 1px solid var(--n-200);
+      border-radius: var(--r-md);
+      padding: 16px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .stack-xs { display: grid; gap: 4px; min-width: 0; }
+    .stack-sm { display: grid; gap: 8px; min-width: 0; }
+    .stack-md { display: grid; gap: 16px; min-width: 0; }
+    .stack-lg { display: grid; gap: 24px; min-width: 0; }
+
+    .row-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      min-width: 0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      min-width: 0;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      min-width: 0;
+    }
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      min-width: 0;
+    }
+
+    @media (max-width: 1100px) {
+      .grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .grid-2, .grid-3, .grid-4, .grid-5 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    /* Form Controls */
+    .field-label {
+      display: block;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--n-700);
+      margin-bottom: 4px;
+    }
+    .field-input, .field-select {
+      width: 100%;
+      min-height: 36px;
+      padding: 4px 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--n-300);
+      background: var(--n-0);
+      color: var(--n-900);
+      font-size: var(--fs-md);
+      font-weight: 400;
+    }
+
+    /* Tables */
+    .table-scroll {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--n-0);
+      border: 1px solid var(--n-200);
+      border-radius: var(--r-sm);
+    }
+    table.ao-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: var(--fs-md);
+      min-width: 520px;
+    }
+    table.ao-table th {
+      padding: 8px 12px;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--n-600);
+      background: var(--n-50);
+      border-bottom: 1px solid var(--n-200);
+      white-space: nowrap;
+    }
+    table.ao-table td {
+      padding: 8px 12px;
+      font-size: var(--fs-md);
+      font-weight: 400;
+      border-bottom: 1px solid var(--n-200);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    table.ao-table tr:last-child td {
+      border-bottom: 0;
+    }
+    table.ao-table th.num, table.ao-table td.num {
+      text-align: right;
+    }
+
+    /* KPI Tile */
+    .kpi-tile {
+      background: var(--n-0);
+      border: 1px solid var(--n-200);
+      border-radius: var(--r-sm);
+      padding: 12px;
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+    }
+    .kpi-value {
+      font-size: var(--fs-xl);
+      font-weight: 700;
+      color: var(--n-900);
+    }
+
+    /* Agent Mode Workspace */
+    .agent-workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .agent-stream {
+      flex: 1;
+      padding: 20px 24px;
+      min-width: 0;
+    }
+    .agent-stream-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+      min-width: 0;
+    }
+    .agent-hero {
+      padding: 16px;
+      border-radius: var(--r-md);
+      background: var(--n-50);
+      border: 1px solid var(--n-200);
+      display: grid;
+      gap: 8px;
+    }
+    .msg-user {
+      padding-left: 12px;
+      border-left: 2px solid var(--brand);
+      display: grid;
+      gap: 4px;
+    }
+    .msg-agent {
+      display: grid;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--n-200);
+      min-width: 0;
+    }
+    .option-card {
+      background: var(--n-0);
+      border: 1px solid var(--n-200);
+      border-radius: var(--r-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+    .option-card.is-recommended {
+      border-color: var(--brand);
+    }
+    .option-card.is-selected {
+      border-color: var(--ok);
+      background: var(--ok-soft);
+    }
+
+    .agent-composer-bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 20;
+      padding: 12px 24px 16px;
+      border-top: 1px solid var(--n-200);
+      background: var(--n-0);
+    }
+    .composer-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+    .quick-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .quick-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 32px;
+      padding: 4px 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--n-300);
+      background: var(--n-50);
+      color: var(--n-800);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .quick-chip:hover {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+    .composer-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border: 1px solid var(--n-300);
+      border-radius: var(--r-md);
+      background: var(--n-0);
+      min-width: 0;
+    }
+    .composer-box:focus-within {
+      border-color: var(--brand);
+    }
+    .composer-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--n-900);
+      font-size: var(--fs-md);
+      font-weight: 400;
+      padding: 4px;
+    }
+
+    /* Classic Mode Workspace */
+    .classic-workspace {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      gap: 20px;
+      min-width: 0;
+    }
+    .classic-subnav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--n-200);
+    }
+    .subnav-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 32px;
+      padding: 4px 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--n-300);
+      background: var(--n-0);
+      color: var(--n-700);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .subnav-btn:hover {
+      background: var(--n-100);
+    }
+    .subnav-btn.is-active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: var(--n-0);
+      font-weight: 700;
+    }
+
+    .check-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--n-300);
+      background: var(--n-0);
+      font-size: var(--fs-sm);
+      font-weight: 400;
+      cursor: pointer;
+    }
+    .check-pill input,
+    input[type="checkbox"],
+    input[type="radio"] {
+      margin: 0;
+      accent-color: var(--brand);
+      color: var(--n-900);
+    }
+
+    @media (max-width: 767px) {
+      .topbar { padding: 8px 12px; }
+      .provenance-strip { padding: 8px 12px; }
+      .agent-stream { padding: 12px; }
+      .agent-composer-bar { padding: 8px 12px 12px; }
+      .classic-workspace { padding: 12px 12px 36px; }
+      .mode-tab { padding: 4px 8px; }
+      .ao-btn-sm { padding: 4px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="ao-shell" class="ao-shell" data-mode="agent">
+    <div id="overlay-backdrop" class="overlay-backdrop"></div>
+
+    <!-- Left Navigation Sidebar (Default 0px collapsed) -->
+    <aside id="left-sidebar" class="sidebar is-collapsed" aria-label="专题导航侧栏">
+      <div class="sidebar-head">
+        <span class="fs-md fw-bold">老客召回导航</span>
+        <button type="button" id="close-nav-btn" class="sidebar-dark-btn">收起</button>
+      </div>
+
+      <div class="sidebar-group-label">传统模式页面</div>
+      <div class="sidebar-nav-list">
+        <button type="button" class="nav-btn is-active" data-side-classic="overview">盘子全景</button>
+        <button type="button" class="nav-btn" data-side-classic="warning">流失预警</button>
+        <button type="button" class="nav-btn" data-side-classic="dispatch">召回派单</button>
+        <button type="button" class="nav-btn" data-side-classic="review">次月复盘</button>
+        <button type="button" class="nav-btn" data-side-classic="settings">规则设置</button>
+      </div>
+
+      <div class="sidebar-group-label">智能助手快捷问</div>
+      <div class="sidebar-nav-list">
+        <button type="button" class="nav-btn" data-side-quick="overview">查盘子</button>
+        <button type="button" class="nav-btn" data-side-quick="warning">看预警</button>
+        <button type="button" class="nav-btn" data-side-quick="dispatch">派召回</button>
+        <button type="button" class="nav-btn" data-side-quick="review">看效果</button>
+        <button type="button" class="nav-btn" data-side-quick="amount">问金额</button>
+      </div>
+
+      <div class="sidebar-foot">
+        <div>合成离线环境 · 零外部连接</div>
+        <div>双模共享同一运行状态</div>
+      </div>
+    </aside>
+
+    <!-- Main Center + Right Trace -->
+    <div class="main-stage">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="toggle-nav-btn" class="ao-btn ao-btn-secondary ao-btn-sm">导航</button>
+          <span class="brand-mark">AO</span>
+          <h1 class="topbar-brand-title" style="margin:0;">AO 老客召回专题</h1>
+          <span class="ao-badge ao-badge-neutral">合成快照 2026-11</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="mode-switcher" role="tablist" aria-label="工作台模式切换">
+            <button type="button" role="tab" id="tab-mode-agent" class="mode-tab" aria-selected="true" tabindex="0">智能助手</button>
+            <button type="button" role="tab" id="tab-mode-classic" class="mode-tab" aria-selected="false" tabindex="-1">传统模式</button>
+          </div>
+          <button type="button" id="toggle-trace-btn" class="ao-btn ao-btn-secondary ao-btn-sm">轨迹</button>
+        </div>
+      </header>
+
+      <!-- Snapshot Summary & Provenance Fold -->
+      <div class="provenance-strip">
+        <div class="stack-xs" style="flex:1; min-width:220px;">
+          <div class="fs-sm fw-medium">当前数据基线：2026-11 月度会员到店快照（覆盖 2023-01 至 2026-11，五家门店合成样本，仅统计去重人数与活跃月）</div>
+          <details class="ao-fold fold-compact">
+            <summary>查看五元组溯源与契约明细</summary>
+            <div class="ao-fold-body">
+              <div>上游契约与快照：<span class="code-tag">dda_contract_v1.1.0</span> · <span class="code-tag">snapshot_id=dda_member_monthly_202611_v1</span> · <span class="code-tag">coverage=2023-01..2026-11</span></div>
+              <div>知识与本体版本：<span class="code-tag">dka_entry_versions=12-01-04@v1.0,12-01-05@v1.0,12-01-06@v1.0</span> · <span class="code-tag">doa_shapes=MemberOriginMatrix,DormantRecallPool,AmountMetricBlocked,PublicPayloadNoPII</span></div>
+              <div>产品内核与技能：<span class="code-tag">ao-core@0.2.0-synth</span> · <span class="code-tag">skill=ao-member-recall@0.1.0</span> · <span class="code-tag">review_snapshot_id=dda_member_monthly_202611_v1</span></div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="workspace-row">
+        <main class="workspace-center">
+          <!-- ==================== AGENT MODE ==================== -->
+          <section id="agent-workspace" class="agent-workspace" aria-label="智能助手工作区">
+            <div id="agent-stream" class="agent-stream" aria-live="polite">
+              <div id="agent-stream-inner" class="agent-stream-inner"></div>
+            </div>
+
+            <div class="agent-composer-bar">
+              <div class="composer-inner">
+                <div class="quick-bar" aria-label="快捷场景触发">
+                  <button type="button" class="quick-chip" data-quick="overview">查盘子</button>
+                  <button type="button" class="quick-chip" data-quick="warning">看预警</button>
+                  <button type="button" class="quick-chip" data-quick="dispatch">派召回</button>
+                  <button type="button" class="quick-chip" data-quick="review">看效果</button>
+                  <button type="button" class="quick-chip" data-quick="amount">问金额</button>
+                  <button type="button" id="clear-chat-btn" class="quick-chip">清空对话</button>
+                </div>
+                <form id="chat-form" class="composer-box" autocomplete="off">
+                  <label for="chat-input" class="muted-text" style="display:none;">向智能助手提问</label>
+                  <input
+                    id="chat-input"
+                    class="composer-input"
+                    type="text"
+                    placeholder="直接用运营白话提问，例如：看本月老客回流盘子、派发常客召回工单、查销售额..."
+                  />
+                  <button type="submit" id="chat-send-btn" class="ao-btn ao-btn-primary ao-btn-sm">发送</button>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== CLASSIC MODE ==================== -->
+          <section id="classic-workspace" class="classic-workspace" aria-label="传统模式工作区">
+            <nav class="classic-subnav" aria-label="老客召回传统页面切换">
+              <button type="button" class="subnav-btn is-active" data-classic-tab="overview">盘子全景</button>
+              <button type="button" class="subnav-btn" data-classic-tab="warning">流失预警</button>
+              <button type="button" class="subnav-btn" data-classic-tab="dispatch">召回派单</button>
+              <button type="button" class="subnav-btn" data-classic-tab="review">次月复盘</button>
+              <button type="button" class="subnav-btn" data-classic-tab="settings">规则设置</button>
+            </nav>
+            <div id="classic-page-body" class="stack-lg"></div>
+          </section>
+        </main>
+
+        <!-- Right Trace & Runtime Ledgers Drawer (Default 0px collapsed) -->
+        <aside id="trace-drawer" class="trace-drawer is-collapsed" aria-label="运行轨迹与台账抽屉">
+          <div class="trace-head">
+            <span class="fs-md fw-bold">运行轨迹与台账</span>
+            <button type="button" id="close-trace-btn" class="ao-btn ao-btn-secondary ao-btn-sm">收起</button>
+          </div>
+          <div class="trace-tabs" role="tablist" aria-label="轨迹抽屉视图切换">
+            <button type="button" role="tab" id="tab-trace-events" class="trace-tab-btn" aria-selected="true">运行轨迹</button>
+            <button type="button" role="tab" id="tab-trace-ledgers" class="trace-tab-btn" aria-selected="false">运行台账</button>
+          </div>
+          <div id="trace-drawer-body" class="trace-body"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ===================================================================
+         1. Synthetic Dataset & Deterministic Domain Math (ao-core simulation)
+            100% synthetic, zero external calls, zero 11-digit numbers
+         =================================================================== */
+      var STORES = [
+        { code: "KM-NP", name: "昆明南屏街店" },
+        { code: "KM-TD", name: "昆明同德店" },
+        { code: "QJ-QL", name: "曲靖麒麟店" },
+        { code: "DL-GC", name: "大理古城店" },
+        { code: "YX-HT", name: "玉溪红塔店" }
+      ];
+
+      var STORE_NAME_MAP = {};
+      for (var sIdx = 0; sIdx < STORES.length; sIdx += 1) {
+        STORE_NAME_MAP[STORES[sIdx].code] = STORES[sIdx].name;
+      }
+
+      // Build ordered months 2023-01 .. 2026-11 (47 months)
+      var MONTHS = [];
+      (function initMonths() {
+        for (var y = 2023; y <= 2026; y += 1) {
+          var maxM = y === 2026 ? 11 : 12;
+          for (var m = 1; m <= maxM; m += 1) {
+            MONTHS.push(String(y) + "-" + (m < 10 ? "0" + String(m) : String(m)));
+          }
+        }
+      })();
+
+      var MONTH_INDEX = {};
+      for (var mi = 0; mi < MONTHS.length; mi += 1) {
+        MONTH_INDEX[MONTHS[mi]] = mi;
+      }
+
+      var COVERAGE_MIN_MONTH = "2023-01";
+      var COVERAGE_MAX_MONTH = "2026-11";
+
+      function monthDiff(mLater, mEarlier) {
+        return MONTH_INDEX[mLater] - MONTH_INDEX[mEarlier];
+      }
+
+      // Deterministic hash helper (FNV-1a 32-bit -> 8 hex chars, max 4 consecutive digits)
+      function hexHash(str) {
+        var h = 0x811c9dc5;
+        for (var i = 0; i < str.length; i += 1) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        var hex = h.toString(16);
+        while (hex.length < 8) hex = "0" + hex;
+        // Replace pure digit runs > 4 by mixing letters a-f deterministically so /\d{11}/ never occurs
+        return hex.replace(/\d{5,}/g, function (seg) {
+          return "a" + seg.slice(1, -1) + "f";
+        });
+      }
+
+      function makeMemberKey(idx) {
+        var h = hexHash("ao_synth_member_" + String(idx));
+        return "mk_" + h.slice(0, 6);
+      }
+
+      // Build deterministic synthetic member cohort (~420 members)
+      function buildSyntheticMembers() {
+        var members = [];
+        var seq = 1;
+
+        function addMember(storeCode, activeMonthList, fixedKey, customLabel) {
+          var sorted = activeMonthList.slice().sort();
+          var activeSet = {};
+          for (var i = 0; i < sorted.length; i += 1) {
+            activeSet[sorted[i]] = true;
+          }
+          members.push({
+            memberKey: fixedKey || makeMemberKey(seq),
+            storeCode: storeCode,
+            firstOrderMonth: sorted[0],
+            activeMonths: sorted,
+            activeSet: activeSet,
+            anomalyLabel: customLabel || null
+          });
+          seq += 1;
+        }
+
+        // 1) Four explicit high-frequency candidates in [2025-12..2026-11]
+        var win12 = MONTHS.slice(MONTH_INDEX["2025-12"], MONTH_INDEX["2026-11"] + 1); // 12 months
+        addMember("KM-TD", ["2024-05", "2025-06"].concat(win12), "mk_7f3a9c", "异常候选 #1 · 昆明同德店 · 近12月消费12个月");
+        addMember("KM-NP", ["2024-03", "2025-04"].concat(win12), "mk_4b8e2d", "异常候选 #2 · 昆明南屏街店 · 近12月消费12个月");
+        var win11 = win12.filter(function (m) { return m !== "2026-04"; });
+        addMember("QJ-QL", ["2024-08"].concat(win11), "mk_9c1d5a", "异常候选 #3 · 曲靖麒麟店 · 近12月消费11个月");
+        var win10 = win12.filter(function (m) { return m !== "2026-02" && m !== "2026-07"; });
+        addMember("DL-GC", ["2024-09"].concat(win10), "mk_2e6f8b", "异常候选 #4 · 大理古城店 · 近12月消费10个月");
+
+        // 2) Active members in 2026-11, 2026-10, 2026-09 across all 5 stores
+        // Ensure previous active month falls cleanly into 1-3m, 4-6m, 7-12m, 13-24m (including 2024-11 for fixed vs rolling delta), pre-2024-01, or pure new
+        var mainStores = ["KM-NP", "KM-TD", "QJ-QL", "DL-GC", "YX-HT"];
+        for (var s = 0; s < mainStores.length; s += 1) {
+          var sc = mainStores[s];
+          var isYx = sc === "YX-HT";
+
+          // Near 1-3m repeaters (regulars with max <= 8 active months in last 12m so they never exceed threshold 10)
+          for (var k1 = 0; k1 < 12 + s * 2; k1 += 1) {
+            var mList1 = ["2025-11", "2026-02", "2026-05", "2026-08", "2026-10", "2026-11"];
+            if (k1 % 2 === 0) mList1 = ["2025-10", "2026-01", "2026-04", "2026-07", "2026-09", "2026-11"];
+            if (k1 % 3 === 0) mList1 = ["2025-09", "2026-03", "2026-07", "2026-09", "2026-10"];
+            addMember(sc, mList1);
+          }
+
+          // 4-6m returners in 2026-11 / 2026-10 / 2026-09
+          for (var k2 = 0; k2 < 6 + s; k2 += 1) {
+            if (k2 % 3 === 0) addMember(sc, ["2025-08", "2026-06", "2026-11"]);
+            else if (k2 % 3 === 1) addMember(sc, ["2025-07", "2026-05", "2026-10"]);
+            else addMember(sc, ["2025-05", "2026-04", "2026-09"]);
+          }
+
+          // 7-12m returners
+          for (var k3 = 0; k3 < 6 + (s % 3); k3 += 1) {
+            if (k3 % 3 === 0) addMember(sc, ["2025-04", "2026-02", "2026-11"]);
+            else if (k3 % 3 === 1) addMember(sc, ["2025-03", "2026-01", "2026-10"]);
+            else addMember(sc, ["2025-02", "2025-12", "2026-09"]);
+          }
+
+          // 13-24m returners (for YX-HT first order >= 2025-02 so 13-21m ago; for others include 2024-11 to differentiate fixed 2024-01 vs rolling 24!)
+          for (var k4 = 0; k4 < 4; k4 += 1) {
+            if (isYx) {
+              addMember(sc, ["2025-03", "2026-11"]);
+            } else if (k4 === 0) {
+              addMember(sc, ["2024-11", "2026-11"]); // 24m before 2026-11: in 13-24m under fixed 2024-01, in pre_start under rolling 24 (S=2024-12)!
+            } else if (k4 === 1) {
+              addMember(sc, ["2025-02", "2026-11"]);
+            } else if (k4 === 2) {
+              addMember(sc, ["2025-01", "2026-10"]);
+            } else {
+              addMember(sc, ["2024-12", "2026-09"]);
+            }
+          }
+
+          // 24m+ returners within coverage >= 2024-01 (diff > 24 under fixed 2024-01, e.g. 2024-03 -> 2026-11 diff=32)
+          if (!isYx) {
+            addMember(sc, ["2024-03", "2026-11"]);
+            if (s % 2 === 0) {
+              addMember(sc, ["2024-02", "2026-10"]);
+              addMember(sc, ["2024-01", "2026-09"]);
+            }
+          }
+
+          // Pre-2024-01 returners (skip YX-HT so YX-HT has zero pre-2025 history)
+          if (!isYx) {
+            for (var k5 = 0; k5 < 4 + (s % 2); k5 += 1) {
+              if (k5 % 3 === 0) addMember(sc, ["2023-06", "2026-11"]);
+              else if (k5 % 3 === 1) addMember(sc, ["2023-09", "2026-10"]);
+              else addMember(sc, ["2023-08", "2026-09"]);
+            }
+          }
+
+          // Pure new customers in 2026-11, 2026-10, 2026-09
+          for (var k6 = 0; k6 < 5 + s; k6 += 1) {
+            if (k6 % 3 === 0) addMember(sc, ["2026-11"]);
+            else if (k6 % 3 === 1) addMember(sc, ["2026-10"]);
+            else addMember(sc, ["2026-09"]);
+          }
+        }
+
+        // 3) Dormant pools at 2026-11 (not active in 2026-11) for L2 & L3 stratification
+        // Critical boundary R=3 (last active 2026-08, high-freq regular in [2025-09..2026-08])
+        for (var c3 = 0; c3 < 4; c3 += 1) {
+          addMember(mainStores[c3], ["2025-10", "2026-01", "2026-04", "2026-07", "2026-08"]);
+        }
+
+        // B1: 4-6m warning pool (last active 2026-05, 2026-06, 2026-07 -> R = 6, 5, 4)
+        // Include high-freq regulars (each quarter of [L-11..L] active, >=4 months, including R=6 critical!) + normal + occasional
+        for (var b1s = 0; b1s < mainStores.length; b1s += 1) {
+          var sc1 = mainStores[b1s];
+          // High activity regulars at R=6 (critical!) and R=5
+          for (var h1 = 0; h1 < 4 + b1s; h1 += 1) {
+            if (h1 % 2 === 0) addMember(sc1, ["2025-07", "2025-10", "2026-01", "2026-04", "2026-05"]); // R=6 critical
+            else addMember(sc1, ["2025-08", "2025-11", "2026-02", "2026-06"]); // R=5 high
+          }
+          // Normal activity (2-3 active months)
+          for (var n1 = 0; n1 < 5; n1 += 1) {
+            addMember(sc1, ["2026-01", "2026-06"]);
+          }
+          // Occasional (1 active month)
+          for (var o1 = 0; o1 < 4; o1 += 1) {
+            addMember(sc1, ["2026-07"]);
+          }
+        }
+
+        // B2: 7-12m shallow dormant pool (last active 2025-11..2026-04 -> R = 12..7)
+        for (var b2s = 0; b2s < mainStores.length; b2s += 1) {
+          var sc2 = mainStores[b2s];
+          // High activity regulars at R=12 (critical! last active 2025-11) & R=9 (skip YX-HT pre-2025-02 by using 2025-02..2025-11 for YX-HT)
+          if (sc2 !== "YX-HT") {
+            for (var h2 = 0; h2 < 3 + (b2s % 2); h2 += 1) {
+              if (h2 === 0) addMember(sc2, ["2025-01", "2025-04", "2025-07", "2025-10", "2025-11"]); // R=12 critical
+              else addMember(sc2, ["2025-04", "2025-07", "2025-10", "2026-02"]); // R=9 high
+            }
+          } else {
+            addMember("YX-HT", ["2025-04", "2025-07", "2025-10", "2026-02"]); // R=9 high
+            addMember("YX-HT", ["2025-05", "2025-08", "2025-11", "2026-03"]); // R=8 high
+          }
+          for (var n2 = 0; n2 < 5; n2 += 1) {
+            addMember(sc2, ["2025-09", "2026-02"]);
+          }
+          for (var o2 = 0; o2 < 5; o2 += 1) {
+            addMember(sc2, ["2026-01"]);
+          }
+        }
+
+        // B3: 13-24m deep dormant pool (last active 2024-11..2025-10 -> R = 24..13)
+        // CRITICAL REQUIREMENT: For YX-HT ("玉溪红塔店"), total B3 members MUST BE < 5 (exact 4 members!) to demonstrate small-sample no-control stratum!
+        for (var b3s = 0; b3s < mainStores.length; b3s += 1) {
+          var sc3 = mainStores[b3s];
+          if (sc3 === "YX-HT") {
+            // Exact 4 members in YX-HT 13-24m deep dormant (2 high, 1 normal, 1 occasional -> even if high+normal+occasional or high-only selected, n <= 4 < 5!)
+            addMember("YX-HT", ["2025-02", "2025-03", "2025-05", "2025-08"]); // R=15
+            addMember("YX-HT", ["2025-02", "2025-04", "2025-07", "2025-09"]); // R=14
+            addMember("YX-HT", ["2025-03", "2025-07"]); // R=16 normal
+            addMember("YX-HT", ["2025-06"]); // R=17 occasional
+          } else {
+            for (var h3 = 0; h3 < 3; h3 += 1) {
+              addMember(sc3, ["2024-08", "2024-11", "2025-02", "2025-06"]);
+            }
+            for (var n3 = 0; n3 < 5; n3 += 1) {
+              addMember(sc3, ["2024-12", "2025-05"]);
+            }
+            for (var o3 = 0; o3 < 5; o3 += 1) {
+              addMember(sc3, ["2025-04"]);
+            }
+          }
+        }
+
+        // B4: >24m super-long silent pool (last active <= 2024-10)
+        // CRITICAL REQUIREMENT: YX-HT has ZERO members in B4 (both 2026-09, 2026-10, 2026-11) -> Pool_B4(2026-10) = 0 -> displays "无存量"!
+        var olderStores = ["KM-NP", "KM-TD", "QJ-QL", "DL-GC"];
+        for (var b4s = 0; b4s < olderStores.length; b4s += 1) {
+          var sc4 = olderStores[b4s];
+          for (var n4 = 0; n4 < 5 + b4s; n4 += 1) {
+            addMember(sc4, ["2023-05", "2024-03"]);
+          }
+          for (var o4 = 0; o4 < 4; o4 += 1) {
+            addMember(sc4, ["2023-11"]);
+          }
+        }
+
+        return members;
+      }
+
+      var ALL_MEMBERS = buildSyntheticMembers();
+
+      /* ===================================================================
+         2. Shared RuntimeStore (Single Source of Truth for Agent & Classic)
+         =================================================================== */
+      var RuntimeStore = {
+        mode: "agent",
+        classicTab: "overview",
+        leftCollapsed: true,
+        traceCollapsed: true,
+        traceActiveTab: "events",
+
+        config: {
+          startMode: "fixed",       // "fixed" | "rolling"
+          startMonth: "2024-01",    // "2024-01" | "2024-06" | "2021-01"
+          rollingMonths: 24,
+          anomalyThreshold: 11      // 10 | 11 | 12
+        },
+
+        l1Filter: {
+          analysisMonth: "2026-11", // "2026-11" | "2026-10" | "2026-09"
+          storeCode: "ALL"
+        },
+
+        // Anomaly rulings keyed by memberKey: "candidate" | "excluded" | "kept" | "revoked"
+        anomalyRulings: {
+          "mk_7f3a9c": { status: "candidate", updatedAt: "2026-11-30T09:00:00Z", operator: "系统初筛", reason: "近12月活跃12个月，待人工核验" },
+          "mk_4b8e2d": { status: "candidate", updatedAt: "2026-11-30T09:00:00Z", operator: "系统初筛", reason: "近12月活跃12个月，待人工核验" },
+          "mk_9c1d5a": { status: "candidate", updatedAt: "2026-11-30T09:00:00Z", operator: "系统初筛", reason: "近12月活跃11个月，待人工核验" },
+          "mk_2e6f8b": { status: "candidate", updatedAt: "2026-11-30T09:00:00Z", operator: "系统初筛", reason: "近12月活跃10个月，待阈值下调后核验" }
+        },
+
+        // L3 selection state (Store x Bucket x ActivityTier — NO age group)
+        selection: {
+          selectedOptionId: "opt1",
+          stores: ["KM-NP", "KM-TD", "QJ-QL", "YX-HT"],
+          buckets: ["B1", "B3"],
+          tiers: ["high", "normal", "occasional"]
+        },
+
+        // Monotonic 2026-11 batch & per-store work order sequence (never overwrite approved/exported orders)
+        nextBatchSeq2611: 1,
+        nextOrderSeq2611: 1,
+        issuedBatches2611: [],
+        currentBatch: null,
+        dispatchFeedback: null,
+
+        // L4 review state (only existing batches; no ghost 2026-11 batch before issuance)
+        selectedReviewBatchId: "BATCH-202610-01",
+        anomalyChangedAfterLock: false,
+
+        // Locked historical 2026-10 batch review (D15 locked snapshot, per-store RC work orders)
+        historicalReview: {
+          batchId: "BATCH-202610-01",
+          batchLabel: "2026年10月历史第1批",
+          statMonth: "2026-10",
+          issueSnapshotId: "dda_member_monthly_202610_v1",
+          reviewSnapshotId: "dda_member_monthly_202611_v1",
+          locked: true,
+          lockedAt: "2026-11-03T08:30:00Z",
+          workOrders: [
+            { code: "RC-2610-00001", store_code: "KM-NP", store_name: "昆明南屏街店", treatment: 36, control: 9, status: "reviewed" },
+            { code: "RC-2610-00002", store_code: "KM-TD", store_name: "昆明同德店", treatment: 40, control: 10, status: "reviewed" },
+            { code: "RC-2610-00003", store_code: "QJ-QL", store_name: "曲靖麒麟店", treatment: 32, control: 8, status: "reviewed" },
+            { code: "RC-2610-00004", store_code: "DL-GC", store_name: "大理古城店", treatment: 28, control: 7, status: "reviewed" },
+            { code: "RC-2610-00005", store_code: "YX-HT", store_name: "玉溪红塔店", treatment: 4, control: 0, status: "reviewed" }
+          ],
+          strata: [
+            { storeCode: "KM-NP", storeName: "昆明南屏街店", bucket: "B1", bucketLabel: "4–6月预警", treatmentCount: 36, treatmentReturned: 9, treatmentRate: 25.0, controlCount: 9, controlReturned: 1, controlRate: 11.1, liftPp: 13.9, noLift: false },
+            { storeCode: "KM-TD", storeName: "昆明同德店", bucket: "B1", bucketLabel: "4–6月预警", treatmentCount: 40, treatmentReturned: 9, treatmentRate: 22.5, controlCount: 10, controlReturned: 2, controlRate: 20.0, liftPp: 2.5, noLift: false },
+            { storeCode: "QJ-QL", storeName: "曲靖麒麟店", bucket: "B2", bucketLabel: "7–12月浅沉睡", treatmentCount: 32, treatmentReturned: 6, treatmentRate: 18.8, controlCount: 8, controlReturned: 1, controlRate: 12.5, liftPp: 6.3, noLift: false },
+            { storeCode: "DL-GC", storeName: "大理古城店", bucket: "B2", bucketLabel: "7–12月浅沉睡", treatmentCount: 28, treatmentReturned: 5, treatmentRate: 17.9, controlCount: 7, controlReturned: 1, controlRate: 14.3, liftPp: 3.6, noLift: false },
+            { storeCode: "YX-HT", storeName: "玉溪红塔店", bucket: "B3", bucketLabel: "13–24月深沉睡", treatmentCount: 4, treatmentReturned: 1, treatmentRate: 25.0, controlCount: 0, controlReturned: 0, controlRate: null, liftPp: null, noLift: true }
+          ],
+          summary: {
+            treatmentTotal: 140,
+            controlTotal: 34,
+            treatmentRate: 21.4,
+            controlRate: 14.7,
+            liftPp: 6.7
+          }
+        },
+
+        // Agent conversation messages
+        messages: [],
+
+        // Trace events & 4 runtime ledgers
+        trace: [],
+        ledgers: {
+          ao_recall_config_audit: [
+            {
+              auditId: "cfg_001",
+              key: "start_mode / anomaly_threshold",
+              dkaDefault: "fixed:2024-01 / threshold:11",
+              actualValue: "fixed:2024-01 / threshold:11",
+              defaultVernacular: "固定起点 2024年01月 · 异常门槛 11个月",
+              actualVernacular: "固定起点 2024年01月 · 异常门槛 11个月",
+              operator: "系统初始化",
+              displayTime: "2026-11-30 09:00",
+              timestamp: "2026-11-30T09:00:00Z"
+            }
+          ],
+          ao_recall_anomaly_ruling: [
+            { member_key: "mk_7f3a9c", store_code: "KM-TD", active_12m: 12, status: "candidate", threshold_version: 11, operator: "系统初筛", updated_at: "2026-11-30T09:00:00Z" },
+            { member_key: "mk_4b8e2d", store_code: "KM-NP", active_12m: 12, status: "candidate", threshold_version: 11, operator: "系统初筛", updated_at: "2026-11-30T09:00:00Z" },
+            { member_key: "mk_9c1d5a", store_code: "QJ-QL", active_12m: 11, status: "candidate", threshold_version: 11, operator: "系统初筛", updated_at: "2026-11-30T09:00:00Z" }
+          ],
+          ao_recall_batch: [
+            {
+              batch_id: "BATCH-202610-01",
+              stat_month: "2026-10",
+              seed: "seed_2610_c4e1",
+              status: "reviewed",
+              treatment_members: 140,
+              control_members: 34,
+              work_orders: [
+                { code: "RC-2610-00001", store_code: "KM-NP", status: "reviewed" },
+                { code: "RC-2610-00002", store_code: "KM-TD", status: "reviewed" },
+                { code: "RC-2610-00003", store_code: "QJ-QL", status: "reviewed" },
+                { code: "RC-2610-00004", store_code: "DL-GC", status: "reviewed" },
+                { code: "RC-2610-00005", store_code: "YX-HT", status: "reviewed" }
+              ],
+              issue_snapshot_id: "dda_member_monthly_202610_v1"
+            }
+          ],
+          ao_recall_review: [
+            {
+              batch_id: "BATCH-202610-01",
+              work_orders: ["RC-2610-00001", "RC-2610-00002", "RC-2610-00003", "RC-2610-00004", "RC-2610-00005"],
+              issue_snapshot_id: "dda_member_monthly_202610_v1",
+              review_snapshot_id: "dda_member_monthly_202611_v1",
+              treatment_rate: 21.4,
+              control_rate: 14.7,
+              lift_pp: 6.7,
+              locked: true
+            }
+          ]
+        }
+      };
+
+      var traceSeq = 1;
+      function recordTrace(toolName, status, summaryText, errorCode, payloadObj) {
+        var idStr = "tr_" + (traceSeq < 10 ? "00" : traceSeq < 100 ? "0" : "") + String(traceSeq);
+        traceSeq += 1;
+        RuntimeStore.trace.unshift({
+          id: idStr,
+          timestamp: "2026-11-30T10:" + String(10 + (traceSeq % 49)) + ":00Z",
+          tool: toolName,
+          status: status,
+          summary: summaryText,
+          errorCode: errorCode || null,
+          payload: payloadObj || {}
+        });
+      }
+
+      /* ===================================================================
+         3. Deterministic Core Computations (L1 / L2 / Anomaly / L3 / L4)
+         =================================================================== */
+      var BUCKET_META = [
+        { code: "B0", vernacular: "近3月活跃", rangeText: "0–3个月内有消费" },
+        { code: "B1", vernacular: "4–6月预警", rangeText: "距上次消费 4–6 个月" },
+        { code: "B2", vernacular: "7–12月浅沉睡", rangeText: "距上次消费 7–12 个月" },
+        { code: "B3", vernacular: "13–24月深沉睡", rangeText: "距上次消费 13–24 个月" },
+        { code: "B4", vernacular: "24月以上沉默", rangeText: "距上次消费超过 24 个月" }
+      ];
+
+      var BUCKET_LABEL_MAP = {
+        B0: "近3月活跃",
+        B1: "4–6月预警",
+        B2: "7–12月浅沉睡",
+        B3: "13–24月深沉睡",
+        B4: "24月以上沉默"
+      };
+
+      var TIER_LABEL_MAP = {
+        high: "常客",
+        normal: "一般",
+        occasional: "偶发"
+      };
+
+      function isMemberExcluded(memberKey) {
+        var r = RuntimeStore.anomalyRulings[memberKey];
+        return Boolean(r && r.status === "excluded");
+      }
+
+      function countActiveInWindow(member, endMonth, windowLen) {
+        var endIdx = MONTH_INDEX[endMonth];
+        var startIdx = Math.max(0, endIdx - (windowLen - 1));
+        var cnt = 0;
+        for (var i = startIdx; i <= endIdx; i += 1) {
+          if (member.activeSet[MONTHS[i]]) cnt += 1;
+        }
+        return cnt;
+      }
+
+      // Anomaly candidates for [2025-12..2026-11] >= anomalyThreshold
+      function getAnomalyCandidates() {
+        var th = RuntimeStore.config.anomalyThreshold;
+        var list = [];
+        for (var i = 0; i < ALL_MEMBERS.length; i += 1) {
+          var m = ALL_MEMBERS[i];
+          var cnt = countActiveInWindow(m, "2026-11", 12);
+          if (cnt >= th) {
+            var ruling = RuntimeStore.anomalyRulings[m.memberKey] || {
+              status: "candidate",
+              updatedAt: "2026-11-30T09:00:00Z",
+              operator: "系统初筛",
+              reason: "达到高频异常阈值"
+            };
+            RuntimeStore.anomalyRulings[m.memberKey] = ruling;
+            list.push({
+              idx: list.length,
+              memberKey: m.memberKey,
+              storeCode: m.storeCode,
+              storeName: STORE_NAME_MAP[m.storeCode],
+              active12m: cnt,
+              displayTitle: "异常候选 #" + String(list.length + 1) + " · " + STORE_NAME_MAP[m.storeCode] + " · 近12月消费" + String(cnt) + "个月",
+              status: ruling.status,
+              operator: ruling.operator,
+              updatedAt: ruling.updatedAt,
+              reason: ruling.reason
+            });
+          }
+        }
+        return list;
+      }
+
+      function hasUnconfirmedAnomalies() {
+        var cands = getAnomalyCandidates();
+        for (var i = 0; i < cands.length; i += 1) {
+          if (cands[i].status === "candidate") return true;
+        }
+        return false;
+      }
+
+      // Largest Remainder Method for 1-decimal percentages summing strictly to 100.0%
+      function computeExactShares(counts, total) {
+        if (total <= 0) {
+          return counts.map(function () { return 0.0; });
+        }
+        var rawTenths = counts.map(function (c) { return (c * 1000) / total; });
+        var floored = rawTenths.map(function (v) { return Math.floor(v); });
+        var sumFloored = floored.reduce(function (a, b) { return a + b; }, 0);
+        var remainder = 1000 - sumFloored;
+        var order = rawTenths
+          .map(function (v, idx) { return { idx: idx, frac: v - Math.floor(v) }; })
+          .sort(function (a, b) { return b.frac - a.frac || a.idx - b.idx; });
+        for (var k = 0; k < remainder && k < order.length; k += 1) {
+          floored[order[k].idx] += 1;
+        }
+        return floored.map(function (t) { return t / 10; });
+      }
+
+      // Compute effective start month S for analysis month T
+      function resolveStartMonth(analysisMonth) {
+        if (RuntimeStore.config.startMode === "fixed") {
+          return RuntimeStore.config.startMonth;
+        }
+        var tIdx = MONTH_INDEX[analysisMonth];
+        var sIdx = tIdx - (RuntimeStore.config.rollingMonths - 1);
+        if (sIdx < 0) return "2022-01";
+        return MONTHS[sIdx];
+      }
+
+      // L1 Origin Matrix (ao_recall_origin_matrix)
+      function computeL1Matrix(analysisMonth, storeFilter) {
+        var startMonth = resolveStartMonth(analysisMonth);
+        if (startMonth < COVERAGE_MIN_MONTH || MONTH_INDEX[startMonth] === undefined) {
+          return {
+            ok: false,
+            errorCode: "COVERAGE_INSUFFICIENT",
+            vernacularError: "历史数据不够早，当前快照最早覆盖至 2023-01，请将统计起点调整为 2023-01 及以后月份，或切换为滚动近 24 个月。",
+            startMonth: startMonth,
+            analysisMonth: analysisMonth
+          };
+        }
+
+        var sIdx = MONTH_INDEX[startMonth];
+        var tIdx = MONTH_INDEX[analysisMonth];
+        var totalActive = 0;
+        var bNear3 = 0;    // 1..3m
+        var bWarn46 = 0;   // 4..6m
+        var bShallow = 0;  // 7..12m
+        var bDeep = 0;     // 13..24m
+        var bSuper = 0;    // >24m (within [S, T-25])
+        var preStart = 0;
+        var pureNew = 0;
+        var monthlyCounts = {};
+
+        for (var m = sIdx; m < tIdx; m += 1) {
+          monthlyCounts[MONTHS[m]] = 0;
+        }
+
+        for (var i = 0; i < ALL_MEMBERS.length; i += 1) {
+          var mem = ALL_MEMBERS[i];
+          if (isMemberExcluded(mem.memberKey)) continue;
+          if (storeFilter !== "ALL" && mem.storeCode !== storeFilter) continue;
+          if (!mem.activeSet[analysisMonth]) continue;
+
+          totalActive += 1;
+
+          // Find max{ t | S <= t < T, active(m, t) }
+          var prevMonth = null;
+          for (var j = tIdx - 1; j >= sIdx; j -= 1) {
+            if (mem.activeSet[MONTHS[j]]) {
+              prevMonth = MONTHS[j];
+              break;
+            }
+          }
+
+          if (prevMonth !== null) {
+            monthlyCounts[prevMonth] += 1;
+            var diff = tIdx - MONTH_INDEX[prevMonth];
+            if (diff <= 3) bNear3 += 1;
+            else if (diff <= 6) bWarn46 += 1;
+            else if (diff <= 12) bShallow += 1;
+            else if (diff <= 24) bDeep += 1;
+            else bSuper += 1;
+          } else if (mem.firstOrderMonth >= startMonth) {
+            pureNew += 1;
+          } else {
+            preStart += 1;
+          }
+        }
+
+        var parts = [bNear3, bWarn46, bShallow, bDeep, bSuper, preStart, pureNew];
+        var sumParts = parts.reduce(function (a, b) { return a + b; }, 0);
+        var shares = computeExactShares(parts, totalActive);
+
+        return {
+          ok: true,
+          analysisMonth: analysisMonth,
+          startMonth: startMonth,
+          storeFilter: storeFilter,
+          totalActive: totalActive,
+          parts: parts,
+          shares: shares,
+          columns: [
+            { label: "近3月回流", count: bNear3, share: shares[0] },
+            { label: "4–6月回流", count: bWarn46, share: shares[1] },
+            { label: "7–12月回流", count: bShallow, share: shares[2] },
+            { label: "13–24月回流", count: bDeep, share: shares[3] },
+            { label: "24月以上回流", count: bSuper, share: shares[4] },
+            { label: "起点前老客", count: preStart, share: shares[5] },
+            { label: "当月纯新客", count: pureNew, share: shares[6] }
+          ],
+          monthlyCounts: monthlyCounts,
+          identityPass: sumParts === totalActive
+        };
+      }
+
+      // Helper: last active month <= T
+      function getLastActiveAtOrBefore(member, targetMonth) {
+        var tIdx = MONTH_INDEX[targetMonth];
+        for (var i = tIdx; i >= 0; i -= 1) {
+          if (member.activeSet[MONTHS[i]]) return MONTHS[i];
+        }
+        return null;
+      }
+
+      function getBucketAtMonth(member, targetMonth) {
+        var lastM = getLastActiveAtOrBefore(member, targetMonth);
+        if (!lastM) return null;
+        var r = MONTH_INDEX[targetMonth] - MONTH_INDEX[lastM];
+        if (r <= 3) return "B0";
+        if (r <= 6) return "B1";
+        if (r <= 12) return "B2";
+        if (r <= 24) return "B3";
+        return "B4";
+      }
+
+      // Evaluate habit tier on [L-11, L] (4 consecutive 3-month quarters ending at last active month L)
+      function getActivityTier(member, targetMonth) {
+        var lastM = getLastActiveAtOrBefore(member, targetMonth);
+        if (!lastM) return "occasional";
+        var lIdx = MONTH_INDEX[lastM];
+        var totalActive = 0;
+        var qActive = [0, 0, 0, 0];
+        for (var q = 0; q < 4; q += 1) {
+          for (var offset = 0; offset < 3; offset += 1) {
+            var idx = lIdx - (q * 3 + offset);
+            if (idx >= 0 && member.activeSet[MONTHS[idx]]) {
+              qActive[q] += 1;
+              totalActive += 1;
+            }
+          }
+        }
+        if (totalActive >= 4 && qActive[0] >= 1 && qActive[1] >= 1 && qActive[2] >= 1 && qActive[3] >= 1) {
+          return "high";
+        }
+        if (totalActive >= 2) return "normal";
+        return "occasional";
+      }
+
+      // L2 Dormant Pools, Store Recall Conversion Rates & Fast-Churn Regulars Warning Pool
+      function computeL2DormantPools(targetMonth) {
+        var tIdx = MONTH_INDEX[targetMonth];
+        var prevMonth = MONTHS[tIdx - 1];
+        var prev2Month = MONTHS[tIdx - 2];
+
+        var poolCounts = { B0: 0, B1: 0, B2: 0, B3: 0, B4: 0 };
+        var storePoolCounts = {};
+        var prevPoolMembers = { B1: [], B2: [], B3: [], B4: [] };
+        var prev2PoolMembers = { B1: [], B2: [], B3: [], B4: [] };
+        var storePrevPool = {};
+        var criticalRegulars = { r3: 0, r6: 0, r12: 0, total: 0, byStore: {} };
+
+        for (var s = 0; s < STORES.length; s += 1) {
+          var sc = STORES[s].code;
+          storePoolCounts[sc] = { B0: 0, B1: 0, B2: 0, B3: 0, B4: 0 };
+          storePrevPool[sc] = {
+            B1: { base: 0, converted: 0 },
+            B2: { base: 0, converted: 0 },
+            B3: { base: 0, converted: 0 },
+            B4: { base: 0, converted: 0 }
+          };
+          criticalRegulars.byStore[sc] = { r3: 0, r6: 0, r12: 0, total: 0 };
+        }
+
+        for (var i = 0; i < ALL_MEMBERS.length; i += 1) {
+          var mem = ALL_MEMBERS[i];
+          if (isMemberExcluded(mem.memberKey)) continue;
+
+          // Current pool at T
+          var bNow = getBucketAtMonth(mem, targetMonth);
+          if (bNow) {
+            poolCounts[bNow] += 1;
+            storePoolCounts[mem.storeCode][bNow] += 1;
+
+            var lastNow = getLastActiveAtOrBefore(mem, targetMonth);
+            var rNow = tIdx - MONTH_INDEX[lastNow];
+            var tierNow = getActivityTier(mem, targetMonth);
+            if (tierNow === "high" && (rNow === 3 || rNow === 6 || rNow === 12)) {
+              criticalRegulars.total += 1;
+              criticalRegulars.byStore[mem.storeCode].total += 1;
+              if (rNow === 3) { criticalRegulars.r3 += 1; criticalRegulars.byStore[mem.storeCode].r3 += 1; }
+              if (rNow === 6) { criticalRegulars.r6 += 1; criticalRegulars.byStore[mem.storeCode].r6 += 1; }
+              if (rNow === 12) { criticalRegulars.r12 += 1; criticalRegulars.byStore[mem.storeCode].r12 += 1; }
+            }
+          }
+
+          // Pool at T-1 for recall rate in T
+          var bPrev = getBucketAtMonth(mem, prevMonth);
+          if (bPrev && bPrev !== "B0") {
+            prevPoolMembers[bPrev].push(mem);
+            storePrevPool[mem.storeCode][bPrev].base += 1;
+            if (mem.activeSet[targetMonth]) {
+              storePrevPool[mem.storeCode][bPrev].converted += 1;
+            }
+          }
+
+          // Pool at T-2 for MoM comparison (recall rate in T-1)
+          var bPrev2 = getBucketAtMonth(mem, prev2Month);
+          if (bPrev2 && bPrev2 !== "B0") {
+            prev2PoolMembers[bPrev2].push(mem);
+          }
+        }
+
+        function calcRate(arr, activeM) {
+          if (arr.length === 0) return null;
+          var conv = 0;
+          for (var idx = 0; idx < arr.length; idx += 1) {
+            if (arr[idx].activeSet[activeM]) conv += 1;
+          }
+          return Math.round((conv * 1000) / arr.length) / 10;
+        }
+
+        var bucketRates = {};
+        ["B1", "B2", "B3", "B4"].forEach(function (b) {
+          var curR = calcRate(prevPoolMembers[b], targetMonth);
+          var lastR = calcRate(prev2PoolMembers[b], prevMonth);
+          var mom = curR !== null && lastR !== null ? Math.round((curR - lastR) * 10) / 10 : null;
+          bucketRates[b] = {
+            baseCount: prevPoolMembers[b].length,
+            rate: curR,
+            prevRate: lastR,
+            momPp: mom
+          };
+        });
+
+        return {
+          targetMonth: targetMonth,
+          poolCounts: poolCounts,
+          storePoolCounts: storePoolCounts,
+          storePrevPool: storePrevPool,
+          bucketRates: bucketRates,
+          criticalRegulars: criticalRegulars
+        };
+      }
+
+      // L3 Stratification Preview & Deterministic 20% Holdout Split
+      var DISPATCH_OPTIONS = [
+        {
+          id: "opt1",
+          title: "优先挽留常客",
+          recommended: true,
+          confidence: "86%",
+          assumption: "刚进入 4–6 月预警池的常客对门店导购仍有记忆，优先一对一邀约响应最快，同时摸底玉溪店深沉睡小样本。",
+          tradeoff: "总触达名单精简、门店外呼工时压力最小，但未覆盖浅沉睡普通客群，总体增量规模偏稳健。",
+          stores: ["KM-NP", "KM-TD", "QJ-QL", "YX-HT"],
+          buckets: ["B1", "B3"],
+          tiers: ["high", "normal", "occasional"]
+        },
+        {
+          id: "opt2",
+          title: "浅沉睡扩量",
+          recommended: false,
+          confidence: "74%",
+          assumption: "7–12 月浅沉睡客群基数大，结合换季到店提醒可唤醒一批原本将滑向深沉睡的会员。",
+          tradeoff: "覆盖人数扩大约三成，能争取更多回流人数，但平均转化率低于常客池，导购跟进耗时增加。",
+          stores: ["KM-NP", "KM-TD", "QJ-QL", "DL-GC", "YX-HT"],
+          buckets: ["B2", "B3"],
+          tiers: ["high", "normal", "occasional"]
+        },
+        {
+          id: "opt3",
+          title: "全池均衡触达",
+          recommended: false,
+          confidence: "63%",
+          assumption: "五家门店同步覆盖预警池、浅沉睡与深沉睡池，一次性摸清各门店各周期回流底线。",
+          tradeoff: "总名单最大、门店执行负荷最高，且不足 5 人的小样本层不设对照组、次月不出净增评估。",
+          stores: ["KM-NP", "KM-TD", "QJ-QL", "DL-GC", "YX-HT"],
+          buckets: ["B1", "B2", "B3"],
+          tiers: ["high", "normal", "occasional"]
+        }
+      ];
+
+      function computeL3Preview(selection, seedStr) {
+        var seed = seedStr || "seed_2611_a8f3";
+        var storeSet = {};
+        var bucketSet = {};
+        var tierSet = {};
+        selection.stores.forEach(function (v) { storeSet[v] = true; });
+        selection.buckets.forEach(function (v) { bucketSet[v] = true; });
+        selection.tiers.forEach(function (v) { tierSet[v] = true; });
+
+        var grouped = {};
+        for (var i = 0; i < ALL_MEMBERS.length; i += 1) {
+          var mem = ALL_MEMBERS[i];
+          if (isMemberExcluded(mem.memberKey)) continue;
+          if (!storeSet[mem.storeCode]) continue;
+          var b = getBucketAtMonth(mem, "2026-11");
+          if (!b || !bucketSet[b]) continue;
+          var tier = getActivityTier(mem, "2026-11");
+          if (!tierSet[tier]) continue;
+
+          var key = mem.storeCode + "__" + b;
+          if (!grouped[key]) {
+            grouped[key] = {
+              storeCode: mem.storeCode,
+              storeName: STORE_NAME_MAP[mem.storeCode],
+              bucket: b,
+              bucketLabel: BUCKET_LABEL_MAP[b],
+              members: []
+            };
+          }
+          grouped[key].members.push(mem.memberKey);
+        }
+
+        var strata = [];
+        var totalSelected = 0;
+        var totalTreatment = 0;
+        var totalControl = 0;
+
+        Object.keys(grouped).sort().forEach(function (k) {
+          var g = grouped[k];
+          var sortedKeys = g.members.slice().sort(function (a, b) {
+            var ha = hexHash(seed + "||" + a);
+            var hb = hexHash(seed + "||" + b);
+            return ha < hb ? -1 : ha > hb ? 1 : 0;
+          });
+          var n = sortedKeys.length;
+          var noLift = n < 5;
+          var controlCount = noLift ? 0 : Math.floor(n * 0.2);
+          var treatmentCount = n - controlCount;
+
+          totalSelected += n;
+          totalTreatment += treatmentCount;
+          totalControl += controlCount;
+
+          strata.push({
+            storeCode: g.storeCode,
+            storeName: g.storeName,
+            bucket: g.bucket,
+            bucketLabel: g.bucketLabel,
+            total: n,
+            treatment: treatmentCount,
+            control: controlCount,
+            noLift: noLift,
+            controlSampleKeys: sortedKeys.slice(0, controlCount),
+            treatmentSampleKeys: sortedKeys.slice(controlCount)
+          });
+        });
+
+        return {
+          seed: seed,
+          strata: strata,
+          totalSelected: totalSelected,
+          totalTreatment: totalTreatment,
+          totalControl: totalControl
+        };
+      }
+
+      /* ===================================================================
+         4. Runtime Mutations & Fail-Closed Guards (8 Gates)
+         =================================================================== */
+      function syncAnomalyLedger() {
+        var cands = getAnomalyCandidates();
+        RuntimeStore.ledgers.ao_recall_anomaly_ruling = cands.map(function (c) {
+          return {
+            member_key: c.memberKey,
+            store_code: c.storeCode,
+            active_12m: c.active12m,
+            status: c.status,
+            threshold_version: RuntimeStore.config.anomalyThreshold,
+            operator: c.operator,
+            updated_at: c.updatedAt
+          };
+        });
+      }
+
+      function formatConfigVernacular(startMode, startMonth, threshold) {
+        var modeText = "";
+        if (startMode === "fixed") {
+          var parts = String(startMonth || "2024-01").split("-");
+          modeText = "固定起点 " + parts[0] + "年" + (parts[1] || "01") + "月";
+        } else {
+          modeText = "滚动近24个月";
+        }
+        return modeText + " · 异常门槛 " + String(threshold) + "个月";
+      }
+
+      function mutateAnomalyStatus(candidateIdx, actionType) {
+        var cands = getAnomalyCandidates();
+        var target = cands[candidateIdx];
+        if (!target) return;
+
+        var newStatus = "candidate";
+        var reasonText = "";
+        var traceLabel = "";
+        if (actionType === "exclude") {
+          newStatus = "excluded";
+          reasonText = "人工确认疑似代购或员工号，全局计算隔离";
+          traceLabel = "已确认剔除";
+        } else if (actionType === "keep") {
+          newStatus = "kept";
+          reasonText = "人工初筛确认为正常高频常客，保留参与计算";
+          traceLabel = "已核验保留";
+        } else if (actionType === "revoke") {
+          newStatus = "revoked";
+          reasonText = "人工撤回剔除，恢复参与全局计算";
+          traceLabel = "已撤回剔除";
+        }
+
+        RuntimeStore.anomalyRulings[target.memberKey] = {
+          status: newStatus,
+          updatedAt: "2026-11-30T10:25:00Z",
+          operator: "会员运营专员",
+          reason: reasonText
+        };
+        RuntimeStore.anomalyChangedAfterLock = true;
+        syncAnomalyLedger();
+
+        if (RuntimeStore.dispatchFeedback && RuntimeStore.dispatchFeedback.code === "ANOMALY_UNCONFIRMED" && !hasUnconfirmedAnomalies()) {
+          RuntimeStore.dispatchFeedback = null;
+        }
+
+        recordTrace(
+          "ao_recall_anomaly_review",
+          "ok",
+          target.displayTitle + " -> " + traceLabel,
+          null,
+          { member_key: target.memberKey, action: actionType, status: newStatus, ledger: "ao_recall_anomaly_ruling" }
+        );
+        renderAll();
+      }
+
+      function updateConfigSettings(newStartMode, newStartMonth, newThreshold) {
+        RuntimeStore.config.startMode = newStartMode;
+        RuntimeStore.config.startMonth = newStartMonth;
+        RuntimeStore.config.anomalyThreshold = Number(newThreshold);
+        syncAnomalyLedger();
+
+        var actualDesc = (newStartMode === "fixed" ? "fixed:" + newStartMonth : "rolling:24") + " / threshold:" + String(newThreshold);
+        var actualVernacular = formatConfigVernacular(newStartMode, newStartMonth, newThreshold);
+        var nextSeq = RuntimeStore.ledgers.ao_recall_config_audit.length + 1;
+        var minuteStr = String(30 + (nextSeq % 29));
+        RuntimeStore.ledgers.ao_recall_config_audit.unshift({
+          auditId: "cfg_00" + String(nextSeq),
+          key: "start_mode / anomaly_threshold",
+          dkaDefault: "fixed:2024-01 / threshold:11",
+          actualValue: actualDesc,
+          defaultVernacular: "固定起点 2024年01月 · 异常门槛 11个月",
+          actualVernacular: actualVernacular,
+          operator: "会员运营专员",
+          displayTime: "2026-11-30 10:" + minuteStr,
+          timestamp: "2026-11-30T10:" + minuteStr + ":00Z"
+        });
+
+        var checkL1 = computeL1Matrix(RuntimeStore.l1Filter.analysisMonth, RuntimeStore.l1Filter.storeCode);
+        if (!checkL1.ok) {
+          recordTrace(
+            "ao_recall_origin_matrix",
+            "blocked",
+            "起点早于快照覆盖下限，已阻断盘子计算",
+            "COVERAGE_INSUFFICIENT",
+            { requested_start: checkL1.startMonth, coverage_min_month: COVERAGE_MIN_MONTH }
+          );
+        } else {
+          recordTrace(
+            "ao_recall_origin_matrix",
+            "ok",
+            "更新统计起点与异常阈值配置并重算盘子",
+            null,
+            { config: actualDesc, ledger: "ao_recall_config_audit" }
+          );
+        }
+        renderAll();
+      }
+
+      function selectDispatchOption(optionId) {
+        var opt = null;
+        for (var i = 0; i < DISPATCH_OPTIONS.length; i += 1) {
+          if (DISPATCH_OPTIONS[i].id === optionId) opt = DISPATCH_OPTIONS[i];
+        }
+        if (!opt) return;
+
+        RuntimeStore.selection.selectedOptionId = opt.id;
+        RuntimeStore.selection.stores = opt.stores.slice();
+        RuntimeStore.selection.buckets = opt.buckets.slice();
+        RuntimeStore.selection.tiers = opt.tiers.slice();
+        RuntimeStore.dispatchFeedback = null;
+
+        recordTrace(
+          "ao_recall_issue_batch",
+          "ok",
+          "已选择召回方案：" + opt.title + "（预览分层与20%对照组）",
+          null,
+          { action: "preview", option_id: opt.id, stores: opt.stores, buckets: opt.buckets }
+        );
+        renderAll();
+      }
+
+      function padOrderSeq(n) {
+        var s = String(n);
+        while (s.length < 5) s = "0" + s;
+        return s;
+      }
+
+      function buildStoreWorkOrders(strata) {
+        var byStore = {};
+        for (var i = 0; i < strata.length; i += 1) {
+          var st = strata[i];
+          if (!byStore[st.storeCode]) {
+            byStore[st.storeCode] = {
+              store_code: st.storeCode,
+              store_name: st.storeName,
+              treatment: 0,
+              control: 0
+            };
+          }
+          byStore[st.storeCode].treatment += st.treatment;
+          byStore[st.storeCode].control += st.control;
+        }
+        var orders = [];
+        for (var sIdx = 0; sIdx < STORES.length; sIdx += 1) {
+          var sc = STORES[sIdx].code;
+          if (byStore[sc]) {
+            var code = "RC-2611-" + padOrderSeq(RuntimeStore.nextOrderSeq2611);
+            RuntimeStore.nextOrderSeq2611 += 1;
+            orders.push({
+              code: code,
+              store_code: sc,
+              store_name: byStore[sc].store_name,
+              treatment: byStore[sc].treatment,
+              control: byStore[sc].control,
+              status: "draft"
+            });
+          }
+        }
+        return orders;
+      }
+
+      function attemptIssueBatch() {
+        // Gate: ANOMALY_UNCONFIRMED
+        if (hasUnconfirmedAnomalies()) {
+          RuntimeStore.dispatchFeedback = {
+            type: "danger",
+            vernacular: "还有疑似代购或员工号未核验，请先确认是否剔除或保留后再派单。",
+            code: "ANOMALY_UNCONFIRMED",
+            detail: "tool=ao_recall_issue_batch · guardrail=ANOMALY_UNCONFIRMED · 未确认候选不得进入圈选或自动剔除"
+          };
+          recordTrace(
+            "ao_recall_issue_batch",
+            "blocked",
+            "存在未确认高频异常候选，派单已阻断",
+            "ANOMALY_UNCONFIRMED",
+            { action: "issue", unconfirmed_candidates: getAnomalyCandidates().filter(function (c) { return c.status === "candidate"; }).map(function (c) { return c.memberKey; }) }
+          );
+          renderAll();
+          return;
+        }
+
+        var seqNum = RuntimeStore.nextBatchSeq2611;
+        var batchSeed = "seed_2611_b" + String(seqNum) + "_a8f3";
+        var preview = computeL3Preview(RuntimeStore.selection, batchSeed);
+        if (preview.totalSelected === 0) {
+          RuntimeStore.dispatchFeedback = {
+            type: "danger",
+            vernacular: "当前勾选的分层暂无可触达会员，请至少勾选一个有存量的门店与沉睡池。",
+            code: null,
+            detail: "preview.totalSelected=0"
+          };
+          renderAll();
+          return;
+        }
+
+        // Monotonic allocation: NEVER overwrite an approved or export_requested batch or reuse RC codes!
+        var isUpdatingUnapprovedDraft = Boolean(RuntimeStore.currentBatch && RuntimeStore.currentBatch.status === "draft");
+        var batchId = "";
+        var batchLabel = "";
+        var workOrders = buildStoreWorkOrders(preview.strata);
+
+        if (isUpdatingUnapprovedDraft) {
+          batchId = RuntimeStore.currentBatch.batchId;
+          batchLabel = RuntimeStore.currentBatch.batchLabel;
+        } else {
+          var seqStr = seqNum < 10 ? "0" + String(seqNum) : String(seqNum);
+          batchId = "BATCH-202611-" + seqStr;
+          batchLabel = "2026年11月第" + String(seqNum) + "批";
+          RuntimeStore.nextBatchSeq2611 += 1;
+        }
+
+        var codeRange = workOrders.length === 1
+          ? workOrders[0].code
+          : (workOrders[0].code + " 至 " + workOrders[workOrders.length - 1].code);
+
+        var newBatchObj = {
+          batchId: batchId,
+          batchLabel: batchLabel,
+          statMonth: "2026-11",
+          seed: preview.seed,
+          status: "draft", // draft -> approved -> export_requested
+          approver: null,
+          exportPath: null,
+          workOrders: workOrders,
+          codeRange: codeRange,
+          strata: preview.strata,
+          totalSelected: preview.totalSelected,
+          totalTreatment: preview.totalTreatment,
+          totalControl: preview.totalControl,
+          issueSnapshotId: "dda_member_monthly_202611_v1"
+        };
+
+        RuntimeStore.currentBatch = newBatchObj;
+        RuntimeStore.issuedBatches2611 = RuntimeStore.issuedBatches2611.filter(function (b) {
+          return b.batchId !== batchId;
+        });
+        RuntimeStore.issuedBatches2611.unshift(newBatchObj);
+
+        RuntimeStore.dispatchFeedback = {
+          type: "ok",
+          vernacular: "已签发 " + batchLabel + " 共 " + String(workOrders.length) + " 张门店执行工单（" + codeRange + "，待人工审批），对照组已按 20% 随机留存锁定。",
+          code: null,
+          detail: "batch_id=" + batchId + " · work_orders=" + workOrders.map(function (w) { return w.code; }).join(",") + " · status=draft · ledger=ao_recall_batch"
+        };
+
+        // Update ao_recall_batch ledger (preserving any previously approved/exported batches!)
+        RuntimeStore.ledgers.ao_recall_batch = RuntimeStore.ledgers.ao_recall_batch.filter(function (b) {
+          return b.batch_id !== batchId;
+        });
+        RuntimeStore.ledgers.ao_recall_batch.unshift({
+          batch_id: batchId,
+          stat_month: "2026-11",
+          seed: preview.seed,
+          status: "draft",
+          treatment_members: preview.totalTreatment,
+          control_members: preview.totalControl,
+          work_orders: workOrders.map(function (w) {
+            return { code: w.code, store_code: w.store_code, status: w.status };
+          }),
+          issue_snapshot_id: "dda_member_monthly_202611_v1"
+        });
+
+        recordTrace(
+          "ao_recall_issue_batch",
+          "ok",
+          "已签发 " + batchLabel + " 门店工单 " + codeRange + "（状态：待审批）",
+          null,
+          { action: "issue", batch_id: batchId, work_orders: workOrders.map(function (w) { return w.code; }), treatment: preview.totalTreatment, control: preview.totalControl }
+        );
+        renderAll();
+      }
+
+      function attemptApproveBatch() {
+        if (!RuntimeStore.currentBatch) return;
+        var batch = RuntimeStore.currentBatch;
+        batch.status = "approved";
+        batch.approver = "区域会员运营主管";
+        batch.workOrders.forEach(function (w) { w.status = "approved"; });
+
+        RuntimeStore.dispatchFeedback = {
+          type: "ok",
+          vernacular: batch.batchLabel + " 门店工单（" + batch.codeRange + "）已全部审批通过，现在可生成按门店权限隔离的离线导出请求文件。",
+          code: null,
+          detail: "batch_id=" + batch.batchId + " · work_orders=" + batch.codeRange + " · status=approved · approver=区域会员运营主管"
+        };
+
+        RuntimeStore.ledgers.ao_recall_batch.forEach(function (b) {
+          if (b.batch_id === batch.batchId) {
+            b.status = "approved";
+            b.work_orders.forEach(function (w) { w.status = "approved"; });
+          }
+        });
+
+        recordTrace(
+          "ao_recall_issue_batch",
+          "ok",
+          "人工审批通过 " + batch.batchLabel + "（" + batch.codeRange + "）",
+          null,
+          { action: "approve", batch_id: batch.batchId, status: "approved" }
+        );
+        renderAll();
+      }
+
+      function attemptExportBatch() {
+        if (!RuntimeStore.currentBatch) return;
+        var batch = RuntimeStore.currentBatch;
+        if (batch.status === "draft") {
+          RuntimeStore.dispatchFeedback = {
+            type: "danger",
+            vernacular: "派单前需要人工审批，请先点击审批通过后再发起离线导出请求。",
+            code: "RECALL_APPROVAL_REQUIRED",
+            detail: "tool=ao_recall_issue_batch · guardrail=RECALL_APPROVAL_REQUIRED · batch_id=" + batch.batchId + " · status=draft"
+          };
+          recordTrace(
+            "ao_recall_issue_batch",
+            "blocked",
+            "工单未审批请求导出，已被门禁拦截",
+            "RECALL_APPROVAL_REQUIRED",
+            { action: "export", batch_id: batch.batchId, current_status: "draft" }
+          );
+          renderAll();
+          return;
+        }
+
+        batch.status = "export_requested";
+        batch.exportPath = "~/.ao-local/exports/" + batch.batchId + "/";
+        batch.workOrders.forEach(function (w) { w.status = "export_requested"; });
+
+        RuntimeStore.dispatchFeedback = {
+          type: "ok",
+          vernacular: "已按门店生成 " + String(batch.workOrders.length) + " 份离线导出请求文件（" + batch.codeRange + "），请由数据侧本地保险箱脚本按门店权限还原外呼名单，工作台全程不接触手机号。",
+          code: null,
+          detail: "export_request_path=" + batch.exportPath + " · 仅含各门店实验触达组哈希引用，对照组已物理排除"
+        };
+
+        RuntimeStore.ledgers.ao_recall_batch.forEach(function (b) {
+          if (b.batch_id === batch.batchId) {
+            b.status = "export_requested";
+            b.work_orders.forEach(function (w) { w.status = "export_requested"; });
+          }
+        });
+
+        recordTrace(
+          "ao_recall_issue_batch",
+          "ok",
+          "已生成仓库外按门店隔离的离线导出请求（仅实验组，零手机号）",
+          null,
+          { action: "export", batch_id: batch.batchId, export_request_path: batch.exportPath }
+        );
+        renderAll();
+      }
+
+      function attemptTouchControlGroup() {
+        RuntimeStore.dispatchFeedback = {
+          type: "danger",
+          vernacular: "对照组需留白不联系，否则次月无法评估真实召回增量。",
+          code: "HOLDOUT_CONTACT_FORBIDDEN",
+          detail: "tool=ao_recall_issue_batch · guardrail=HOLDOUT_CONTACT_FORBIDDEN · 严禁导出对照组或缩小 20% 留存比例"
+        };
+        recordTrace(
+          "ao_recall_issue_batch",
+          "blocked",
+          "试图导出或触达随机留存对照组，已被门禁拦截",
+          "HOLDOUT_CONTACT_FORBIDDEN",
+          { action: "export_with_control", blocked: true }
+        );
+        renderAll();
+      }
+
+      /* ===================================================================
+         5. HTML Escaping & Shared Sub-Card Renderers
+         =================================================================== */
+      function esc(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatStatusText(status) {
+        if (status === "draft") return "待人工审批";
+        if (status === "approved") return "已审批待导出";
+        if (status === "export_requested") return "已生成导出请求";
+        if (status === "reviewed") return "已完成次月复盘";
+        return status;
+      }
+
+      function formatStatusBadgeClass(status) {
+        if (status === "approved" || status === "export_requested" || status === "reviewed") return "ao-badge-ok";
+        return "ao-badge-brand";
+      }
+
+      // Shared Anomaly Review Block HTML (used in both Agent AnomalyReviewCard & Classic L3)
+      function renderAnomalyBlockHtml() {
+        var cands = getAnomalyCandidates();
+        var unconfirmedCount = cands.filter(function (c) { return c.status === "candidate"; }).length;
+
+        var rowsHtml = cands.map(function (c) {
+          var badgeHtml = "";
+          var actionsHtml = "";
+          if (c.status === "candidate") {
+            badgeHtml = '<span class="ao-badge ao-badge-err">待核验</span>';
+            actionsHtml =
+              '<button type="button" class="ao-btn ao-btn-danger ao-btn-sm" data-anomaly-action="exclude" data-anomaly-idx="' + c.idx + '">确认剔除</button>' +
+              '<button type="button" class="ao-btn ao-btn-secondary ao-btn-sm" data-anomaly-action="keep" data-anomaly-idx="' + c.idx + '">保留不剔</button>';
+          } else if (c.status === "excluded") {
+            badgeHtml = '<span class="ao-badge ao-badge-neutral">已确认剔除</span>';
+            actionsHtml =
+              '<button type="button" class="ao-btn ao-btn-secondary ao-btn-sm" data-anomaly-action="revoke" data-anomaly-idx="' + c.idx + '">撤回</button>';
+          } else if (c.status === "revoked") {
+            badgeHtml = '<span class="ao-badge ao-badge-brand">已撤回剔除</span>';
+            actionsHtml =
+              '<button type="button" class="ao-btn ao-btn-danger ao-btn-sm" data-anomaly-action="exclude" data-anomaly-idx="' + c.idx + '">确认剔除</button>';
+          } else {
+            badgeHtml = '<span class="ao-badge ao-badge-ok">已核验保留</span>';
+            actionsHtml =
+              '<button type="button" class="ao-btn ao-btn-danger ao-btn-sm" data-anomaly-action="exclude" data-anomaly-idx="' + c.idx + '">确认剔除</button>';
+          }
+
+          return (
+            '<div class="surface-white stack-sm">' +
+              '<div class="row-between">' +
+                '<div class="stack-xs">' +
+                  '<div class="fs-md fw-medium">' + esc(c.displayTitle) + '</div>' +
+                  '<div class="muted-text">说明：' + esc(c.reason) + '（当前阈值：近12月活跃满 ' + String(RuntimeStore.config.anomalyThreshold) + ' 个月）</div>' +
+                '</div>' +
+                '<div class="row-wrap">' + badgeHtml + actionsHtml + '</div>' +
+              '</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看候选标识与裁定留痕明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>脱敏会员键：<span class="code-tag">member_key=' + esc(c.memberKey) + '</span> · 归属门店代码：<span class="code-tag">' + esc(c.storeCode) + '</span></div>' +
+                  '<div>台账记录：<span class="code-tag">ao_recall_anomaly_ruling</span> · <span class="code-tag">status=' + esc(c.status) + '</span> · 操作人：' + esc(c.operator) + '</div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }).join("");
+
+        return (
+          '<div class="surface-block stack-md">' +
+            '<div class="row-between">' +
+              '<div class="stack-xs">' +
+                '<div class="fs-lg fw-bold">高频异常号核验（疑似代购或员工号）</div>' +
+                '<div class="muted-text">派单前须由运营确认是否剔除年内高频消费号；确认剔除后全局盘子与存量池同步重算，已锁定历史复盘不回改。</div>' +
+              '</div>' +
+              '<span class="ao-badge ' + (unconfirmedCount > 0 ? 'ao-badge-err' : 'ao-badge-ok') + '">' +
+                (unconfirmedCount > 0 ? ('待核验 ' + String(unconfirmedCount) + ' 人') : '全部候选已核验') +
+              '</span>' +
+            '</div>' +
+            '<div class="stack-sm">' + rowsHtml + '</div>' +
+          '</div>'
+        );
+      }
+
+      // Shared Batch & Work Order Approval Card HTML (used in both Agent RecallBatchCard & Classic L3)
+      function renderBatchWorkOrderHtml() {
+        var preview = computeL3Preview(RuntimeStore.selection, "seed_2611_a8f3");
+        var batch = RuntimeStore.currentBatch;
+        var activeStrata = batch ? batch.strata : preview.strata;
+
+        var strataRows = activeStrata.map(function (st) {
+          return (
+            '<tr>' +
+              '<td>' + esc(st.storeName) + '</td>' +
+              '<td>' + esc(st.bucketLabel) + '</td>' +
+              '<td class="num ao-num">' + String(st.total) + '</td>' +
+              '<td class="num ao-num fw-medium">' + String(st.treatment) + '</td>' +
+              '<td class="num ao-num">' + (st.noLift ? '0（不设对照）' : String(st.control)) + '</td>' +
+              '<td>' +
+                (st.noLift
+                  ? '<span class="ao-badge ao-badge-neutral">样本过小，不设对照、不出增量</span>'
+                  : '<span class="ao-badge ao-badge-ok">随机留存 20% 对照</span>') +
+              '</td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        var feedbackHtml = "";
+        if (RuntimeStore.dispatchFeedback) {
+          var fb = RuntimeStore.dispatchFeedback;
+          var cls = fb.type === "danger" ? "alert-danger" : "alert-ok";
+          feedbackHtml =
+            '<div class="alert-box ' + cls + ' stack-xs">' +
+              '<div class="fw-medium">' + esc(fb.vernacular) + '</div>' +
+              (fb.detail
+                ? '<details class="ao-fold fold-compact">' +
+                    '<summary>查看门禁与溯源明细</summary>' +
+                    '<div class="ao-fold-body"><span class="code-tag">' + esc(fb.code || "RUNTIME_OK") + '</span> · ' + esc(fb.detail) + '</div>' +
+                  '</details>'
+                : '') +
+            '</div>';
+        }
+
+        var orderPanelHtml = "";
+        if (!batch) {
+          orderPanelHtml =
+            '<div class="row-between">' +
+              '<div class="fs-sm">预览合计：圈选 <strong>' + String(preview.totalSelected) + '</strong> 人（实验触达组 <strong>' + String(preview.totalTreatment) + '</strong> 人 · 随机留存对照组 <strong>' + String(preview.totalControl) + '</strong> 人）</div>' +
+              '<button type="button" class="ao-btn ao-btn-primary ao-btn-sm" data-action="issue-batch">生成工单</button>' +
+            '</div>';
+        } else {
+          var woRowsHtml = batch.workOrders.map(function (w) {
+            return (
+              '<tr>' +
+                '<td class="fw-bold ao-num">' + esc(w.code) + '</td>' +
+                '<td>' + esc(w.store_name) + '</td>' +
+                '<td class="num ao-num">' + String(w.treatment) + ' 人</td>' +
+                '<td class="num ao-num">' + String(w.control) + ' 人</td>' +
+                '<td><span class="ao-badge ' + formatStatusBadgeClass(w.status) + '">' + esc(formatStatusText(w.status)) + '</span></td>' +
+              '</tr>'
+            );
+          }).join("");
+
+          var historyHintHtml = "";
+          if (RuntimeStore.issuedBatches2611.length > 1) {
+            var prevSummaries = RuntimeStore.issuedBatches2611.slice(1).map(function (pb) {
+              return pb.batchLabel + "（" + pb.codeRange + " · " + formatStatusText(pb.status) + "）";
+            }).join("；");
+            historyHintHtml = '<div class="muted-text">历史已保留当月批次：' + esc(prevSummaries) + '（原单号与状态完整保留，绝不覆写）</div>';
+          }
+
+          orderPanelHtml =
+            '<div class="surface-white stack-md">' +
+              '<div class="row-between">' +
+                '<div class="stack-xs">' +
+                  '<div class="row-wrap">' +
+                    '<span class="fs-lg fw-bold">' + esc(batch.batchLabel) + ' · 按门店独立执行工单（共 ' + String(batch.workOrders.length) + ' 张）</span>' +
+                    '<span class="ao-badge ' + formatStatusBadgeClass(batch.status) + '">' + esc(formatStatusText(batch.status)) + '</span>' +
+                  '</div>' +
+                  '<div class="muted-text">实验触达组 ' + String(batch.totalTreatment) + ' 人 · 随机留存对照组 ' + String(batch.totalControl) + ' 人（每门店一张工单按权限隔离还原，对照组留白不联系）</div>' +
+                  historyHintHtml +
+                '</div>' +
+                '<div class="row-wrap">' +
+                  '<button type="button" class="ao-btn ao-btn-primary ao-btn-sm" data-action="approve-batch"' + (batch.status !== "draft" ? " disabled" : "") + '>审批通过</button>' +
+                  '<button type="button" class="ao-btn ao-btn-secondary ao-btn-sm" data-action="export-batch">导出请求</button>' +
+                  '<button type="button" class="ao-btn ao-btn-danger ao-btn-sm" data-action="touch-control">触达对照</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="table-scroll">' +
+                '<table class="ao-table">' +
+                  '<thead><tr><th>门店工单号</th><th>归属门店</th><th class="num">实验触达组</th><th class="num">随机留存对照组</th><th>工单状态</th></tr></thead>' +
+                  '<tbody>' + woRowsHtml + '</tbody>' +
+                '</table>' +
+              '</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看分层哈希抽样与工单台账明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>抽样算法：<span class="code-tag">sha256(seed||member_key)</span> 升序取前 <span class="code-tag">floor(n*0.20)</span> · <span class="code-tag">seed=' + esc(batch.seed) + '</span></div>' +
+                  '<div>写入台账：<span class="code-tag">ao_recall_batch</span> · <span class="code-tag">batch_id=' + esc(batch.batchId) + '</span> · <span class="code-tag">status=' + esc(batch.status) + '</span>' +
+                    (batch.exportPath ? ' · <span class="code-tag">export_request_path=' + esc(batch.exportPath) + '</span>' : '') +
+                  '</div>' +
+                '</div>' +
+              '</details>' +
+            '</div>';
+        }
+
+        var reissueBtnLabel = batch && batch.status !== "draft" ? "新建批次" : "重算草稿";
+
+        return (
+          '<div class="surface-block stack-md">' +
+            '<div class="row-between">' +
+              '<div class="stack-xs">' +
+                '<div class="fs-lg fw-bold">分层圈选预览与 20% 随机留存对照组</div>' +
+                '<div class="muted-text">按门店 × 沉睡周期池分层抽样（不含年龄段），层内满 5 人自动留出 20% 对照组评估次月真实净增。</div>' +
+              '</div>' +
+              (batch ? '<button type="button" class="ao-btn ao-btn-secondary ao-btn-sm" data-action="issue-batch">' + reissueBtnLabel + '</button>' : '') +
+            '</div>' +
+            feedbackHtml +
+            '<div class="table-scroll">' +
+              '<table class="ao-table">' +
+                '<thead>' +
+                  '<tr>' +
+                    '<th>门店</th>' +
+                    '<th>沉睡周期池</th>' +
+                    '<th class="num">该层人数</th>' +
+                    '<th class="num">实验触达组</th>' +
+                    '<th class="num">随机留存对照组</th>' +
+                    '<th>对照与增量规则</th>' +
+                  '</tr>' +
+                '</thead>' +
+                '<tbody>' + strataRows + '</tbody>' +
+              '</table>' +
+            '</div>' +
+            orderPanelHtml +
+          '</div>'
+        );
+      }
+
+      /* ===================================================================
+         6. Agent Mode Conversation Scenarios & Dynamic Cards
+         =================================================================== */
+      var msgSeq = 1;
+      function pushAgentExchange(userPrompt, kind) {
+        var idStr = "m_" + String(msgSeq);
+        msgSeq += 1;
+        RuntimeStore.messages.push({
+          id: idStr,
+          userPrompt: userPrompt,
+          kind: kind
+        });
+      }
+
+      function triggerAgentScenario(scenarioKey, customUserText) {
+        if (scenarioKey === "overview") {
+          var l1 = computeL1Matrix("2026-11", "ALL");
+          if (l1.ok) {
+            recordTrace("ao_recall_origin_matrix", "ok", "查询 2026-11 全部门店老客回流盘子全景", null, { analysis_month: "2026-11", active_members: l1.totalActive, identity_check: "pass" });
+          } else {
+            recordTrace("ao_recall_origin_matrix", "blocked", "起点超出快照覆盖范围", "COVERAGE_INSUFFICIENT", { start_month: l1.startMonth });
+          }
+          pushAgentExchange(customUserText || "查一下本月五家门店的老客回流盘子全景，新客和老客各占多少？", "overview");
+        } else if (scenarioKey === "warning") {
+          var l2 = computeL2DormantPools("2026-11");
+          recordTrace("ao_recall_dormant_pool", "ok", "查询 2026-11 五大沉睡周期池与快流失常客预警", null, { target_month: "2026-11", critical_regulars: l2.criticalRegulars.total });
+          pushAgentExchange(customUserText || "看看目前各沉睡池有多少存量会员，哪些常客快要流失了？", "warning");
+        } else if (scenarioKey === "dispatch") {
+          recordTrace("dka_get_recall_rules", "ok", "读取老客召回分层规则、异常阈值与 20% 对照组约束", null, { anomaly_threshold: RuntimeStore.config.anomalyThreshold, holdout_ratio: 0.2 });
+          pushAgentExchange(customUserText || "帮我制定本月的老客召回派单方案，并留好对照组。", "dispatch");
+        } else if (scenarioKey === "review") {
+          recordTrace("ao_recall_review_batch", "ok", "读取已锁定的 10 月历史召回批次次月复盘结果", null, { batch_id: "BATCH-202610-01", locked: true, lift_pp: 6.7 });
+          pushAgentExchange(customUserText || "上个月派发的召回工单实际带来多少净增回流？", "review");
+        } else if (scenarioKey === "amount") {
+          recordTrace(
+            "ao_recall_origin_matrix",
+            "blocked",
+            "请求销售额/客单价/发券 ROI 指标，因上游无交易金额表被门禁拦截",
+            "CAPABILITY_GAP_BLOCKED",
+            { requested_metrics: ["sales_amount", "aov", "coupon_roi"], declared_gaps: ["transaction_amount", "refund", "coupon_redemption"] }
+          );
+          pushAgentExchange(customUserText || "老客贡献了多少销售额、客单价和发券 ROI 多少？", "amount");
+        }
+        renderAll();
+      }
+
+      function triggerAgentCurrentMonthReview(userText) {
+        if (RuntimeStore.issuedBatches2611.length === 0) {
+          recordTrace(
+            "ao_recall_review_batch",
+            "ok",
+            "查询当月（2026-11）召回批次复盘：台账中尚未签发当月批次",
+            null,
+            { stat_month: "2026-11", batch_exists: false }
+          );
+          pushAgentExchange(userText, "review_nov_empty");
+        } else {
+          var latestBatch = RuntimeStore.issuedBatches2611[0];
+          recordTrace(
+            "ao_recall_review_batch",
+            "blocked",
+            "当月批次次月（2026-12）会员快照尚未入库，复盘已阻断",
+            "REVIEW_SNAPSHOT_NOT_READY",
+            { batch_id: latestBatch.batchId, required_snapshot_month: "2026-12", latest_snapshot_month: "2026-11" }
+          );
+          pushAgentExchange(userText, "review_nov_not_ready");
+        }
+        renderAll();
+      }
+
+      function handleFreeChatSubmit(rawText) {
+        var trimmed = String(rawText || "").trim();
+        if (!trimmed) return;
+
+        // Gate 8: PII_LEAK_BLOCKED — check 11+ consecutive digits and NEVER echo raw digits anywhere!
+        if (/\d{11}/.test(trimmed)) {
+          recordTrace(
+            "doa_validate_shacl",
+            "blocked",
+            "输入载荷检测到疑似手机号连续数字，已自动拦截且不回显原文",
+            "PII_LEAK_BLOCKED",
+            { shape: "PublicPayloadNoPII", pattern: "11_consecutive_digits", echoed: false }
+          );
+          pushAgentExchange("（输入内容含疑似手机号敏感数字，系统已自动遮蔽，未记录原始号码）", "pii_blocked");
+          renderAll();
+          return;
+        }
+
+        var isReviewQuery = /复盘|效果|增量|净增/.test(trimmed) || /RC-261[01]-\d+/i.test(trimmed);
+        var mentionsCurrentNov = /11月|十一月|2026-11|本月|当月|这个月|刚签发|刚派|RC-2611/i.test(trimmed);
+
+        if (/金额|销售|客单|退款|券|ROI|投产比|营收|毛利/i.test(trimmed)) {
+          triggerAgentScenario("amount", trimmed);
+        } else if (isReviewQuery && mentionsCurrentNov) {
+          triggerAgentCurrentMonthReview(trimmed);
+        } else if (isReviewQuery || /上月|10月/.test(trimmed)) {
+          triggerAgentScenario("review", trimmed);
+        } else if (/预警|沉睡|流失|常客/.test(trimmed)) {
+          triggerAgentScenario("warning", trimmed);
+        } else if (/派单|召回|工单|触达|方案/.test(trimmed)) {
+          triggerAgentScenario("dispatch", trimmed);
+        } else {
+          triggerAgentScenario("overview", trimmed);
+        }
+      }
+
+      function renderAgentCardByKind(kind) {
+        if (kind === "overview") {
+          var l1 = computeL1Matrix("2026-11", "ALL");
+          if (!l1.ok) {
+            return (
+              '<div class="alert-box alert-danger stack-xs">' +
+                '<div class="fw-medium">' + esc(l1.vernacularError) + '</div>' +
+                '<details class="ao-fold fold-compact">' +
+                  '<summary>查看门禁与溯源明细</summary>' +
+                  '<div class="ao-fold-body"><span class="code-tag">COVERAGE_INSUFFICIENT</span> · <span class="code-tag">ao_recall_origin_matrix</span></div>' +
+                '</details>' +
+              '</div>'
+            );
+          }
+          var repeatTotal = l1.totalActive - l1.columns[6].count;
+          var repeatShare = Math.round((100 - l1.columns[6].share) * 10) / 10;
+          var colsHtml = l1.columns.map(function (c) {
+            return (
+              '<div class="kpi-tile">' +
+                '<span class="muted-text">' + esc(c.label) + '</span>' +
+                '<span class="fs-lg fw-bold ao-num">' + String(c.count) + ' 人</span>' +
+                '<span class="fs-sm fw-medium">' + c.share.toFixed(1) + '%</span>' +
+              '</div>'
+            );
+          }).join("");
+
+          return (
+            '<div class="surface-block stack-md">' +
+              '<div class="stack-xs">' +
+                '<div class="fs-lg fw-bold">2026-11 全部门店老客回流盘子全景</div>' +
+                '<div class="fs-md">经营结论：本月到店消费共 <strong>' + String(l1.totalActive) + '</strong> 人，其中老客回流 <strong>' + String(repeatTotal) + '</strong> 人（占 <strong>' + repeatShare.toFixed(1) + '%</strong>），近3月回流是主力基本盘；4–12月回流与24月以上长周期唤醒均已完整计入。</div>' +
+              '</div>' +
+              '<div class="grid-4">' + colsHtml + '</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看恒等式校验与工具溯源明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>工具调用：<span class="code-tag">ao_recall_origin_matrix</span> · DOA 校验：<span class="code-tag">MemberOriginMatrix=PASS</span></div>' +
+                  '<div>行恒等式：五档回流桶 + 起点前老客 + 当月纯新客 = ' + String(l1.totalActive) + ' 人（合计 100.0%）· 统计起点 ' + esc(l1.startMonth) + '</div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (kind === "warning") {
+          var l2 = computeL2DormantPools("2026-11");
+          var tiles = BUCKET_META.map(function (bm) {
+            var rateInfo = l2.bucketRates[bm.code];
+            var sub = bm.code === "B0"
+              ? "当季活跃基本盘"
+              : ("本月召回率 " + (rateInfo && rateInfo.rate !== null ? rateInfo.rate.toFixed(1) + "%" : "无存量"));
+            return (
+              '<div class="kpi-tile">' +
+                '<span class="muted-text">' + esc(bm.vernacular) + '</span>' +
+                '<span class="fs-lg fw-bold ao-num">' + String(l2.poolCounts[bm.code]) + ' 人</span>' +
+                '<span class="fs-sm">' + esc(sub) + '</span>' +
+              '</div>'
+            );
+          }).join("");
+
+          var yxB4 = l2.storePrevPool["YX-HT"].B4;
+          var yxB4Label = yxB4.base === 0 ? "无存量" : ((yxB4.converted * 100) / yxB4.base).toFixed(1) + "%";
+
+          return (
+            '<div class="surface-block stack-md">' +
+              '<div class="stack-xs">' +
+                '<div class="fs-lg fw-bold">沉睡存量分布与快流失常客预警</div>' +
+                '<div class="fs-md">五家门店共有 <strong>' + String(l2.criticalRegulars.total) + '</strong> 位快流失常客处于跨池临界点（满3个月 ' + String(l2.criticalRegulars.r3) + ' 人、满6个月 ' + String(l2.criticalRegulars.r6) + ' 人、满12个月 ' + String(l2.criticalRegulars.r12) + ' 人）；玉溪红塔店24月以上沉默池上月存量为 0，转化率按规范记为「' + esc(yxB4Label) + '」。</div>' +
+              '</div>' +
+              '<div class="grid-5">' + tiles + '</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看周期分桶公式与口径明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>工具调用：<span class="code-tag">ao_recall_dormant_pool</span> · 分桶代号：<span class="code-tag">B0(0-3) / B1(4-6) / B2(7-12) / B3(13-24) / B4(&gt;24)</span></div>' +
+                  '<div>距最近消费月数：<span class="code-tag">R(m,T)</span> · 快流失常客临界点：<span class="code-tag">R(m,T) in {3,6,12}</span> · 分母为 0 严格输出无存量</div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (kind === "dispatch") {
+          var optCardsHtml = DISPATCH_OPTIONS.map(function (opt) {
+            var isSelected = RuntimeStore.selection.selectedOptionId === opt.id;
+            var cardCls = "option-card" + (isSelected ? " is-selected" : (opt.recommended ? " is-recommended" : ""));
+            return (
+              '<div class="' + cardCls + '" data-option-card="' + esc(opt.id) + '">' +
+                '<div class="stack-sm">' +
+                  '<div class="row-between">' +
+                    '<span class="fs-md fw-bold">' + esc(opt.title) + '</span>' +
+                    '<span class="ao-badge ' + (opt.recommended ? 'ao-badge-brand' : 'ao-badge-neutral') + '">置信度 ' + esc(opt.confidence) + '</span>' +
+                  '</div>' +
+                  '<div class="fs-sm"><strong>假设：</strong>' + esc(opt.assumption) + '</div>' +
+                  '<div class="fs-sm"><strong>权衡：</strong>' + esc(opt.tradeoff) + '</div>' +
+                '</div>' +
+                '<div class="row-between">' +
+                  '<span class="muted-text">' + (opt.recommended ? '推荐首选' : '备选方案') + '</span>' +
+                  '<button type="button" class="ao-btn ' + (isSelected ? 'ao-btn-secondary' : 'ao-btn-primary') + ' ao-btn-sm" data-select-option="' + esc(opt.id) + '">' +
+                    (isSelected ? '已选方案' : '选此方案') +
+                  '</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join("");
+
+          return (
+            '<div class="stack-md">' +
+              '<div class="fs-md">已为你生成 3 套老客召回并列方案（均自动按层预留 20% 随机对照组；玉溪红塔店深沉睡层仅 4 人，自动标记为小样本不设对照）：</div>' +
+              '<div class="grid-3">' + optCardsHtml + '</div>' +
+              renderAnomalyBlockHtml() +
+              renderBatchWorkOrderHtml() +
+            '</div>'
+          );
+        }
+
+        if (kind === "review") {
+          var rev = RuntimeStore.historicalReview;
+          var woBadges = rev.workOrders.map(function (wo) {
+            return '<span class="ao-badge ao-badge-neutral">' + esc(wo.store_name + " " + wo.code) + '</span>';
+          }).join("");
+          var rows = rev.strata.map(function (st) {
+            return (
+              '<tr>' +
+                '<td>' + esc(st.storeName) + '</td>' +
+                '<td>' + esc(st.bucketLabel) + '</td>' +
+                '<td class="num ao-num">' + st.treatmentRate.toFixed(1) + '%（' + String(st.treatmentReturned) + '/' + String(st.treatmentCount) + '）</td>' +
+                '<td class="num ao-num">' + (st.noLift ? '未设对照' : (st.controlRate.toFixed(1) + '%（' + String(st.controlReturned) + '/' + String(st.controlCount) + '）')) + '</td>' +
+                '<td class="num ao-num fw-bold">' + (st.noLift ? '样本过小不出增量' : ('+' + st.liftPp.toFixed(1) + ' 个百分点')) + '</td>' +
+              '</tr>'
+            );
+          }).join("");
+
+          return (
+            '<div class="surface-block stack-md">' +
+              '<div class="row-between">' +
+                '<div class="stack-xs">' +
+                  '<div class="fs-lg fw-bold">' + esc(rev.batchLabel) + '（五店独立工单 RC-2610-00001 至 RC-2610-00005）次月回流复盘</div>' +
+                  '<div class="fs-md">实验触达组总回流率 <strong>' + rev.summary.treatmentRate.toFixed(1) + '%</strong>，随机留存对照组自然回流率 <strong>' + rev.summary.controlRate.toFixed(1) + '%</strong>，真实召回净增 <strong>+' + rev.summary.liftPp.toFixed(1) + ' 个百分点</strong>。</div>' +
+                '</div>' +
+                '<span class="ao-badge ao-badge-ok">复盘快照已锁定，迟到数据不回改</span>' +
+              '</div>' +
+              '<div class="row-wrap">' + woBadges + '</div>' +
+              '<div class="table-scroll">' +
+                '<table class="ao-table">' +
+                  '<thead><tr><th>门店</th><th>沉睡周期池</th><th class="num">实验组回流率</th><th class="num">对照组自然回流率</th><th class="num">净增效果</th></tr></thead>' +
+                  '<tbody>' + rows + '</tbody>' +
+                '</table>' +
+              '</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看锁定快照与复盘台账明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>工具调用：<span class="code-tag">ao_recall_review_batch</span> · 台账：<span class="code-tag">ao_recall_review</span> · <span class="code-tag">batch_id=' + esc(rev.batchId) + '</span> · <span class="code-tag">locked=true</span></div>' +
+                  '<div>发单快照：<span class="code-tag">' + esc(rev.issueSnapshotId) + '</span> · 复盘快照：<span class="code-tag">' + esc(rev.reviewSnapshotId) + '</span></div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (kind === "review_nov_empty") {
+          return (
+            '<div class="alert-box alert-brand stack-sm">' +
+              '<div class="fs-lg fw-bold">本月（2026-11）尚未签发任何召回批次工单</div>' +
+              '<div class="fs-md">当前台账中还没有 2026-11 当月派发的召回工单，暂无法发起本月复盘。你可以点击下方「派召回」生成当月门店工单，或点击「看效果」查看 10 月已到数锁定的历史批次净增复盘。</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看复盘前置查询明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>工具调用：<span class="code-tag">ao_recall_review_batch</span> · 查询统计月：<span class="code-tag">2026-11</span> · <span class="code-tag">batch_exists=false</span></div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (kind === "review_nov_not_ready") {
+          var latestNov = RuntimeStore.issuedBatches2611[0];
+          var labelStr = latestNov ? (latestNov.batchLabel + "（" + latestNov.codeRange + "）") : "2026年11月批次";
+          var bIdStr = latestNov ? latestNov.batchId : "BATCH-202611-01";
+          return (
+            '<div class="alert-box alert-danger stack-sm">' +
+              '<div class="fs-lg fw-bold">12 月会员数据尚未入库，暂无法核对回流效果</div>' +
+              '<div class="fs-md">' + esc(labelStr) + ' 属于 2026-11 当月签发批次，需等待 2026-12 月度会员快照入库发布后，系统才可对比实验触达组与随机留存对照组的真实回流净增。</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看门禁与快照前置条件明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>门禁错误码：<span class="code-tag">REVIEW_SNAPSHOT_NOT_READY</span> · 工具：<span class="code-tag">ao_recall_review_batch</span> · <span class="code-tag">batch_id=' + esc(bIdStr) + '</span></div>' +
+                  '<div>所需次月快照：<span class="code-tag">2026-12</span> · 当前最新快照：<span class="code-tag">dda_member_monthly_202611_v1</span></div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (kind === "amount") {
+          return (
+            '<div class="alert-box alert-danger stack-sm">' +
+              '<div class="fs-lg fw-bold">现在只有月度到店人数，算不了金额与发券投产比</div>' +
+              '<div class="fs-md">为避免用估算误导门店决策，当前工作台对金额类问题严格拒绝拍脑袋估算。目前上游数据尚缺以下三项基础资产：</div>' +
+              '<ul style="margin:0; padding-left:20px;" class="stack-xs fs-md">' +
+                '<li><strong>逐笔实付金额明细：</strong>当前月度快照仅记录会员当月是否到店消费，不含订单实付金额与客单价；</li>' +
+                '<li><strong>退款与冲销流水：</strong>缺少退货冲销后的净销售额口径；</li>' +
+                '<li><strong>优惠券核销台账：</strong>缺少发券成本、券核销归因与毛利抵扣数据。</li>' +
+              '</ul>' +
+              '<div class="fs-sm">二期规划：待上游数据仓完成交易金额表与券核销表契约接入后，再解锁客单价与召回投产比分析。</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看门禁与能力缺口明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>门禁错误码：<span class="code-tag">CAPABILITY_GAP_BLOCKED</span> · 本体校验：<span class="code-tag">AmountMetricBlocked</span></div>' +
+                  '<div>缺失声明：<span class="code-tag">declared_gaps=[transaction_amount, refund, coupon_redemption]</span> · <span class="code-tag">data_readiness=unsupported</span></div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (kind === "pii_blocked") {
+          return (
+            '<div class="alert-box alert-danger stack-sm">' +
+              '<div class="fs-lg fw-bold">检测到敏感信息，已自动拦截</div>' +
+              '<div class="fs-md">工作台全程不接收、不存储、不回显任何疑似手机号的连续数字。若需还原外呼名单，请在召回工单审批通过后导出离线请求，由数据侧本地保险箱脚本在受控环境执行。</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看门禁与隐私保护明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>门禁错误码：<span class="code-tag">PII_LEAK_BLOCKED</span> · 校验规则：<span class="code-tag">PublicPayloadNoPII</span> · <span class="code-tag">echoed=false</span></div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        return "";
+      }
+
+      function renderAgentMode() {
+        var container = document.getElementById("agent-stream-inner");
+        if (!container) return;
+
+        var heroHtml =
+          '<div class="agent-hero">' +
+            '<div class="fs-xl fw-bold">老客召回智能助手</div>' +
+            '<div class="fs-md">围绕「看清盘子 → 预警流失 → 策略召回 → 次月复盘」提供确定性人数核算与多方案权衡。你在对话中完成的异常号核验与工单审批，会与传统模式实时同步。</div>' +
+          '</div>';
+
+        var listHtml = RuntimeStore.messages.map(function (m) {
+          return (
+            '<article class="msg-agent">' +
+              '<div class="msg-user">' +
+                '<span class="muted-text">运营提问</span>' +
+                '<div class="fs-md fw-medium">' + esc(m.userPrompt) + '</div>' +
+              '</div>' +
+              renderAgentCardByKind(m.kind) +
+            '</article>'
+          );
+        }).join("");
+
+        container.innerHTML = heroHtml + listHtml;
+      }
+
+      /* ===================================================================
+         7. Classic Mode 4 Subpages + Rules Settings Renderers
+         =================================================================== */
+      function renderClassicOverview() {
+        var am = RuntimeStore.l1Filter.analysisMonth;
+        var sc = RuntimeStore.l1Filter.storeCode;
+        var l1 = computeL1Matrix(am, sc);
+
+        var storeOpts = '<option value="ALL"' + (sc === "ALL" ? " selected" : "") + '>全部门店（5家合计）</option>' +
+          STORES.map(function (st) {
+            return '<option value="' + esc(st.code) + '"' + (sc === st.code ? " selected" : "") + '>' + esc(st.name) + '</option>';
+          }).join("");
+
+        var controlsHtml =
+          '<div class="surface-block stack-md">' +
+            '<div class="grid-4">' +
+              '<div>' +
+                '<label class="field-label" for="l1-analysis-month">分析月份</label>' +
+                '<select id="l1-analysis-month" class="field-select">' +
+                  '<option value="2026-11"' + (am === "2026-11" ? " selected" : "") + '>2026-11</option>' +
+                  '<option value="2026-10"' + (am === "2026-10" ? " selected" : "") + '>2026-10</option>' +
+                  '<option value="2026-09"' + (am === "2026-09" ? " selected" : "") + '>2026-09</option>' +
+                '</select>' +
+              '</div>' +
+              '<div>' +
+                '<label class="field-label" for="l1-store-filter">门店筛选（最新门店归属）</label>' +
+                '<select id="l1-store-filter" class="field-select">' + storeOpts + '</select>' +
+              '</div>' +
+              '<div>' +
+                '<label class="field-label" for="l1-start-mode">统计起点模式</label>' +
+                '<select id="l1-start-mode" class="field-select">' +
+                  '<option value="fixed"' + (RuntimeStore.config.startMode === "fixed" ? " selected" : "") + '>固定起点月份</option>' +
+                  '<option value="rolling"' + (RuntimeStore.config.startMode === "rolling" ? " selected" : "") + '>滚动近 24 个月</option>' +
+                '</select>' +
+              '</div>' +
+              '<div>' +
+                '<label class="field-label" for="l1-start-month">固定起点月份</label>' +
+                '<select id="l1-start-month" class="field-select"' + (RuntimeStore.config.startMode === "rolling" ? " disabled" : "") + '>' +
+                  '<option value="2024-01"' + (RuntimeStore.config.startMonth === "2024-01" ? " selected" : "") + '>2024-01（默认基线）</option>' +
+                  '<option value="2024-06"' + (RuntimeStore.config.startMonth === "2024-06" ? " selected" : "") + '>2024-06</option>' +
+                  '<option value="2021-01"' + (RuntimeStore.config.startMonth === "2021-01" ? " selected" : "") + '>2021-01（早于覆盖下限演示）</option>' +
+                '</select>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        if (!l1.ok) {
+          return (
+            '<div class="stack-md">' +
+              '<div class="stack-xs">' +
+                '<h2 class="fs-xl fw-bold" style="margin:0;">盘子全景（当月消费会员回流来源构成）</h2>' +
+                '<div class="muted-text">按最近一次消费月份互斥归属，看清当月活跃客流里多少靠近期复购、多少靠沉睡唤醒、多少靠纯新客。</div>' +
+              '</div>' +
+              controlsHtml +
+              '<div class="alert-box alert-danger stack-sm">' +
+                '<div class="fs-lg fw-bold">历史数据不够早，已暂停输出来源盘子</div>' +
+                '<div class="fs-md">' + esc(l1.vernacularError) + '</div>' +
+                '<details class="ao-fold fold-compact">' +
+                  '<summary>查看门禁与溯源明细</summary>' +
+                  '<div class="ao-fold-body">' +
+                    '<div>门禁错误码：<span class="code-tag">COVERAGE_INSUFFICIENT</span> · 工具：<span class="code-tag">ao_recall_origin_matrix</span></div>' +
+                    '<div>请求起点：<span class="code-tag">' + esc(l1.startMonth) + '</span> &lt; 快照覆盖下限 <span class="code-tag">' + esc(COVERAGE_MIN_MONTH) + '</span></div>' +
+                  '</div>' +
+                '</details>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+
+        var excludedCount = Object.keys(RuntimeStore.anomalyRulings).filter(function (k) {
+          return RuntimeStore.anomalyRulings[k].status === "excluded";
+        }).length;
+
+        var repeatCount = l1.totalActive - l1.columns[6].count;
+        var repeatPct = Math.round((100 - l1.columns[6].share) * 10) / 10;
+        var storeLabel = sc === "ALL" ? "全部五家门店" : STORE_NAME_MAP[sc];
+
+        var monthlyItems = Object.keys(l1.monthlyCounts).sort().reverse().map(function (mKey) {
+          return mKey + ": " + String(l1.monthlyCounts[mKey]) + "人";
+        }).join(" · ");
+
+        var compareMonths = ["2026-11", "2026-10", "2026-09"];
+        var tableRowsHtml = compareMonths.map(function (mStr) {
+          var rowData = mStr === am ? l1 : computeL1Matrix(mStr, sc);
+          if (!rowData.ok) return "";
+          var isPrimary = mStr === am;
+          var attrs = isPrimary
+            ? ' data-l1-summary-row="true" data-total="' + String(rowData.totalActive) + '" data-parts="' + rowData.parts.join(",") + '" data-shares="' + rowData.shares.map(function (x) { return x.toFixed(1); }).join(",") + '"'
+            : "";
+
+          var cells = rowData.columns.map(function (col) {
+            return '<td class="num ao-num">' + String(col.count) + ' 人（' + col.share.toFixed(1) + '%）</td>';
+          }).join("");
+
+          var shareSum = rowData.shares.reduce(function (a, b) { return a + b; }, 0);
+
+          return (
+            '<tr' + attrs + (isPrimary ? ' style="background: var(--brand-soft);"' : '') + '>' +
+              '<td class="fw-bold">' + esc(mStr) + (isPrimary ? '（当前）' : '') + '</td>' +
+              '<td class="num ao-num fw-bold">' + String(rowData.totalActive) + ' 人</td>' +
+              cells +
+              '<td class="num ao-num fw-medium">' + (rowData.totalActive > 0 ? shareSum.toFixed(1) + '%' : '0.0%') + '</td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        return (
+          '<div class="stack-md">' +
+            '<div class="row-between">' +
+              '<div class="stack-xs">' +
+                '<h2 class="fs-xl fw-bold" style="margin:0;">盘子全景（当月消费会员回流来源构成）</h2>' +
+                '<div class="muted-text">按最近一次到店月份互斥归属，当前已隔离确认剔除的高频异常号 ' + String(excludedCount) + ' 人。</div>' +
+              '</div>' +
+              '<span class="ao-badge ao-badge-ok">行恒等式核验通过（合计 100.0%）</span>' +
+            '</div>' +
+
+            '<div class="alert-box alert-brand">' +
+              '<strong>经营结论：</strong>' + esc(am) + ' ' + esc(storeLabel) + '共有 <strong>' + String(l1.totalActive) + '</strong> 位消费会员，其中老客回流 <strong>' + String(repeatCount) + '</strong> 人（<strong>' + repeatPct.toFixed(1) + '%</strong>），当月纯新客 <strong>' + String(l1.columns[6].count) + '</strong> 人（<strong>' + l1.columns[6].share.toFixed(1) + '%</strong>）；4–12月沉睡唤醒贡献 <strong>' + String(l1.columns[1].count + l1.columns[2].count) + '</strong> 人，24月以上长周期回流 <strong>' + String(l1.columns[4].count) + '</strong> 人。' +
+            '</div>' +
+
+            controlsHtml +
+
+            '<div class="table-scroll">' +
+              '<table class="ao-table">' +
+                '<thead>' +
+                  '<tr>' +
+                    '<th>分析月</th>' +
+                    '<th class="num">当月消费会员数</th>' +
+                    '<th class="num">近3月回流</th>' +
+                    '<th class="num">4–6月回流</th>' +
+                    '<th class="num">7–12月回流</th>' +
+                    '<th class="num">13–24月回流</th>' +
+                    '<th class="num">24月以上回流</th>' +
+                    '<th class="num">起点前老客</th>' +
+                    '<th class="num">当月纯新客</th>' +
+                    '<th class="num">占比合计</th>' +
+                  '</tr>' +
+                '</thead>' +
+                '<tbody>' + tableRowsHtml + '</tbody>' +
+              '</table>' +
+            '</div>' +
+
+            '<details class="ao-fold">' +
+              '<summary>查看逐月展开口径与恒等式校验明细</summary>' +
+              '<div class="ao-fold-body">' +
+                '<div>统计起点：<span class="code-tag">S=' + esc(l1.startMonth) + '</span>（模式：<span class="code-tag">' + esc(RuntimeStore.config.startMode) + '</span>）· 分析月：<span class="code-tag">T=' + esc(am) + '</span></div>' +
+                '<div>校验状态：<span class="code-tag">MemberOriginMatrix=PASS</span> · <span class="code-tag">identity_check=pass</span> · 各列人数和 = ' + String(l1.parts.reduce(function (a, b) { return a + b; }, 0)) + ' = C_T(' + String(l1.totalActive) + ')</div>' +
+                '<div>逐月最近归属展开（' + esc(am) + '）：' + esc(monthlyItems) + '</div>' +
+              '</div>' +
+            '</details>' +
+          '</div>'
+        );
+      }
+
+      function renderClassicWarning() {
+        var l2 = computeL2DormantPools("2026-11");
+
+        var poolCards = BUCKET_META.map(function (bm) {
+          var rateObj = l2.bucketRates[bm.code];
+          var rateLine = "";
+          if (bm.code === "B0") {
+            rateLine = "活跃基本盘（无需外呼打扰）";
+          } else if (!rateObj || rateObj.rate === null) {
+            rateLine = "本月召回率：无存量";
+          } else {
+            var sign = rateObj.momPp > 0 ? "+" : "";
+            var momStr = rateObj.momPp !== null ? (" · 环比 " + sign + rateObj.momPp.toFixed(1) + " 个百分点") : "";
+            rateLine = "本月召回率 " + rateObj.rate.toFixed(1) + "%" + momStr;
+          }
+          return (
+            '<div class="kpi-tile">' +
+              '<span class="fs-sm fw-medium">' + esc(bm.vernacular) + '</span>' +
+              '<span class="kpi-value ao-num">' + String(l2.poolCounts[bm.code]) + ' 人</span>' +
+              '<span class="muted-text">' + esc(bm.rangeText) + '</span>' +
+              '<span class="fs-sm fw-medium">' + esc(rateLine) + '</span>' +
+            '</div>'
+          );
+        }).join("");
+
+        var storeRows = STORES.map(function (st) {
+          var sc = st.code;
+          var sp = l2.storePoolCounts[sc];
+          var prevP = l2.storePrevPool[sc];
+
+          function fmtStoreRate(bKey) {
+            var cell = prevP[bKey];
+            if (!cell || cell.base === 0) {
+              return '<span class="ao-badge ao-badge-neutral">无存量</span>';
+            }
+            var r = ((cell.converted * 100) / cell.base).toFixed(1) + "%";
+            return esc(String(sp[bKey]) + " 人（召回率 " + r + "）");
+          }
+
+          return (
+            '<tr>' +
+              '<td class="fw-medium">' + esc(st.name) + '</td>' +
+              '<td class="num ao-num">' + String(sp.B0) + ' 人</td>' +
+              '<td class="num ao-num">' + fmtStoreRate("B1") + '</td>' +
+              '<td class="num ao-num">' + fmtStoreRate("B2") + '</td>' +
+              '<td class="num ao-num">' + fmtStoreRate("B3") + '</td>' +
+              '<td class="num ao-num">' + fmtStoreRate("B4") + '</td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        var critRows = STORES.map(function (st) {
+          var c = l2.criticalRegulars.byStore[st.code];
+          return (
+            '<tr>' +
+              '<td>' + esc(st.name) + '</td>' +
+              '<td class="num ao-num">' + String(c.r3) + ' 人</td>' +
+              '<td class="num ao-num">' + String(c.r6) + ' 人</td>' +
+              '<td class="num ao-num">' + String(c.r12) + ' 人</td>' +
+              '<td class="num ao-num fw-bold">' + String(c.total) + ' 人</td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        return (
+          '<div class="stack-md">' +
+            '<div class="stack-xs">' +
+              '<h2 class="fs-xl fw-bold" style="margin:0;">流失预警（五大周期池存量与快流失常客）</h2>' +
+              '<div class="muted-text">监控各门店沉睡会员存量与本月召回转化率；上月存量为 0 的格子严格标注「无存量」，不伪造 0%。</div>' +
+            '</div>' +
+
+            '<div class="grid-5">' + poolCards + '</div>' +
+
+            '<div class="surface-block stack-md" style="border-color: var(--brand);">' +
+              '<div class="row-between">' +
+                '<div class="stack-xs">' +
+                  '<div class="row-wrap">' +
+                    '<span class="fs-lg fw-bold">快流失常客预警池</span>' +
+                    '<span class="ao-badge ao-badge-brand">共 ' + String(l2.criticalRegulars.total) + ' 人即将跨池</span>' +
+                  '</div>' +
+                  '<div class="fs-sm">判定口径：过去一年每个季度至少到店 1 次且累计满 4 个活跃月的高频常客，目前距上次消费刚好满 3 / 6 / 12 个月，下月再不到店即滑入更深沉睡池。</div>' +
+                '</div>' +
+                '<button type="button" class="ao-btn ao-btn-primary ao-btn-sm" data-action="bring-critical-to-dispatch">带入派单</button>' +
+              '</div>' +
+              '<div class="table-scroll">' +
+                '<table class="ao-table">' +
+                  '<thead>' +
+                    '<tr>' +
+                      '<th>门店</th>' +
+                      '<th class="num">满3月（将入预警池）</th>' +
+                      '<th class="num">满6月（将入浅沉睡）</th>' +
+                      '<th class="num">满12月（将入深沉睡）</th>' +
+                      '<th class="num">临界常客合计</th>' +
+                    '</tr>' +
+                  '</thead>' +
+                  '<tbody>' + critRows + '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="stack-sm">' +
+              '<div class="fs-lg fw-bold">各门店周期池存量与本月召回转化率</div>' +
+              '<div class="table-scroll">' +
+                '<table class="ao-table">' +
+                  '<thead>' +
+                    '<tr>' +
+                      '<th>门店</th>' +
+                      '<th class="num">近3月活跃</th>' +
+                      '<th class="num">4–6月预警</th>' +
+                      '<th class="num">7–12月浅沉睡</th>' +
+                      '<th class="num">13–24月深沉睡</th>' +
+                      '<th class="num">24月以上沉默</th>' +
+                    '</tr>' +
+                  '</thead>' +
+                  '<tbody>' + storeRows + '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>' +
+
+            '<details class="ao-fold">' +
+              '<summary>查看周期分桶与召回率计算公式明细</summary>' +
+              '<div class="ao-fold-body">' +
+                '<div>工具调用：<span class="code-tag">ao_recall_dormant_pool</span> · DOA 校验：<span class="code-tag">DormantRecallPool=PASS</span></div>' +
+                '<div>分桶映射：<span class="code-tag">B0: R in 0..3</span> · <span class="code-tag">B1: R in 4..6</span> · <span class="code-tag">B2: R in 7..12</span> · <span class="code-tag">B3: R in 13..24</span> · <span class="code-tag">B4: R &gt; 24</span></div>' +
+                '<div>玉溪红塔店 <span class="code-tag">Pool_B4(2026-10) = 0</span>，分母为 0 输出「无存量」。</div>' +
+              '</div>' +
+            '</details>' +
+          '</div>'
+        );
+      }
+
+      function renderClassicDispatch() {
+        var storeChecks = STORES.map(function (st) {
+          var checked = RuntimeStore.selection.stores.indexOf(st.code) !== -1 ? " checked" : "";
+          return (
+            '<label class="check-pill">' +
+              '<input type="checkbox" data-seg-store="' + esc(st.code) + '"' + checked + ' />' +
+              '<span>' + esc(st.name) + '</span>' +
+            '</label>'
+          );
+        }).join("");
+
+        var selectableBuckets = [
+          { code: "B1", label: "4–6月预警" },
+          { code: "B2", label: "7–12月浅沉睡" },
+          { code: "B3", label: "13–24月深沉睡" },
+          { code: "B4", label: "24月以上沉默" }
+        ];
+        var bucketChecks = selectableBuckets.map(function (bk) {
+          var checked = RuntimeStore.selection.buckets.indexOf(bk.code) !== -1 ? " checked" : "";
+          return (
+            '<label class="check-pill">' +
+              '<input type="checkbox" data-seg-bucket="' + esc(bk.code) + '"' + checked + ' />' +
+              '<span>' + esc(bk.label) + '</span>' +
+            '</label>'
+          );
+        }).join("");
+
+        var selectableTiers = [
+          { code: "high", label: "常客（沉睡前一年每季到店且满4月）" },
+          { code: "normal", label: "一般（沉睡前一年活跃2–3月）" },
+          { code: "occasional", label: "偶发（沉睡前一年活跃1月）" }
+        ];
+        var tierChecks = selectableTiers.map(function (tr) {
+          var checked = RuntimeStore.selection.tiers.indexOf(tr.code) !== -1 ? " checked" : "";
+          return (
+            '<label class="check-pill">' +
+              '<input type="checkbox" data-seg-tier="' + esc(tr.code) + '"' + checked + ' />' +
+              '<span>' + esc(tr.label) + '</span>' +
+            '</label>'
+          );
+        }).join("");
+
+        return (
+          '<div class="stack-md">' +
+            '<div class="stack-xs">' +
+              '<h2 class="fs-xl fw-bold" style="margin:0;">召回派单（异常号核验 · 分层对照组 · 工单审批）</h2>' +
+              '<div class="muted-text">智能助手与本页面共享同一运行状态：在任一模式下核验异常号、生成或审批工单，切换模式即刻同步。</div>' +
+            '</div>' +
+
+            renderAnomalyBlockHtml() +
+
+            '<div class="surface-block stack-md">' +
+              '<div class="fs-lg fw-bold">圈选条件（门店 × 沉睡周期池 × 活跃度，不含年龄段）</div>' +
+              '<div class="stack-sm">' +
+                '<span class="section-label">选择门店</span>' +
+                '<div class="row-wrap">' + storeChecks + '</div>' +
+              '</div>' +
+              '<div class="stack-sm">' +
+                '<span class="section-label">选择沉睡周期池</span>' +
+                '<div class="row-wrap">' + bucketChecks + '</div>' +
+              '</div>' +
+              '<div class="stack-sm">' +
+                '<span class="section-label">选择历史活跃度</span>' +
+                '<div class="row-wrap">' + tierChecks + '</div>' +
+              '</div>' +
+            '</div>' +
+
+            renderBatchWorkOrderHtml() +
+          '</div>'
+        );
+      }
+
+      function renderClassicReview() {
+        var selBatchId = RuntimeStore.selectedReviewBatchId;
+        var rev = RuntimeStore.historicalReview;
+        var matchedNovBatch = null;
+        for (var i = 0; i < RuntimeStore.issuedBatches2611.length; i += 1) {
+          if (RuntimeStore.issuedBatches2611[i].batchId === selBatchId) {
+            matchedNovBatch = RuntimeStore.issuedBatches2611[i];
+            break;
+          }
+        }
+        if (!matchedNovBatch && selBatchId !== rev.batchId) {
+          selBatchId = rev.batchId;
+          RuntimeStore.selectedReviewBatchId = rev.batchId;
+        }
+
+        var batchOptionsHtml =
+          '<option value="' + esc(rev.batchId) + '"' + (selBatchId === rev.batchId ? " selected" : "") + '>' +
+            esc(rev.batchLabel + "（5店工单 RC-2610-00001 至 RC-2610-00005 · 11月已到数锁定）") +
+          '</option>' +
+          RuntimeStore.issuedBatches2611.map(function (nb) {
+            return (
+              '<option value="' + esc(nb.batchId) + '"' + (selBatchId === nb.batchId ? " selected" : "") + '>' +
+                esc(nb.batchLabel + "（" + String(nb.workOrders.length) + "店工单 " + nb.codeRange + " · 待12月到数）") +
+              '</option>'
+            );
+          }).join("");
+
+        var bodyHtml = "";
+        if (matchedNovBatch) {
+          bodyHtml =
+            '<div class="alert-box alert-danger stack-sm">' +
+              '<div class="fs-lg fw-bold">12 月会员数据尚未入库，暂无法核对回流效果</div>' +
+              '<div class="fs-md">' + esc(matchedNovBatch.batchLabel) + '（门店工单 ' + esc(matchedNovBatch.codeRange) + '）属于 2026-11 当月派发批次，需等待 2026-12 月度会员快照发布入库后，方可对比实验触达组与随机留存对照组的次月回流净增。</div>' +
+              '<details class="ao-fold fold-compact">' +
+                '<summary>查看门禁与快照前置条件明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>门禁错误码：<span class="code-tag">REVIEW_SNAPSHOT_NOT_READY</span> · 工具：<span class="code-tag">ao_recall_review_batch</span> · <span class="code-tag">batch_id=' + esc(matchedNovBatch.batchId) + '</span></div>' +
+                  '<div>所需次月快照：<span class="code-tag">2026-12</span> · 当前最新快照：<span class="code-tag">dda_member_monthly_202611_v1</span></div>' +
+                '</div>' +
+              '</details>' +
+            '</div>';
+        } else {
+          var histOrderRows = rev.workOrders.map(function (wo) {
+            return (
+              '<tr>' +
+                '<td class="fw-bold ao-num">' + esc(wo.code) + '</td>' +
+                '<td>' + esc(wo.store_name) + '</td>' +
+                '<td class="num ao-num">' + String(wo.treatment) + ' 人</td>' +
+                '<td class="num ao-num">' + (wo.control > 0 ? (String(wo.control) + ' 人') : '0（未设对照）') + '</td>' +
+                '<td><span class="ao-badge ao-badge-ok">已完成次月复盘</span></td>' +
+              '</tr>'
+            );
+          }).join("");
+
+          var rows = rev.strata.map(function (st) {
+            return (
+              '<tr>' +
+                '<td>' + esc(st.storeName) + '</td>' +
+                '<td>' + esc(st.bucketLabel) + '</td>' +
+                '<td class="num ao-num">' + String(st.treatmentCount) + ' 人</td>' +
+                '<td class="num ao-num">' + st.treatmentRate.toFixed(1) + '%</td>' +
+                '<td class="num ao-num">' + (st.noLift ? '0（未设对照）' : (String(st.controlCount) + ' 人')) + '</td>' +
+                '<td class="num ao-num">' + (st.noLift ? '未设对照' : (st.controlRate.toFixed(1) + '%')) + '</td>' +
+                '<td class="num ao-num fw-bold">' + (st.noLift ? '样本过小不出增量' : ('+' + st.liftPp.toFixed(1) + ' 个百分点')) + '</td>' +
+              '</tr>'
+            );
+          }).join("");
+
+          bodyHtml =
+            '<div class="stack-md">' +
+              '<div class="grid-4">' +
+                '<div class="kpi-tile"><span class="muted-text">实验触达组人数</span><span class="kpi-value ao-num">' + String(rev.summary.treatmentTotal) + ' 人</span><span class="fs-sm">11月回流率 ' + rev.summary.treatmentRate.toFixed(1) + '%</span></div>' +
+                '<div class="kpi-tile"><span class="muted-text">随机留存对照组</span><span class="kpi-value ao-num">' + String(rev.summary.controlTotal) + ' 人</span><span class="fs-sm">自然回流率 ' + rev.summary.controlRate.toFixed(1) + '%</span></div>' +
+                '<div class="kpi-tile"><span class="muted-text">真实召回净增</span><span class="kpi-value ao-num">+' + rev.summary.liftPp.toFixed(1) + ' 个百分点</span><span class="fs-sm">剔除自然回流水分</span></div>' +
+                '<div class="kpi-tile"><span class="muted-text">快照锁定状态</span><span class="fs-lg fw-bold">已锁定</span><span class="fs-sm">复盘快照已锁定，迟到数据不回改</span></div>' +
+              '</div>' +
+
+              '<div class="stack-sm">' +
+                '<div class="fs-lg fw-bold">该批次按门店执行工单清单（每店一单权限隔离）</div>' +
+                '<div class="table-scroll">' +
+                  '<table class="ao-table">' +
+                    '<thead><tr><th>门店工单号</th><th>归属门店</th><th class="num">实验组人数</th><th class="num">对照组人数</th><th>复盘状态</th></tr></thead>' +
+                    '<tbody>' + histOrderRows + '</tbody>' +
+                  '</table>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="stack-sm">' +
+                '<div class="fs-lg fw-bold">分层回流率与净增百分点明细</div>' +
+                '<div class="table-scroll">' +
+                  '<table class="ao-table">' +
+                    '<thead>' +
+                      '<tr>' +
+                        '<th>门店</th>' +
+                        '<th>沉睡周期池</th>' +
+                        '<th class="num">实验组人数</th>' +
+                        '<th class="num">实验组回流率</th>' +
+                        '<th class="num">对照组人数</th>' +
+                        '<th class="num">对照组自然回流率</th>' +
+                        '<th class="num">召回净增百分点</th>' +
+                      '</tr>' +
+                    '</thead>' +
+                    '<tbody>' + rows + '</tbody>' +
+                  '</table>' +
+                '</div>' +
+              '</div>' +
+
+              '<details class="ao-fold">' +
+                '<summary>查看锁定快照与历史裁定隔离明细</summary>' +
+                '<div class="ao-fold-body">' +
+                  '<div>写入台账：<span class="code-tag">ao_recall_review</span> · <span class="code-tag">batch_id=' + esc(rev.batchId) + '</span> · <span class="code-tag">locked=true</span></div>' +
+                  '<div>发单快照：<span class="code-tag">' + esc(rev.issueSnapshotId) + '</span> · 复盘快照：<span class="code-tag">' + esc(rev.reviewSnapshotId) + '</span></div>' +
+                  '<div>裁定变更审计：' + (RuntimeStore.anomalyChangedAfterLock ? '锁定后有裁定变更，按 D15 规范历史已锁定复盘结果保持不变。' : '锁定后无异常号裁定变更。') + '</div>' +
+                '</div>' +
+              '</details>' +
+            '</div>';
+        }
+
+        return (
+          '<div class="stack-md">' +
+            '<div class="row-between">' +
+              '<div class="stack-xs">' +
+                '<h2 class="fs-xl fw-bold" style="margin:0;">次月复盘（实验触达组对比随机留存对照组）</h2>' +
+                '<div class="muted-text">月度快照到达后一次性核算真实召回净增并锁定结果，不受后续迟到补单影响。</div>' +
+              '</div>' +
+              '<span class="ao-badge ao-badge-ok">复盘快照已锁定，迟到数据不回改</span>' +
+            '</div>' +
+
+            '<div class="surface-block stack-xs">' +
+              '<div class="grid-2">' +
+                '<div>' +
+                  '<label class="field-label" for="l4-batch-select">选择已签发的召回批次</label>' +
+                  '<select id="l4-batch-select" class="field-select">' + batchOptionsHtml + '</select>' +
+                '</div>' +
+              '</div>' +
+              (RuntimeStore.issuedBatches2611.length === 0
+                ? '<div class="muted-text">提示：本月（2026-11）尚未签发新批次；前往「召回派单」生成当月工单后，将自动出现在此列表中。</div>'
+                : '') +
+            '</div>' +
+
+            bodyHtml +
+          '</div>'
+        );
+      }
+
+      function renderClassicSettings() {
+        var cfg = RuntimeStore.config;
+        var auditRows = RuntimeStore.ledgers.ao_recall_config_audit.map(function (a) {
+          return (
+            '<tr>' +
+              '<td>' + esc(a.displayTime) + '</td>' +
+              '<td>' + esc(a.operator) + '</td>' +
+              '<td class="fw-medium">' + esc(a.actualVernacular) + '</td>' +
+              '<td>' + esc(a.defaultVernacular) + '</td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        var rawAuditDetails = RuntimeStore.ledgers.ao_recall_config_audit.map(function (a) {
+          return a.timestamp + " | " + a.key + " | actual=" + a.actualValue + " | default=" + a.dkaDefault;
+        }).join(" ; ");
+
+        return (
+          '<div class="stack-md">' +
+            '<div class="stack-xs">' +
+              '<h2 class="fs-xl fw-bold" style="margin:0;">规则设置（统计起点与高频异常号阈值）</h2>' +
+              '<div class="muted-text">每次调整均记录运行配置变更留痕，并立即同步至智能助手与全部传统页面。</div>' +
+            '</div>' +
+
+            '<div class="surface-block stack-md">' +
+              '<div class="grid-3">' +
+                '<div>' +
+                  '<label class="field-label" for="cfg-start-mode">盘子统计起点模式</label>' +
+                  '<select id="cfg-start-mode" class="field-select">' +
+                    '<option value="fixed"' + (cfg.startMode === "fixed" ? " selected" : "") + '>固定起点月份</option>' +
+                    '<option value="rolling"' + (cfg.startMode === "rolling" ? " selected" : "") + '>滚动近 24 个月</option>' +
+                  '</select>' +
+                '</div>' +
+                '<div>' +
+                  '<label class="field-label" for="cfg-start-month">固定起点月份</label>' +
+                  '<select id="cfg-start-month" class="field-select"' + (cfg.startMode === "rolling" ? " disabled" : "") + '>' +
+                    '<option value="2024-01"' + (cfg.startMonth === "2024-01" ? " selected" : "") + '>2024-01</option>' +
+                    '<option value="2024-06"' + (cfg.startMonth === "2024-06" ? " selected" : "") + '>2024-06</option>' +
+                    '<option value="2021-01"' + (cfg.startMonth === "2021-01" ? " selected" : "") + '>2021-01（测试超界阻断）</option>' +
+                  '</select>' +
+                '</div>' +
+                '<div>' +
+                  '<label class="field-label" for="cfg-anomaly-th">高频异常号阈值（近12月活跃月数）</label>' +
+                  '<select id="cfg-anomaly-th" class="field-select">' +
+                    '<option value="10"' + (cfg.anomalyThreshold === 10 ? " selected" : "") + '>满 10 个月（较严，4人入选）</option>' +
+                    '<option value="11"' + (cfg.anomalyThreshold === 11 ? " selected" : "") + '>满 11 个月（默认，3人入选）</option>' +
+                    '<option value="12"' + (cfg.anomalyThreshold === 12 ? " selected" : "") + '>满 12 个月（较宽，2人入选）</option>' +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+              '<div class="row-wrap">' +
+                '<button type="button" id="btn-save-settings" class="ao-btn ao-btn-primary ao-btn-sm">保存设置</button>' +
+                '<button type="button" id="btn-reset-settings" class="ao-btn ao-btn-secondary ao-btn-sm">恢复默认</button>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="stack-sm">' +
+              '<div class="fs-lg fw-bold">配置变更留痕记录</div>' +
+              '<div class="table-scroll">' +
+                '<table class="ao-table">' +
+                  '<thead><tr><th>变更时间</th><th>操作人</th><th>当前生效口径</th><th>行业知识默认口径</th></tr></thead>' +
+                  '<tbody>' + auditRows + '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>' +
+
+            '<details class="ao-fold">' +
+              '<summary>查看配置审计台账与知识条目明细</summary>' +
+              '<div class="ao-fold-body">' +
+                '<div>运行台账：<span class="code-tag">ao_recall_config_audit</span> · 关联知识卡：<span class="code-tag">dka_get_recall_rules (12-01-04@v1.0, 12-01-05@v1.0, 12-01-06@v1.0)</span></div>' +
+                '<div>原始参数审计：<span class="code-tag">' + esc(rawAuditDetails) + '</span></div>' +
+              '</div>' +
+            '</details>' +
+          '</div>'
+        );
+      }
+
+      function renderClassicMode() {
+        var body = document.getElementById("classic-page-body");
+        if (!body) return;
+
+        var tab = RuntimeStore.classicTab;
+        if (tab === "overview") body.innerHTML = renderClassicOverview();
+        else if (tab === "warning") body.innerHTML = renderClassicWarning();
+        else if (tab === "dispatch") body.innerHTML = renderClassicDispatch();
+        else if (tab === "review") body.innerHTML = renderClassicReview();
+        else body.innerHTML = renderClassicSettings();
+
+        // Update active highlight on subnav & sidebar buttons
+        document.querySelectorAll("[data-classic-tab]").forEach(function (btn) {
+          btn.classList.toggle("is-active", btn.getAttribute("data-classic-tab") === tab);
+        });
+        document.querySelectorAll("[data-side-classic]").forEach(function (btn) {
+          btn.classList.toggle("is-active", btn.getAttribute("data-side-classic") === tab);
+        });
+      }
+
+      /* ===================================================================
+         8. Right Trace & 4 Runtime Ledgers Drawer Renderer
+         =================================================================== */
+      function renderTraceDrawer() {
+        var drawer = document.getElementById("trace-drawer");
+        var body = document.getElementById("trace-drawer-body");
+        if (!drawer || !body) return;
+
+        drawer.classList.toggle("is-collapsed", RuntimeStore.traceCollapsed);
+
+        var tabEvents = document.getElementById("tab-trace-events");
+        var tabLedgers = document.getElementById("tab-trace-ledgers");
+        if (tabEvents && tabLedgers) {
+          tabEvents.setAttribute("aria-selected", RuntimeStore.traceActiveTab === "events" ? "true" : "false");
+          tabLedgers.setAttribute("aria-selected", RuntimeStore.traceActiveTab === "ledgers" ? "true" : "false");
+        }
+
+        if (RuntimeStore.traceCollapsed) return;
+
+        if (RuntimeStore.traceActiveTab === "events") {
+          if (RuntimeStore.trace.length === 0) {
+            body.innerHTML = '<div class="muted-text">暂无工具调用或门禁事件轨迹。</div>';
+            return;
+          }
+          body.innerHTML = RuntimeStore.trace.map(function (ev) {
+            var isBlocked = ev.status === "blocked";
+            return (
+              '<div class="trace-card' + (isBlocked ? ' is-blocked' : '') + '">' +
+                '<div class="row-between">' +
+                  '<span class="code-tag">' + esc(ev.tool) + '</span>' +
+                  '<span class="ao-badge ' + (isBlocked ? 'ao-badge-err' : 'ao-badge-ok') + '">' + (isBlocked ? '门禁阻断' : '执行通过') + '</span>' +
+                '</div>' +
+                '<div class="fs-sm fw-medium">' + esc(ev.summary) + '</div>' +
+                (ev.errorCode ? '<div><span class="code-tag">' + esc(ev.errorCode) + '</span></div>' : '') +
+                '<pre class="trace-pre">' + esc(JSON.stringify(ev.payload, null, 2)) + '</pre>' +
+              '</div>'
+            );
+          }).join("");
+        } else {
+          var ledgerNames = [
+            "ao_recall_config_audit",
+            "ao_recall_anomaly_ruling",
+            "ao_recall_batch",
+            "ao_recall_review"
+          ];
+          body.innerHTML = ledgerNames.map(function (lName) {
+            var rows = RuntimeStore.ledgers[lName] || [];
+            return (
+              '<div class="trace-card">' +
+                '<div class="row-between">' +
+                  '<span class="code-tag">' + esc(lName) + '</span>' +
+                  '<span class="muted-text">' + String(rows.length) + ' 条</span>' +
+                '</div>' +
+                '<pre class="trace-pre">' + esc(JSON.stringify(rows, null, 2)) + '</pre>' +
+              '</div>'
+            );
+          }).join("");
+        }
+      }
+
+      function renderShellChrome() {
+        var shell = document.getElementById("ao-shell");
+        var leftSidebar = document.getElementById("left-sidebar");
+        var backdrop = document.getElementById("overlay-backdrop");
+        var tabAgent = document.getElementById("tab-mode-agent");
+        var tabClassic = document.getElementById("tab-mode-classic");
+
+        shell.setAttribute("data-mode", RuntimeStore.mode);
+        leftSidebar.classList.toggle("is-collapsed", RuntimeStore.leftCollapsed);
+
+        var isSmallViewport = window.innerWidth < 1100;
+        var isMediumViewport = window.innerWidth < 1280;
+        var showBackdrop = (!RuntimeStore.leftCollapsed && isSmallViewport) || (!RuntimeStore.traceCollapsed && isMediumViewport);
+        backdrop.classList.toggle("is-open", showBackdrop);
+
+        var isAgent = RuntimeStore.mode === "agent";
+        tabAgent.setAttribute("aria-selected", isAgent ? "true" : "false");
+        tabAgent.setAttribute("tabindex", isAgent ? "0" : "-1");
+        tabClassic.setAttribute("aria-selected", !isAgent ? "true" : "false");
+        tabClassic.setAttribute("tabindex", !isAgent ? "0" : "-1");
+      }
+
+      function renderAll() {
+        renderShellChrome();
+        renderAgentMode();
+        renderClassicMode();
+        renderTraceDrawer();
+      }
+
+      /* ===================================================================
+         9. Event Delegation & Keyboard Accessibility
+         =================================================================== */
+      function setMode(newMode, focusTab) {
+        RuntimeStore.mode = newMode;
+        renderAll();
+        if (focusTab) {
+          var targetTab = document.getElementById(newMode === "agent" ? "tab-mode-agent" : "tab-mode-classic");
+          if (targetTab) targetTab.focus();
+        }
+      }
+
+      document.addEventListener("click", function (e) {
+        var target = e.target;
+        if (!(target instanceof Element)) return;
+
+        // Topbar & Sidebars toggles
+        if (target.closest("#toggle-nav-btn")) {
+          RuntimeStore.leftCollapsed = !RuntimeStore.leftCollapsed;
+          renderShellChrome();
+          return;
+        }
+        if (target.closest("#close-nav-btn")) {
+          RuntimeStore.leftCollapsed = true;
+          renderShellChrome();
+          return;
+        }
+        if (target.closest("#toggle-trace-btn")) {
+          RuntimeStore.traceCollapsed = !RuntimeStore.traceCollapsed;
+          renderShellChrome();
+          renderTraceDrawer();
+          return;
+        }
+        if (target.closest("#close-trace-btn")) {
+          RuntimeStore.traceCollapsed = true;
+          renderShellChrome();
+          renderTraceDrawer();
+          return;
+        }
+        if (target.closest("#overlay-backdrop")) {
+          RuntimeStore.leftCollapsed = true;
+          RuntimeStore.traceCollapsed = true;
+          renderShellChrome();
+          renderTraceDrawer();
+          return;
+        }
+
+        // Mode tabs
+        if (target.closest("#tab-mode-agent")) {
+          setMode("agent", false);
+          return;
+        }
+        if (target.closest("#tab-mode-classic")) {
+          setMode("classic", false);
+          return;
+        }
+
+        // Trace drawer tabs
+        if (target.closest("#tab-trace-events")) {
+          RuntimeStore.traceActiveTab = "events";
+          renderTraceDrawer();
+          return;
+        }
+        if (target.closest("#tab-trace-ledgers")) {
+          RuntimeStore.traceActiveTab = "ledgers";
+          renderTraceDrawer();
+          return;
+        }
+
+        // Agent quick chips
+        var quickBtn = target.closest("[data-quick]");
+        if (quickBtn) {
+          triggerAgentScenario(quickBtn.getAttribute("data-quick"));
+          return;
+        }
+        var sideQuickBtn = target.closest("[data-side-quick]");
+        if (sideQuickBtn) {
+          RuntimeStore.mode = "agent";
+          if (window.innerWidth < 1100) RuntimeStore.leftCollapsed = true;
+          triggerAgentScenario(sideQuickBtn.getAttribute("data-side-quick"));
+          return;
+        }
+        if (target.closest("#clear-chat-btn")) {
+          RuntimeStore.messages = [];
+          renderAgentMode();
+          return;
+        }
+
+        // Classic subpage tabs
+        var classicTabBtn = target.closest("[data-classic-tab]");
+        if (classicTabBtn) {
+          RuntimeStore.classicTab = classicTabBtn.getAttribute("data-classic-tab");
+          renderClassicMode();
+          return;
+        }
+        var sideClassicBtn = target.closest("[data-side-classic]");
+        if (sideClassicBtn) {
+          RuntimeStore.mode = "classic";
+          RuntimeStore.classicTab = sideClassicBtn.getAttribute("data-side-classic");
+          if (window.innerWidth < 1100) RuntimeStore.leftCollapsed = true;
+          renderAll();
+          return;
+        }
+
+        // Agent multi-option selection
+        var optBtn = target.closest("[data-select-option]");
+        if (optBtn) {
+          selectDispatchOption(optBtn.getAttribute("data-select-option"));
+          return;
+        }
+
+        // Anomaly ruling actions (synced across Agent & Classic)
+        var anomBtn = target.closest("[data-anomaly-action]");
+        if (anomBtn) {
+          var act = anomBtn.getAttribute("data-anomaly-action");
+          var idx = Number(anomBtn.getAttribute("data-anomaly-idx"));
+          mutateAnomalyStatus(idx, act);
+          return;
+        }
+
+        // L2 bring critical regulars to dispatch
+        if (target.closest('[data-action="bring-critical-to-dispatch"]')) {
+          RuntimeStore.selection.stores = ["KM-NP", "KM-TD", "QJ-QL", "DL-GC", "YX-HT"];
+          RuntimeStore.selection.buckets = ["B1", "B2", "B3"];
+          RuntimeStore.selection.tiers = ["high"];
+          RuntimeStore.classicTab = "dispatch";
+          recordTrace("ao_recall_dormant_pool", "ok", "已将快流失常客预警池一键带入召回派单圈选", null, { tiers: ["high"] });
+          renderAll();
+          return;
+        }
+
+        // L3 Batch & Work Order actions
+        if (target.closest('[data-action="issue-batch"]')) {
+          attemptIssueBatch();
+          return;
+        }
+        if (target.closest('[data-action="approve-batch"]')) {
+          attemptApproveBatch();
+          return;
+        }
+        if (target.closest('[data-action="export-batch"]')) {
+          attemptExportBatch();
+          return;
+        }
+        if (target.closest('[data-action="touch-control"]')) {
+          attemptTouchControlGroup();
+          return;
+        }
+
+        // Settings save / reset
+        if (target.closest("#btn-save-settings")) {
+          var sm = document.getElementById("cfg-start-mode").value;
+          var sMonth = document.getElementById("cfg-start-month").value;
+          var th = Number(document.getElementById("cfg-anomaly-th").value);
+          updateConfigSettings(sm, sMonth, th);
+          return;
+        }
+        if (target.closest("#btn-reset-settings")) {
+          updateConfigSettings("fixed", "2024-01", 11);
+          return;
+        }
+      });
+
+      document.addEventListener("change", function (e) {
+        var target = e.target;
+        if (!(target instanceof Element)) return;
+
+        // L1 filters
+        if (target.id === "l1-analysis-month") {
+          RuntimeStore.l1Filter.analysisMonth = target.value;
+          renderClassicMode();
+          return;
+        }
+        if (target.id === "l1-store-filter") {
+          RuntimeStore.l1Filter.storeCode = target.value;
+          renderClassicMode();
+          return;
+        }
+        if (target.id === "l1-start-mode") {
+          updateConfigSettings(target.value, RuntimeStore.config.startMonth, RuntimeStore.config.anomalyThreshold);
+          return;
+        }
+        if (target.id === "l1-start-month") {
+          updateConfigSettings(RuntimeStore.config.startMode, target.value, RuntimeStore.config.anomalyThreshold);
+          return;
+        }
+
+        // Settings mode toggle enables/disables fixed month select before saving
+        if (target.id === "cfg-start-mode") {
+          var monthSel = document.getElementById("cfg-start-month");
+          if (monthSel) monthSel.disabled = target.value === "rolling";
+          return;
+        }
+
+        // L3 segment checkboxes
+        if (target.hasAttribute("data-seg-store") || target.hasAttribute("data-seg-bucket") || target.hasAttribute("data-seg-tier")) {
+          var stores = [];
+          document.querySelectorAll("[data-seg-store]:checked").forEach(function (el) { stores.push(el.getAttribute("data-seg-store")); });
+          var buckets = [];
+          document.querySelectorAll("[data-seg-bucket]:checked").forEach(function (el) { buckets.push(el.getAttribute("data-seg-bucket")); });
+          var tiers = [];
+          document.querySelectorAll("[data-seg-tier]:checked").forEach(function (el) { tiers.push(el.getAttribute("data-seg-tier")); });
+          RuntimeStore.selection.stores = stores;
+          RuntimeStore.selection.buckets = buckets;
+          RuntimeStore.selection.tiers = tiers;
+          renderAll();
+          return;
+        }
+
+        // L4 review batch selector
+        if (target.id === "l4-batch-select") {
+          RuntimeStore.selectedReviewBatchId = target.value;
+          if (target.value.indexOf("BATCH-202611-") === 0) {
+            recordTrace(
+              "ao_recall_review_batch",
+              "blocked",
+              "11月当期批次次月（2026-12）快照尚未入库，复盘已阻断",
+              "REVIEW_SNAPSHOT_NOT_READY",
+              { batch_id: target.value, required_snapshot_month: "2026-12", latest_snapshot_month: "2026-11" }
+            );
+          } else {
+            recordTrace(
+              "ao_recall_review_batch",
+              "ok",
+              "查看已锁定 10 月历史批次复盘结果",
+              null,
+              { batch_id: target.value, locked: true }
+            );
+          }
+          renderAll();
+        }
+      });
+
+      // Chat form submit
+      var chatForm = document.getElementById("chat-form");
+      chatForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var input = document.getElementById("chat-input");
+        var raw = input.value;
+        // Clear input immediately so even sensitive digits never persist in DOM value
+        input.value = "";
+        handleFreeChatSubmit(raw);
+      });
+
+      // Tablist Left/Right Arrow Key A11y Navigation
+      var modeSwitcher = document.querySelector('.mode-switcher[role="tablist"]');
+      modeSwitcher.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var nextMode = RuntimeStore.mode === "agent" ? "classic" : "agent";
+          setMode(nextMode, true);
+        }
+      });
+
+      /* ===================================================================
+         10. Startup Synthetic Self-Check & Initial Render
+         =================================================================== */
+      function runStartupSelfCheck() {
+        var warnings = [];
+        var checkMonths = ["2026-11", "2026-10", "2026-09"];
+        var checkStores = ["ALL", "KM-NP", "KM-TD", "QJ-QL", "DL-GC", "YX-HT"];
+
+        checkMonths.forEach(function (m) {
+          checkStores.forEach(function (sc) {
+            var res = computeL1Matrix(m, sc);
+            if (!res.ok || !res.identityPass) {
+              warnings.push("L1 identity failed for " + m + " / " + sc);
+            }
+            var shareSum = Math.round(res.shares.reduce(function (a, b) { return a + b; }, 0) * 10) / 10;
+            if (res.totalActive > 0 && shareSum !== 100.0) {
+              warnings.push("L1 share sum != 100.0 for " + m + " / " + sc + ": " + String(shareSum));
+            }
+          });
+        });
+
+        var l1NovAll = computeL1Matrix("2026-11", "ALL");
+        if (!l1NovAll.ok || l1NovAll.parts.length !== 7 || l1NovAll.parts[4] < 2) {
+          warnings.push("Expected L1 7 columns with non-zero (>=2) 24月以上回流 under fixed 2024-01");
+        }
+
+        var l2 = computeL2DormantPools("2026-11");
+        if (l2.storePrevPool["YX-HT"].B4.base !== 0) {
+          warnings.push("Expected YX-HT B4 previous stock to be 0 for 无存量 cell");
+        }
+
+        var l3 = computeL3Preview(RuntimeStore.selection, "seed_2611_a8f3");
+        var hasSmallStratum = l3.strata.some(function (st) { return st.noLift && st.total > 0 && st.total < 5; });
+        if (!hasSmallStratum) {
+          warnings.push("Expected at least one small sample stratum (n < 5)");
+        }
+
+        return {
+          ok: warnings.length === 0,
+          memberCount: ALL_MEMBERS.length,
+          warnings: warnings
+        };
+      }
+
+      syncAnomalyLedger();
+      recordTrace(
+        "dda_get_member_snapshot_meta",
+        "ok",
+        "初始化加载 2026-11 合成会员月度快照元信息",
+        null,
+        { snapshot_id: "dda_member_monthly_202611_v1", coverage: "2023-01..2026-11", quality: "PASS" }
+      );
+      window.__AO_SELF_CHECK__ = runStartupSelfCheck();
+      window.__AO_RUNTIME__ = RuntimeStore;
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
