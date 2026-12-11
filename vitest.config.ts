@@ -5,6 +5,8 @@ const alias = {
   '@ao/core': fileURLToPath(new URL('./packages/ao-core/src/index.ts', import.meta.url)),
   '@ao/mcp': fileURLToPath(new URL('./packages/ao-mcp/src/index.ts', import.meta.url)),
   '@ao/host': fileURLToPath(new URL('./packages/ao-host/src/index.ts', import.meta.url)),
+  // 前端应用（apps/ao-workbench）以 `@/` 指向自身 src；仅影响该目录测试。
+  '@': fileURLToPath(new URL('./apps/ao-workbench/src', import.meta.url)),
 };
 
 export default defineConfig({
@@ -13,7 +15,13 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 120_000,
     hookTimeout: 120_000,
-    include: ['packages/*/src/**/*.test.ts', 'skills/**/*.test.ts'],
+    include: [
+      'packages/*/src/**/*.test.ts',
+      'skills/**/*.test.ts',
+      // Issue #12 前端：逐文件 `@vitest-environment jsdom` 覆盖 DOM 用例，其余保持 node。
+      'apps/ao-workbench/src/**/*.test.ts',
+      'apps/ao-workbench/src/**/*.test.tsx',
+    ],
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**/*.ts'],
