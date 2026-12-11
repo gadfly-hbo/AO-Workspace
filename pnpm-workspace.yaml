@@ -1,5 +1,6 @@
 packages:
   - 'packages/*'
+  - 'apps/*'
 
 # pnpm 12 起，pnpm 自有设置从 .npmrc 迁移到本文件（.npmrc 只读 auth/registry/TLS/proxy）；
 # 见 https://pnpm.io/settings 。.npmrc 中同名 npm 兼容键保留作兜底。
@@ -19,5 +20,10 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-schema@1.9.1'
   - '@earendil-works/pi-telemetry@1.9.1'
   - '@earendil-works/pi-tui@1.9.1'
+  - '@playwright/test@1.66.0'
+  - '@testing-library/user-event@14.6.15'
+  - jsdom@31.2.0
+  - playwright-core@1.66.0
+  - playwright@1.66.0
 allowBuilds:
   protobufjs: false

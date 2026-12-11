@@ -8,13 +8,13 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json && tsc -p packages/ao-mcp/tsconfig.json && tsc -p packages/ao-cli/tsconfig.json && tsc -p packages/ao-host/tsconfig.json",
-    "build": "tsc -p packages/ao-core/tsconfig.build.json && tsc -p packages/ao-mcp/tsconfig.build.json && tsc -p packages/ao-cli/tsconfig.build.json && tsc -p packages/ao-host/tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json && tsc -p packages/ao-mcp/tsconfig.json && tsc -p packages/ao-cli/tsconfig.json && tsc -p packages/ao-host/tsconfig.json && tsc -p apps/ao-workbench/tsconfig.json",
+    "build": "tsc -p packages/ao-core/tsconfig.build.json && tsc -p packages/ao-mcp/tsconfig.build.json && tsc -p packages/ao-cli/tsconfig.build.json && tsc -p packages/ao-host/tsconfig.build.json && pnpm --dir apps/ao-workbench build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:sdk-boundary": "node packages/ao-host/scripts/check-sdk-boundary.mjs",
-    "smoke": "node packages/ao-core/scripts/smoke.mjs && node packages/ao-mcp/scripts/smoke.mjs && node packages/ao-cli/scripts/smoke.mjs && node packages/ao-host/scripts/smoke.mjs",
-    "check": "pnpm typecheck && pnpm build && pnpm test:coverage && pnpm check:sdk-boundary && pnpm smoke"
+    "smoke": "node packages/ao-core/scripts/smoke.mjs && node packages/ao-mcp/scripts/smoke.mjs && node packages/ao-cli/scripts/smoke.mjs && node packages/ao-host/scripts/smoke.mjs && pnpm --dir apps/ao-workbench smoke",
+    "check": "pnpm typecheck && pnpm build && pnpm test:coverage && pnpm check:sdk-boundary && pnpm smoke && pnpm --dir apps/ao-workbench test"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.2",
