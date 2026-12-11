@@ -1,0 +1,25 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "upstream-readonly-mcp": {
+      "command": "node",
+      "args": ["packages/ao-mcp/dist/bin/upstream-readonly-mcp.js"],
+      "cwd": ".",
+      "env": {
+        "DDA_CONTRACT_PATH": "${DDA_CONTRACT_PATH}"
+      },
+      "exposure": "direct",
+      "description": "AO 上游只读 MCP（7 个 dda_/dka_/doa_ 工具）：按 DDA_CONTRACT_PATH 加载版本化契约，只读消费 DDA / DKA / DOA，不写回、不执行上游 DDL。"
+    },
+    "ao-runtime-mcp": {
+      "command": "node",
+      "args": ["packages/ao-mcp/dist/bin/ao-runtime-mcp.js"],
+      "cwd": ".",
+      "env": {
+        "AO_RUNTIME_DB_PATH": "${AO_RUNTIME_DB_PATH}"
+      },
+      "exposure": "direct",
+      "description": "AO 运行态 MCP（8 个 ao_ 工具）：承载 M1–M7 内核与 Runtime 台账，库路径由 AO_RUNTIME_DB_PATH 注入到仓库工作树之外。"
+    }
+  }
+}

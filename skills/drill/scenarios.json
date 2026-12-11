@@ -1,0 +1,855 @@
+{
+  "version": "1.0.0",
+  "changeId": "ao-pi-skills-mcp-template",
+  "demoBaseline": "docs/demo/ao-workbench-v2-dual-mode-demo.html",
+  "dataPolicy": "全部使用 @ao/mcp 内置合成 Provider 的合成黄金 id（SHOP-SYN / ACC-SYN / PROD-SYN / SKC-SYN / DKA-*-SYN / LEDGER-SYN 等），零真实业务数据；运行态库与合成契约均落在仓库工作树之外的临时目录，演练结束即删除。",
+  "scenarios": [
+    {
+      "id": "S1",
+      "instruction": "帮我看一下昆明南屏街店和抖音测试号的客群画像，对比广州北京路店差异",
+      "primarySkills": ["ao-audience-pls"],
+      "humanStops": [],
+      "steps": [
+        {
+          "id": "s1-portrait-km",
+          "server": "upstream-readonly-mcp",
+          "tool": "dda_get_audience_portrait",
+          "arguments": { "entity_type": "shop", "entity_id": "SHOP-SYN-KM-01" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "length", "path": "platforms_available", "value": 3 },
+              { "kind": "present", "path": "entity_name" }
+            ]
+          }
+        },
+        {
+          "id": "s1-pls-km",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_check_audience_and_pls",
+          "arguments": { "entity_type": "shop", "entity_id": "SHOP-SYN-KM-01", "view_mode": "sensitive" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.gate_status", "value": "full" },
+              { "kind": "equal", "path": "data.allow_enter_m3", "value": true },
+              { "kind": "present", "path": "data.pls_code" },
+              { "kind": "equal", "path": "data.platform_lights.age_light", "value": "green" },
+              { "kind": "equal", "path": "data.platform_lights.sex_light", "value": "green" },
+              { "kind": "equal", "path": "data.platform_lights.ios_light", "value": "green" },
+              { "kind": "equal", "path": "data.platform_lights.province_light", "value": "green" },
+              { "kind": "length", "path": "data.available_platforms", "value": 3 }
+            ]
+          }
+        },
+        {
+          "id": "s1-pls-acc",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_check_audience_and_pls",
+          "arguments": { "entity_type": "channel_account", "entity_id": "ACC-SYN-DY-003" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "PROXY_SCORE_DISABLED" },
+              { "kind": "equal", "path": "data.gate_status", "value": "proxy" },
+              { "kind": "equal", "path": "data.allow_enter_m3", "value": true },
+              { "kind": "equal", "path": "data.cross_platform_scores", "value": null },
+              { "kind": "equal", "path": "data.pls_code", "value": null }
+            ]
+          }
+        },
+        {
+          "id": "s1-pls-gz",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_check_audience_and_pls",
+          "arguments": { "entity_type": "shop", "entity_id": "SHOP-SYN-GZ-04" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "UNSUPPORTED_ENTITY" },
+              { "kind": "equal", "path": "data.gate_status", "value": "unsupported" },
+              { "kind": "equal", "path": "data.allow_enter_m3", "value": false },
+              { "kind": "jsonNotMatches", "pattern": "\"m_score\"|\"a_score\"|\"quadrant\"|\"fused_score\"" }
+            ]
+          }
+        },
+        {
+          "id": "s1-portrait-gz",
+          "server": "upstream-readonly-mcp",
+          "tool": "dda_get_audience_portrait",
+          "arguments": { "entity_type": "shop", "entity_id": "SHOP-SYN-GZ-04" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "length", "path": "platforms_available", "value": 3 },
+              {
+                "kind": "allDistinct",
+                "paths": [
+                  "portraits_by_platform.tmall.top1_province",
+                  "portraits_by_platform.douyin.top1_province",
+                  "portraits_by_platform.jd.top1_province"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "s1-shacl-km",
+          "server": "upstream-readonly-mcp",
+          "tool": "doa_validate_shacl",
+          "arguments": {
+            "shape_id": "AudiencePLS",
+            "payload": {
+              "entity_type": "shop",
+              "entity_id": "SHOP-SYN-KM-01",
+              "pls_code": "{{s1-pls-km.payload.data.pls_code}}",
+              "platforms_available": "{{s1-portrait-km.payload.platforms_available}}"
+            }
+          },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "equal", "path": "conforms", "value": true },
+              { "kind": "length", "path": "violations", "value": 0 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "instruction": "帮我给未上市新品 D01 准备上市前背书，并生成抖音直播间脚本工单",
+      "primarySkills": ["ao-product-fabe", "ao-content-workorder"],
+      "humanStops": ["①"],
+      "steps": [
+        {
+          "id": "s2-fabe",
+          "server": "upstream-readonly-mcp",
+          "tool": "dda_get_product_fabe_and_ops",
+          "arguments": { "product_id": "PROD-SYN-26Q4-001", "include_reviews_sample": true },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "equal", "path": "ops_snapshot.cost_multiplier", "value": null },
+              { "kind": "contains", "path": "source_gaps", "value": "cost_multiplier_missing" },
+              { "kind": "atMost", "path": "review_stats.valid_review_count", "value": 29 }
+            ]
+          }
+        },
+        {
+          "id": "s2-dka",
+          "server": "upstream-readonly-mcp",
+          "tool": "dka_lookup_benefit_vocab",
+          "arguments": { "pls_p2_role": "备婚孕产·中腰", "pls_l_focus": "潮流实用·国货新品" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "length", "path": "entries", "value": 1 },
+              { "kind": "present", "path": "entries[0].benefit_rule_id" },
+              { "kind": "present", "path": "entries[0].translated_b_templates[0]" }
+            ]
+          }
+        },
+        {
+          "id": "s2-workorder-blocked",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_issue_content_workorder",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-001",
+            "target_entity_type": "channel_account",
+            "target_entity_id": "ACC-SYN-DY-003",
+            "channel_code": "douyin_live",
+            "selected_benefit_id": "{{s2-dka.payload.entries[0].benefit_rule_id}}",
+            "selected_benefit_text": "{{s2-dka.payload.entries[0].translated_b_templates[0]}}",
+            "prompt_discount": 0.78
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "E0_NOT_APPROVED" },
+              { "kind": "equal", "path": "data.required_approval_status", "value": "approved" }
+            ]
+          }
+        },
+        {
+          "id": "s2-save-draft",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_draft_and_approve_e0",
+          "arguments": {
+            "action": "save_draft",
+            "product_id": "PROD-SYN-26Q4-001",
+            "draft_payload": {
+              "physical_inference": "合成·仅依据客观属性 F 推断版型与场景，未编造任何质检数值。",
+              "continuation_proof": "合成·延续款历史评价中的「轻量不压身」可作延续款自证。",
+              "live_demo_checklist": ["合成·直播称重展示轻量", "合成·泼水演示三防", "合成·内搭演示叠穿"]
+            }
+          },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.approval_status", "value": "ai_draft" },
+              { "kind": "equal", "path": "data.badge_stage", "value": "V1_E0_ONLY" },
+              { "kind": "equal", "path": "data.fabrication_check_passed", "value": true },
+              { "kind": "present", "path": "data.approval_id" }
+            ]
+          }
+        },
+        {
+          "id": "s2-approve",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_draft_and_approve_e0",
+          "arguments": {
+            "action": "approve",
+            "product_id": "PROD-SYN-26Q4-001",
+            "approval_id": "{{s2-save-draft.payload.data.approval_id}}",
+            "reviewer_id": "SYN-DRILL-REVIEWER-01",
+            "review_note": "合成·演练审批通过，非真实业务审批"
+          },
+          "humanStop": "①",
+          "note": "人工停顿①：由人类审核人提供 reviewer_id 后放行；AI 草稿本身只能停在 ai_draft。",
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.approval_status", "value": "approved" },
+              {
+                "kind": "equal",
+                "path": "data.approval_id",
+                "valueFrom": "{{s2-save-draft.payload.data.approval_id}}"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s2-fabe-order",
+          "server": "upstream-readonly-mcp",
+          "tool": "doa_get_channel_fabe_order",
+          "arguments": { "channel_code": "douyin_live", "pls_s2_friction": 48 },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "length", "path": "slot_order", "value": 4 },
+              { "kind": "equal", "path": "channel_code", "value": "douyin_live" }
+            ]
+          }
+        },
+        {
+          "id": "s2-workorder-issued",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_issue_content_workorder",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-001",
+            "target_entity_type": "channel_account",
+            "target_entity_id": "ACC-SYN-DY-003",
+            "channel_code": "douyin_live",
+            "selected_benefit_id": "{{s2-dka.payload.entries[0].benefit_rule_id}}",
+            "selected_benefit_text": "{{s2-dka.payload.entries[0].translated_b_templates[0]}}",
+            "prompt_discount": 0.78
+          },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "matches", "path": "data.work_order_code", "pattern": "^CG-\\d{4}-\\d{5}$" },
+              { "kind": "equal", "path": "data.evidence_track", "value": "E0" },
+              {
+                "kind": "equal",
+                "path": "data.manifest.evidence_refs[0]",
+                "valueFrom": "{{s2-save-draft.payload.data.approval_id}}"
+              },
+              {
+                "kind": "equal",
+                "path": "data.manifest.selected_benefit_id",
+                "valueFrom": "{{s2-dka.payload.entries[0].benefit_rule_id}}"
+              },
+              {
+                "kind": "equal",
+                "path": "data.fabe_slot_order",
+                "valueFrom": "{{s2-fabe-order.payload.slot_order}}"
+              },
+              { "kind": "length", "path": "data.script_blocks", "value": 4 },
+              { "kind": "equal", "path": "data.script_blocks[2].slot", "value": "F/A" },
+              { "kind": "equal", "path": "data.script_blocks[2].readonly", "value": true }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S3",
+      "instruction": "把重工机能羽绒服 D08 推给昆明南屏街店做排品",
+      "primarySkills": ["ao-merchandise-plan"],
+      "humanStops": ["②"],
+      "steps": [
+        {
+          "id": "s3-q4-blocked",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_eval_map_and_push",
+          "arguments": {
+            "direction": "person_to_product",
+            "entity_type": "shop",
+            "entity_id": "SHOP-SYN-KM-01",
+            "product_id": "PROD-SYN-26Q4-014",
+            "push_target": "M5"
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "Q4_INTERCEPT_REQUIRED" },
+              { "kind": "equal", "path": "data.quadrant", "value": "Q4" },
+              { "kind": "equal", "path": "data.pushed", "value": false },
+              { "kind": "equal", "path": "data.override_audit_id", "value": null },
+              { "kind": "equal", "path": "data.min_reason_chars", "value": 10 },
+              { "kind": "equal", "path": "data.provided_chars", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": "s3-q4-released",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_eval_map_and_push",
+          "arguments": {
+            "direction": "person_to_product",
+            "entity_type": "shop",
+            "entity_id": "SHOP-SYN-KM-01",
+            "product_id": "PROD-SYN-26Q4-014",
+            "push_target": "M5",
+            "q4_override_reason": "合成·演练用 Q4 红区放行理由，非真实业务判断",
+            "operator_id": "SYN-DRILL-OPERATOR-01"
+          },
+          "humanStop": "②",
+          "note": "人工停顿②：由人类运营提供 ≥10 字业务理由与 operator_id 后放行；演练用固定合成理由，不代表真实业务判断。",
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.quadrant", "value": "Q4" },
+              { "kind": "equal", "path": "data.pushed", "value": true },
+              { "kind": "present", "path": "data.override_audit_id" },
+              { "kind": "matches", "path": "data.override_audit_id", "pattern": "^OVR-SYN-\\d{4}$" }
+            ]
+          }
+        },
+        {
+          "id": "s3-discount",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_eval_map_and_push",
+          "arguments": {
+            "direction": "person_to_product",
+            "entity_type": "shop",
+            "entity_id": "SHOP-SYN-KM-01",
+            "product_id": "PROD-SYN-26Q4-012",
+            "proposed_discount": 0.65,
+            "push_target": "M4"
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "DISCOUNT_BELOW_70" },
+              { "kind": "equal", "path": "data.feature_scope_used", "value": "pre_launch_f_only" },
+              { "kind": "equal", "path": "data.discount_floor_applied", "value": 0.7 },
+              { "kind": "equal", "path": "data.proposed_discount", "value": 0.65 },
+              { "kind": "equal", "path": "data.pushed", "value": false }
+            ]
+          }
+        },
+        {
+          "id": "s3-unsupported",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_eval_map_and_push",
+          "arguments": {
+            "direction": "person_to_product",
+            "entity_type": "shop",
+            "entity_id": "SHOP-SYN-GZ-04",
+            "product_id": "PROD-SYN-26Q4-011",
+            "push_target": "none"
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "UNSUPPORTED_ENTITY" },
+              { "kind": "jsonNotMatches", "pattern": "\"m_score\"|\"a_score\"|\"quadrant\"|\"breakdown\"|\"fused_score\"" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S4",
+      "instruction": "按 25 坑位给昆明店做 2026Q4 波段排品，剔除断码和不建议推款式",
+      "primarySkills": ["ao-merchandise-plan"],
+      "humanStops": [],
+      "steps": [
+        {
+          "id": "s4-stock",
+          "server": "upstream-readonly-mcp",
+          "tool": "dda_get_store_stock_snapshot",
+          "arguments": { "product_id": "PROD-SYN-26Q4-303", "shop_ids": ["SHOP-SYN-KM-01"] },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "length", "path": "store_stocks", "value": 1 },
+              { "kind": "equal", "path": "store_stocks[0].shop_id", "value": "SHOP-SYN-KM-01" },
+              { "kind": "atLeast", "path": "store_stocks[0].available_stock_qty", "value": 1 },
+              {
+                "kind": "lessThanOrEqualPath",
+                "path": "store_stocks[0].in_stock_sizes",
+                "otherPath": "store_stocks[0].total_sizes"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s4-optimize",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_optimize_assortment",
+          "arguments": {
+            "entity_type": "shop",
+            "entity_id": "SHOP-SYN-KM-01",
+            "scene": "store_normal",
+            "target_slots_k": 25,
+            "candidate_product_ids": [
+              "PROD-SYN-26Q4-101",
+              "PROD-SYN-26Q4-102",
+              "PROD-SYN-26Q4-103",
+              "PROD-SYN-26Q4-104",
+              "PROD-SYN-26Q4-105",
+              "PROD-SYN-26Q4-106",
+              "PROD-SYN-26Q4-107",
+              "PROD-SYN-26Q4-108",
+              "PROD-SYN-26Q4-109",
+              "PROD-SYN-26Q4-110",
+              "PROD-SYN-26Q4-111",
+              "PROD-SYN-26Q4-112",
+              "PROD-SYN-26Q4-113",
+              "PROD-SYN-26Q4-114",
+              "PROD-SYN-26Q4-115",
+              "PROD-SYN-26Q4-116",
+              "PROD-SYN-26Q4-117",
+              "PROD-SYN-26Q4-118",
+              "PROD-SYN-26Q4-119",
+              "PROD-SYN-26Q4-120",
+              "PROD-SYN-26Q4-121",
+              "PROD-SYN-26Q4-122",
+              "PROD-SYN-26Q4-123",
+              "PROD-SYN-26Q4-124"
+            ],
+            "auto_replace_risks": false
+          },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "atMost", "path": "data.selected_count", "value": 25 },
+              { "kind": "lengthEquals", "path": "data.selected_items", "otherPath": "data.selected_count" },
+              {
+                "kind": "sumApprox",
+                "paths": [
+                  "data.quadrant_mix.Q1",
+                  "data.quadrant_mix.Q2_icebreak",
+                  "data.quadrant_mix.Q2_scale",
+                  "data.quadrant_mix.Q3",
+                  "data.quadrant_mix.Q4"
+                ],
+                "numeratorPath": "data.selected_count",
+                "denominatorPath": "data.target_slots_k",
+                "tolerance": 0.0005
+              },
+              { "kind": "equal", "path": "data.risk_lights.size_shortage_detected", "value": true },
+              { "kind": "equal", "path": "data.risk_lights.q4_overflow", "value": true }
+            ]
+          }
+        },
+        {
+          "id": "s4-replace",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_optimize_assortment",
+          "arguments": {
+            "entity_type": "shop",
+            "entity_id": "SHOP-SYN-KM-01",
+            "scene": "store_normal",
+            "target_slots_k": 25,
+            "candidate_product_ids": [
+              "PROD-SYN-26Q4-101",
+              "PROD-SYN-26Q4-102",
+              "PROD-SYN-26Q4-103",
+              "PROD-SYN-26Q4-104",
+              "PROD-SYN-26Q4-105",
+              "PROD-SYN-26Q4-106",
+              "PROD-SYN-26Q4-107",
+              "PROD-SYN-26Q4-108",
+              "PROD-SYN-26Q4-109",
+              "PROD-SYN-26Q4-110",
+              "PROD-SYN-26Q4-111",
+              "PROD-SYN-26Q4-112",
+              "PROD-SYN-26Q4-113",
+              "PROD-SYN-26Q4-114",
+              "PROD-SYN-26Q4-115",
+              "PROD-SYN-26Q4-116",
+              "PROD-SYN-26Q4-117",
+              "PROD-SYN-26Q4-118",
+              "PROD-SYN-26Q4-119",
+              "PROD-SYN-26Q4-120",
+              "PROD-SYN-26Q4-121",
+              "PROD-SYN-26Q4-122",
+              "PROD-SYN-26Q4-123",
+              "PROD-SYN-26Q4-124"
+            ],
+            "auto_replace_risks": true
+          },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.auto_replace_applied", "value": true },
+              { "kind": "atLeastLength", "path": "data.kicked_and_replaced", "value": 1 },
+              {
+                "kind": "allIn",
+                "path": "data.kicked_and_replaced",
+                "field": "kick_reason",
+                "values": ["HERO_SIZE_SHORTAGE", "Q4"]
+              },
+              {
+                "kind": "noOverlap",
+                "pathA": "data.kicked_and_replaced",
+                "fieldA": "kicked_product_id",
+                "pathB": "data.selected_items",
+                "fieldB": "product_id"
+              },
+              { "kind": "equal", "path": "data.risk_lights.size_shortage_detected", "value": false },
+              { "kind": "atMost", "path": "data.selected_count", "value": 25 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S5",
+      "instruction": "巡检满 2,000 人购买的错配库存给跨店调拨建议，并对比 D02 预测与真实买家差异",
+      "primarySkills": ["ao-merchandise-plan"],
+      "humanStops": ["③"],
+      "steps": [
+        {
+          "id": "s5-stock",
+          "server": "upstream-readonly-mcp",
+          "tool": "dda_get_store_stock_snapshot",
+          "arguments": { "product_id": "PROD-SYN-26Q4-303" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "length", "path": "store_stocks", "value": 4 },
+              { "kind": "equal", "path": "store_stocks[0].shop_id", "value": "SHOP-SYN-KM-01" },
+              { "kind": "atLeast", "path": "store_stocks[0].available_stock_qty", "value": 1 }
+            ]
+          }
+        },
+        {
+          "id": "s5-adopt-missing",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_audit_channel_transfer_and_eval",
+          "arguments": { "product_id": "PROD-SYN-26Q4-303", "action": "adopt" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "toolError", "code": "RUNTIME_INPUT_INVALID", "messageContains": "ledger_id" }
+            ]
+          }
+        },
+        {
+          "id": "s5-audit",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_audit_channel_transfer_and_eval",
+          "arguments": { "product_id": "PROD-SYN-26Q4-303", "action": "audit" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "atLeast", "path": "data.buyer_uv", "value": 2000 },
+              { "kind": "equal", "path": "data.buyer_uv", "value": 2650 },
+              { "kind": "length", "path": "data.transfer_suggestions", "value": 1 },
+              { "kind": "allEqual", "path": "data.transfer_suggestions", "field": "decision_status", "value": "pending" },
+              {
+                "kind": "equal",
+                "path": "data.transfer_suggestions[0].source_stock_qty",
+                "valueFrom": "{{s5-stock.payload.store_stocks[0].available_stock_qty}}"
+              },
+              { "kind": "equal", "path": "data.deviation_eval", "value": null }
+            ]
+          }
+        },
+        {
+          "id": "s5-adopt",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_audit_channel_transfer_and_eval",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-303",
+            "action": "adopt",
+            "ledger_id": "{{s5-audit.payload.data.transfer_suggestions[0].ledger_id}}",
+            "decided_by": "SYN-DRILL-DECIDER-01",
+            "decision_note": "合成·演练采纳调拨建议，非真实业务决策"
+          },
+          "humanStop": "③",
+          "note": "人工停顿③：逐条台账由人类决定人提供 decided_by 后采纳；AI 不得代拍板。",
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.decision_status", "value": "adopted" },
+              {
+                "kind": "equal",
+                "path": "data.ledger_id",
+                "valueFrom": "{{s5-audit.payload.data.transfer_suggestions[0].ledger_id}}"
+              },
+              { "kind": "equal", "path": "data.decided_by", "value": "SYN-DRILL-DECIDER-01" },
+              { "kind": "absent", "path": "data.buyer_uv" },
+              { "kind": "absent", "path": "data.transfer_suggestions" }
+            ]
+          }
+        },
+        {
+          "id": "s5-adopt-again",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_audit_channel_transfer_and_eval",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-303",
+            "action": "adopt",
+            "ledger_id": "{{s5-audit.payload.data.transfer_suggestions[0].ledger_id}}",
+            "decided_by": "SYN-DRILL-DECIDER-02"
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "toolError", "code": "M7_LEDGER_ALREADY_DECIDED", "messageContains": "终态" }
+            ]
+          }
+        },
+        {
+          "id": "s5-uv-low",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_audit_channel_transfer_and_eval",
+          "arguments": { "product_id": "PROD-SYN-26Q4-302", "action": "audit" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "INSUFFICIENT_UV_SAMPLE" },
+              { "kind": "equal", "path": "data.product_id", "value": "PROD-SYN-26Q4-302" },
+              { "kind": "equal", "path": "data.current_uv", "value": 1420 },
+              { "kind": "equal", "path": "data.required_uv", "value": 2000 },
+              { "kind": "jsonNotMatches", "pattern": "match_score|transfer_suggestions|mae_dim|report_id" }
+            ]
+          }
+        },
+        {
+          "id": "s5-predict-non-path-a-product",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_predict_channel_allocation",
+          "arguments": {
+            "product_ids": ["PROD-SYN-26Q4-303"],
+            "candidate_entity_ids": ["SHOP-SYN-KM-01"]
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "toolError", "code": "RUNTIME_ENTITY_NOT_FOUND", "messageContains": "Phase 4" }
+            ]
+          }
+        },
+        {
+          "id": "s5-predict-model-unavailable",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_predict_channel_allocation",
+          "arguments": {
+            "product_ids": ["PROD-SYN-26Q4-301"],
+            "candidate_entity_ids": ["SHOP-SYN-KM-01", "SHOP-SYN-CD-02", "SHOP-SYN-SZ-05"]
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              {
+                "kind": "toolError",
+                "code": "M7_EXTERNAL_MODEL_UNAVAILABLE",
+                "messageContains": "不提供假预测画像"
+              },
+              {
+                "kind": "jsonNotMatches",
+                "pattern": "recommendations|predicted_pls_code|predicted_portrait|suggested_qty|ledger_id"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s5-deviation",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_audit_channel_transfer_and_eval",
+          "arguments": { "product_id": "PROD-SYN-26Q4-303", "action": "export_deviation" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              {
+                "kind": "toolError",
+                "code": "M7_PREDICTION_HISTORY_MISSING",
+                "messageContains": "路径 A 预测快照"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S6",
+      "instruction": "复盘 D02 买家好评并采纳抱娃不勾丝升级卖点，顺便检查 J03 评价是否达标",
+      "primarySkills": ["ao-reputation-governance"],
+      "humanStops": ["④"],
+      "steps": [
+        {
+          "id": "s6-201",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_review_e1_and_export_proposal",
+          "arguments": { "product_id": "PROD-SYN-26Q4-201", "action": "inspect" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "CLUSTERING_GATE_UNMET" },
+              { "kind": "equal", "path": "data.clustering_unlocked", "value": false },
+              { "kind": "equal", "path": "data.gap_days", "value": 4 },
+              { "kind": "equal", "path": "data.gap_reviews", "value": 0 },
+              { "kind": "absent", "path": "data.anomaly_tag" },
+              { "kind": "absent", "path": "data.new_positive_terms" },
+              { "kind": "jsonNotContains", "text": "合成·上身轻" }
+            ]
+          }
+        },
+        {
+          "id": "s6-202",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_review_e1_and_export_proposal",
+          "arguments": { "product_id": "PROD-SYN-26Q4-202", "action": "inspect" },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "failClosed", "code": "CLUSTERING_GATE_UNMET" },
+              { "kind": "equal", "path": "data.clustering_unlocked", "value": false },
+              { "kind": "equal", "path": "data.gap_days", "value": 0 },
+              { "kind": "equal", "path": "data.gap_reviews", "value": 4 }
+            ]
+          }
+        },
+        {
+          "id": "s6-203",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_review_e1_and_export_proposal",
+          "arguments": { "product_id": "PROD-SYN-26Q4-203", "action": "inspect" },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.clustering_unlocked", "value": true },
+              { "kind": "equal", "path": "data.anomaly_tag", "value": "high_score_low_sale" },
+              { "kind": "length", "path": "data.new_positive_terms", "value": 3 },
+              { "kind": "contains", "path": "data.new_positive_terms", "value": "合成·抱娃不勾丝" },
+              { "kind": "equal", "path": "data.evolution_id", "value": null }
+            ]
+          }
+        },
+        {
+          "id": "s6-adopt-missing",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_review_e1_and_export_proposal",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-203",
+            "action": "adopt_v2_b",
+            "adopted_benefit_terms": ["合成·抱娃不勾丝"]
+          },
+          "expect": {
+            "isError": true,
+            "assertions": [
+              { "kind": "toolError", "code": "RUNTIME_INPUT_INVALID", "messageContains": "approved_by" }
+            ]
+          }
+        },
+        {
+          "id": "s6-adopt",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_review_e1_and_export_proposal",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-203",
+            "action": "adopt_v2_b",
+            "adopted_benefit_terms": ["{{s6-203.payload.data.new_positive_terms[0]}}"],
+            "approved_by": "SYN-DRILL-GOV-01"
+          },
+          "humanStop": "④",
+          "note": "人工停顿④上半：V2 实证 B 升级由人类治理审批人 approved_by 确认。",
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.clustering_unlocked", "value": true },
+              { "kind": "length", "path": "data.adopted_v2_benefit", "value": 1 },
+              {
+                "kind": "equal",
+                "path": "data.adopted_v2_benefit[0].term",
+                "valueFrom": "{{s6-203.payload.data.new_positive_terms[0]}}"
+              },
+              { "kind": "present", "path": "data.evolution_id" },
+              { "kind": "equal", "path": "data.governance_proposal_bundle", "value": null }
+            ]
+          }
+        },
+        {
+          "id": "s6-export",
+          "server": "ao-runtime-mcp",
+          "tool": "ao_review_e1_and_export_proposal",
+          "arguments": {
+            "product_id": "PROD-SYN-26Q4-203",
+            "action": "export_proposal",
+            "approved_by": "SYN-DRILL-GOV-01"
+          },
+          "humanStop": "④",
+          "note": "人工停顿④下半：治理提案包导出由人类审批人 confirmed；提案包只以 JSON 数据返回，不写回三仓。",
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "envelopeOk" },
+              { "kind": "equal", "path": "data.action", "value": "export_proposal" },
+              { "kind": "present", "path": "data.evolution_id" },
+              { "kind": "present", "path": "data.governance_proposal_bundle.proposal_batch_id" },
+              {
+                "kind": "matches",
+                "path": "data.governance_proposal_bundle.proposal_batch_id",
+                "pattern": "^GOV-E1-SYN-\\d{4}$"
+              },
+              { "kind": "length", "path": "data.governance_proposal_bundle.e1_to_v2_benefit_upgrades", "value": 1 },
+              {
+                "kind": "equal",
+                "path": "data.governance_proposal_bundle.e1_to_v2_benefit_upgrades[0].term",
+                "valueFrom": "{{s6-adopt.payload.data.adopted_v2_benefit[0].term}}"
+              },
+              { "kind": "length", "path": "data.governance_proposal_bundle.ao_weight_calibration_notes", "value": 1 },
+              { "kind": "absent", "path": "data.new_positive_terms" },
+              {
+                "kind": "jsonNotMatches",
+                "pattern": "write_back|writeback|commit_to|push_to_dda|push_to_dka|push_to_doa"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s6-readonly",
+          "server": "upstream-readonly-mcp",
+          "tool": "dda_list_assets",
+          "arguments": { "domain": "all", "include_incremental_status": true },
+          "expect": {
+            "isError": false,
+            "assertions": [
+              { "kind": "equal", "path": "read_only", "value": true },
+              { "kind": "length", "path": "assets", "value": 18 },
+              { "kind": "length", "path": "incremental_gaps", "value": 5 }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
