@@ -1,0 +1,33 @@
+{
+  "name": "@ao/host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:sdk-boundary": "node scripts/check-sdk-boundary.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@ao/core": "workspace:*",
+    "@ao/mcp": "workspace:*",
+    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@earendil-works/pi-mcp": "1.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4"
+  }
+}
