@@ -1186,6 +1186,11 @@ details.ao-fold > summary:hover {
   gap: var(--sp-6);
 }
 
+.page-wrap > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .page-head {
   display: flex;
   align-items: flex-end;

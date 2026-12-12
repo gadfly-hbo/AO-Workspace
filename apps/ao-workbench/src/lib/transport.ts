@@ -76,7 +76,9 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Workben
       return body.requestId === undefined ? {} : { requestId: body.requestId };
     },
     async runAction(request: ActionRequest) {
-      const response = await fetch(`${base}/api/actions`, {
+      // 传统模式动作统一走经典动作 API；智能助手卡片动作仍走 /api/actions。
+      const path = request.kind.startsWith('classic.') ? '/api/classic/actions' : '/api/actions';
+      const response = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(request),
