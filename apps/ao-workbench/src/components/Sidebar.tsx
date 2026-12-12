@@ -94,7 +94,7 @@ export function Sidebar({
           </nav>
           <div className="sidebar-footer">
             <div>与智能助手共享运行台账</div>
-            <div>详细页后续 Issue 交付</div>
+            <div>M1–M7 全部可操作</div>
           </div>
         </div>
       )}

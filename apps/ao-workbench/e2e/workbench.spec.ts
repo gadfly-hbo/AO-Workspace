@@ -134,7 +134,7 @@ test('E0 审批 → 真实工单 → 轨迹/台账 → 双模切换状态保持'
   await ledgerDrawer.getByRole('button', { name: '关闭' }).click();
 
   await page.getByRole('tab', { name: '传统模式' }).click();
-  await expect(page.getByText(/详细页后续 Issue 交付。/)).toBeVisible();
+  await expect(page.getByTestId('classic-m1')).toBeVisible();
   await page.getByRole('tab', { name: '智能助手' }).click();
   await expect(page.getByText('已签发生效')).toBeVisible();
   await expect(page.getByText(/CG-\d{4}-\d{5}/).first()).toBeVisible();

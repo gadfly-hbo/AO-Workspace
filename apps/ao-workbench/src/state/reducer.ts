@@ -5,6 +5,8 @@ import type {
   CardRenderEvent,
   ChatMessage,
   ClassicModule,
+  ClassicOutcome,
+  ClassicState,
   LedgerEntry,
   PresentationEvent,
   SessionInfo,
@@ -15,12 +17,42 @@ import type {
   WorkbenchState,
 } from '@/types';
 import { recoveryActionOf } from '@/lib/scenarios';
+import { safeActionError } from '@/lib/safe-error';
 
 export const EMPTY_SESSION: SessionInfo = {
   skills: [],
   tools: [],
   sessionId: null,
   model: null,
+};
+
+/** 传统模式选择态初值逐项来自冻结 Demo 的共享 state 段。 */
+export const INITIAL_CLASSIC: ClassicState = {
+  entityId: 'SH-KM01',
+  crowdMode: 'main',
+  compareIds: ['SH-KM01', 'CA-DY01', 'SH-GZ02'],
+  m2SkuId: 'SM26Q4-D01',
+  m2Filter: 'all',
+  m3Path: 'A',
+  m3EntityId: 'SH-KM01',
+  m3SkuId: 'SM26Q4-D08',
+  m4EntityId: 'SH-KM01',
+  m4Mode: 'store',
+  m4Batch: 'all',
+  m4TargetSlots: 5,
+  m4Ids: ['SM26Q4-D02', 'SM26Q4-D01', 'SM26Q4-D05', 'SM26Q4-J03', 'SM26Q4-D08'],
+  m5SkuId: 'SM26Q4-D01',
+  m5EntityId: 'SH-KM01',
+  m5Channel: 'douyin_live',
+  m5Crowd: '备婚孕产·中腰',
+  m5MultiCrowds: ['备婚孕产·中腰', '年轻通勤·中坚'],
+  m5DraftIdx: 0,
+  m5Discount: 7.5,
+  m6SkuId: 'SM26Q4-D02',
+  m7Tab: 'pathA',
+  m7PathASkuId: 'SM26Q4-D01',
+  m7PathBSkuId: 'SM26Q4-D02',
+  m7DualSkuId: 'SM26Q4-D02',
 };
 
 export const initialState: WorkbenchState = {
@@ -45,6 +77,8 @@ export const initialState: WorkbenchState = {
   composer: '',
   classicModule: 'm1',
   classicNoticeSeen: false,
+  classic: INITIAL_CLASSIC,
+  classicOutcomes: [],
 };
 
 export type WorkbenchAction =
@@ -75,6 +109,7 @@ export type WorkbenchAction =
   | { readonly type: 'run/complete' }
   | { readonly type: 'composer/set'; readonly text: string }
   | { readonly type: 'classic/module'; readonly module: ClassicModule }
+  | { readonly type: 'classic/patch'; readonly patch: Partial<ClassicState> }
   | { readonly type: 'error/clear' };
 
 function findAssistant(messages: readonly ChatMessage[], requestId: string): number {
@@ -366,6 +401,63 @@ function provenanceOf(state: WorkbenchState): TraceabilityShape | null {
   return state.provenance;
 }
 
+function approvalIdOfCard(card: CardInstance): string | null {
+  const payload = card.payload;
+  if (payload === null || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+  const nested = record['data'];
+  const data =
+    nested !== null && nested !== undefined && typeof nested === 'object'
+      ? (nested as Record<string, unknown>)
+      : record;
+  const value = data['approval_id'];
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/** 传统模式 E0 审批/驳回成功后，只回写同一审批号的待审 E0 卡片。 */
+function syncCardsByObject(
+  messages: readonly ChatMessage[],
+  result: ActionResult,
+): readonly ChatMessage[] {
+  if (result.kind !== 'classic.m2.approve' && result.kind !== 'classic.m2.reject') return messages;
+  const data = result.data;
+  const approvalId =
+    data !== null && typeof data === 'object' && !Array.isArray(data)
+      ? (data as Record<string, unknown>)['approvalId']
+      : undefined;
+  if (typeof approvalId !== 'string' || approvalId === '') return messages;
+  return messages.map((message) => ({
+    ...message,
+    cards: message.cards.map((card) => {
+      if (card.cardType !== 'E0ApprovalCard') return card;
+      if (approvalIdOfCard(card) !== approvalId) return card;
+      if (card.status !== 'pending') return card;
+      return {
+        ...card,
+        status: result.status ?? 'pending',
+        ...(result.summary === undefined ? {} : { outcome: result.summary }),
+      };
+    }),
+  }));
+}
+
+function classicOutcomeOf(result: ActionResult, at: number): ClassicOutcome {
+  return {
+    kind: result.kind,
+    ok: result.ok,
+    at,
+    ...(result.objectId === undefined ? {} : { objectId: result.objectId }),
+    ...(result.status === undefined ? {} : { status: result.status }),
+    ...(result.data === undefined ? {} : { data: result.data }),
+    ...(result.error === undefined ? {} : { error: result.error }),
+    ...(result.errorCode === undefined ? {} : { errorCode: result.errorCode }),
+  };
+}
+
+function isClassicKind(kind: ActionRequest['kind']): boolean {
+  return kind.startsWith('classic.');
+}
+
 export function reducer(state: WorkbenchState, action: WorkbenchAction): WorkbenchState {
   switch (action.type) {
     case 'mode/set':
@@ -443,24 +535,36 @@ export function reducer(state: WorkbenchState, action: WorkbenchAction): Workben
         },
         lastError: null,
       };
-    case 'action/succeeded':
+    case 'action/succeeded': {
+      const classic = isClassicKind(action.result.kind);
+      const messages =
+        action.result.cardKey === undefined &&
+        action.result.ok &&
+        action.result.objectId !== undefined
+          ? syncCardsByObject(state.messages, action.result)
+          : updateCardStatus(
+              state.messages,
+              action.result.cardKey,
+              action.result.ok ? (action.result.status ?? 'pending') : 'failed',
+              action.result.summary,
+              action.result.objectId,
+              action.result.ok,
+            );
       return {
         ...state,
         actionStatus: {
           ...state.actionStatus,
           [actionKeyOf(action.result.cardKey, action.result.kind)]: action.result.ok ? 'ok' : 'failed',
         },
-        lastError: action.result.ok ? null : (action.result.error ?? '操作未完成'),
-        messages: updateCardStatus(
-          state.messages,
-          action.result.cardKey,
-          action.result.ok ? (action.result.status ?? 'pending') : 'failed',
-          action.result.summary,
-          action.result.objectId,
-          action.result.ok,
-        ),
+        lastError: action.result.ok ? null : safeActionError(action.result.errorCode, action.result.error),
+        messages,
+        classicOutcomes: classic
+          ? [...state.classicOutcomes, classicOutcomeOf(action.result, state.lastSeq)].slice(-24)
+          : state.classicOutcomes,
       };
-    case 'action/failed':
+    }
+    case 'action/failed': {
+      const classic = isClassicKind(action.request.kind);
       return {
         ...state,
         actionStatus: {
@@ -469,7 +573,14 @@ export function reducer(state: WorkbenchState, action: WorkbenchAction): Workben
         },
         lastError: action.message,
         messages: updateCardStatus(state.messages, action.request.cardKey, 'failed', undefined, undefined, false),
+        classicOutcomes: classic
+          ? [
+              ...state.classicOutcomes,
+              { kind: action.request.kind, ok: false, at: state.lastSeq },
+            ].slice(-24)
+          : state.classicOutcomes,
       };
+    }
     case 'chat/clear':
       return {
         ...state,
@@ -479,6 +590,7 @@ export function reducer(state: WorkbenchState, action: WorkbenchAction): Workben
         activeSkill: null,
         lastError: null,
         actionStatus: {},
+        classicOutcomes: [],
       };
     case 'run/complete':
       return { ...state, running: false };
@@ -486,6 +598,8 @@ export function reducer(state: WorkbenchState, action: WorkbenchAction): Workben
       return { ...state, composer: action.text };
     case 'classic/module':
       return { ...state, classicModule: action.module };
+    case 'classic/patch':
+      return { ...state, classic: { ...state.classic, ...action.patch } };
     case 'error/clear':
       return { ...state, lastError: null };
     default:

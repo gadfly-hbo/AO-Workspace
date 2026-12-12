@@ -128,8 +128,7 @@ describe('PM-03 / PM-04 前端终态与逐行决策', () => {
     expect(message?.cards[0]?.status).toBe('approved');
   });
 
-  it('SSE 回放缺口显式提示，不静默假装完整恢复；初始/清空后首事件不误报', () => {
-    const initial = reducer(initialState, {
+  it('SSE 回放缺口显式提示，不静默假装完整恢复；初始/清空后首事件不误报', () => {    const initial = reducer(initialState, {
       type: 'sse/event',
       time: '10:00',
       event: { seq: 3, type: 'run.settled', sessionId: 'S', requestId: 'REQ', outcome: 'completed' },
@@ -148,5 +147,36 @@ describe('PM-03 / PM-04 前端终态与逐行决策', () => {
     });
     expect(gap.lastSeq).toBe(3);
     expect(gap.lastError).toContain('事件流出现缺口');
+  });
+
+  it('传统审批只回写同一审批号的 E0 卡，M5 签发不改写 E0 卡', () => {
+    let seeded = reducer(initialState, {
+      type: 'sse/event',
+      time: '10:00',
+      event: { seq: 1, type: 'card.render', sessionId: 'S', requestId: 'RA', cardType: 'E0ApprovalCard', payload: { data: { product_id: 'PROD-SYN-26Q4-001', approval_id: 'APPR-A' } }, requiresHumanAction: true },
+    });
+    seeded = reducer(seeded, {
+      type: 'sse/event',
+      time: '10:00',
+      event: { seq: 2, type: 'card.render', sessionId: 'S', requestId: 'RB', cardType: 'E0ApprovalCard', payload: { data: { product_id: 'PROD-SYN-26Q4-001', approval_id: 'APPR-B' } }, requiresHumanAction: true },
+    });
+    const approvalOf = (entry: { payload: unknown }): string | undefined => {
+      const payload = entry.payload as { data?: { approval_id?: string } };
+      return payload.data?.approval_id;
+    };
+    const approvedA = reducer(seeded, {
+      type: 'action/succeeded',
+      result: { ok: true, kind: 'classic.m2.approve', objectId: 'PROD-SYN-26Q4-001', status: 'approved', summary: '已批准', data: { approvalId: 'APPR-A' } },
+    });
+    const cardsA = approvedA.messages.flatMap((message) => message.cards);
+    expect(cardsA.find((entry) => approvalOf(entry) === 'APPR-A')?.status).toBe('approved');
+    expect(cardsA.find((entry) => approvalOf(entry) === 'APPR-B')?.status).toBe('pending');
+
+    const afterIssue = reducer(approvedA, {
+      type: 'action/succeeded',
+      result: { ok: true, kind: 'classic.m5.issue', objectId: 'PROD-SYN-26Q4-001', status: 'approved', summary: '已签发' },
+    });
+    const cardsAfterIssue = afterIssue.messages.flatMap((message) => message.cards);
+    expect(cardsAfterIssue.find((entry) => approvalOf(entry) === 'APPR-B')?.status).toBe('pending');
   });
 });

@@ -12,6 +12,7 @@ import { initialState, reducer } from '@/state/reducer';
 import { routePrompt } from '@/lib/scenarios';
 import { nowLabel } from '@/lib/time';
 import { createHttpTransport } from '@/lib/transport';
+import { safeActionError } from '@/lib/safe-error';
 import type { CardActions } from '@/components/cards/actions';
 import { AgentWorkspace } from '@/components/AgentWorkspace';
 import { ClassicPlaceholder } from '@/components/ClassicPlaceholder';
@@ -81,21 +82,31 @@ export function App({ transport: injected }: { readonly transport?: WorkbenchTra
   const isPending = (cardKey: string, kind: ActionRequest['kind']): boolean =>
     state.actionStatus[`${cardKey}:${kind}`] === 'running';
 
+  const isClassicPending = (kind: ActionRequest['kind']): boolean =>
+    state.actionStatus[kind] === 'running';
+
   const runAction = (request: ActionRequest): void => {
-    if (request.cardKey !== undefined && isPending(request.cardKey, request.kind)) return;
+    const classic = request.kind.startsWith('classic.');
+    const busy =
+      request.cardKey !== undefined
+        ? isPending(request.cardKey, request.kind)
+        : classic && isClassicPending(request.kind);
+    if (busy) return;
     dispatch({ type: 'action/start', request });
     void transport
       .runAction(request)
       .then((result) => {
         dispatch({ type: 'action/succeeded', result });
-        if (!result.ok && result.error !== undefined) showToast(result.error);
+        if (!result.ok) showToast(safeActionError(result.errorCode, result.error));
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        const message = safeActionError(undefined, error instanceof Error ? error.message : undefined);
         dispatch({
           type: 'action/failed',
           request,
-          message: '操作未完成，请稍后重试。',
+          message,
         });
+        showToast(message);
       });
   };
 
@@ -221,6 +232,9 @@ export function App({ transport: injected }: { readonly transport?: WorkbenchTra
             state={state}
             onBack={() => setMode('agent')}
             onOpenLedger={openLedger}
+            onAction={runAction}
+            onPatch={(patch) => dispatch({ type: 'classic/patch', patch })}
+            onJump={(module) => dispatch({ type: 'classic/module', module })}
           />
         )}
       </div>

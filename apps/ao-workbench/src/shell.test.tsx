@@ -214,7 +214,7 @@ describe('W01 双模 Tab：点击、方向键、无刷新共享状态', () => {
 
     await user.click(screen.getByRole('tab', { name: '传统模式' }));
     expect(document.querySelector('.ao-shell')?.getAttribute('data-mode')).toBe('classic');
-    expect(screen.getAllByText(/详细页后续 Issue 交付/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('classic-m1')).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: '智能助手' }));
     expect(screen.getByText('已生成草案。')).toBeTruthy();
@@ -384,7 +384,7 @@ describe('传统模式底座', () => {
     await user.click(within(nav).getByRole('button', { name: /上新试推/ }));
     expect(screen.getByRole('heading', { name: 'M4 · 上新试推与波段排品' })).toBeTruthy();
     expect(screen.getByText('签发工单 CG-2612-00001')).toBeTruthy();
-    expect(screen.getAllByText(/后续 Issue 交付/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('classic-m4')).toBeTruthy();
   });
 });
 

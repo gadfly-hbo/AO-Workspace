@@ -1,19 +1,61 @@
+/**
+ * 传统模式工作区壳层：按模块渲染 M1–M7 页面并共享运行台账。
+ * 七个模块都是正式运营白话页面，与智能助手共享同一份 Host 事件流与运行台账。
+ */
 import type { ReactNode } from 'react';
-import type { WorkbenchState } from '@/types';
+import type { ClassicModule, ClassicState, WorkbenchState } from '@/types';
 import { CLASSIC_MODULES } from '@/lib/scenarios';
-import { Alert, Badge } from '@/components/ui';
+import { Badge } from '@/components/ui';
+import { M1Audience } from '@/components/classic/M1Audience';
+import { M2Fabe } from '@/components/classic/M2Fabe';
+import { M3Match } from '@/components/classic/M3Match';
+import { M4Plan } from '@/components/classic/M4Plan';
+import { M5Workorder } from '@/components/classic/M5Workorder';
+import { M6Review } from '@/components/classic/M6Review';
+import { M7Calibration } from '@/components/classic/M7Calibration';
+import type { ClassicPageProps } from '@/components/classic/shared';
+
+export interface ClassicWorkspaceProps {
+  readonly state: WorkbenchState;
+  readonly onBack: () => void;
+  readonly onOpenLedger: () => void;
+  readonly onAction: ClassicPageProps['onAction'];
+  readonly onPatch: (patch: Partial<ClassicState>) => void;
+  readonly onJump: (module: ClassicModule) => void;
+}
+
+function ModulePage({ state, onAction, onPatch, onJump }: ClassicPageProps): ReactNode {
+  switch (state.classicModule) {
+    case 'm1':
+      return <M1Audience state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    case 'm2':
+      return <M2Fabe state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    case 'm3':
+      return <M3Match state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    case 'm4':
+      return <M4Plan state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    case 'm5':
+      return <M5Workorder state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    case 'm6':
+      return <M6Review state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    case 'm7':
+      return <M7Calibration state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />;
+    default:
+      return null;
+  }
+}
 
 export function ClassicPlaceholder({
   state,
   onBack,
   onOpenLedger,
-}: {
-  readonly state: WorkbenchState;
-  readonly onBack: () => void;
-  readonly onOpenLedger: () => void;
-}): ReactNode {
+  onAction,
+  onPatch,
+  onJump,
+}: ClassicWorkspaceProps): ReactNode {
   const module = CLASSIC_MODULES.find((entry) => entry.id === state.classicModule) ?? CLASSIC_MODULES[0];
   if (module === undefined) return null;
+
   return (
     <main className="page-wrap" id="classic-workspace">
       <div className="page-head">
@@ -22,9 +64,7 @@ export function ClassicPlaceholder({
           <h1 className="page-title">
             {module.id.toUpperCase()} · {module.name}
           </h1>
-          <p className="page-sub">
-            当前仅交付 M1–M7 导航、模块标题与共享运行台账底座；详细业务页后续 Issue 交付。
-          </p>
+          <p className="page-sub">与智能助手共享同一份运行台账与系统事件流，切换模式不丢数据。</p>
         </div>
         <div className="flex-row">
           <Badge tone="neutral">双模共享台账</Badge>
@@ -34,12 +74,11 @@ export function ClassicPlaceholder({
         </div>
       </div>
 
-      <Alert tone="neutral">
-        详细页后续 Issue 交付。智能助手模式产生的审批、放行、排品、工单与调拨记录已写入同一份 AO 运行库，
-        切回智能助手不会丢失。
-      </Alert>
+      <section data-testid={`classic-${module.id}`} aria-label={module.name}>
+        <ModulePage state={state} onAction={onAction} onPatch={onPatch} onJump={onJump} />
+      </section>
 
-      <div className="stack-md">
+      <div className="surface-block stack-md">
         <div className="flex-between">
           <span className="section-label">共享运行台账</span>
           <div className="flex-row">

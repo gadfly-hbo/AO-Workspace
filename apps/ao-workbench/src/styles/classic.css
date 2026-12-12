@@ -1,0 +1,842 @@
+/*
+ * 传统模式 M1–M7 页面样式：只使用 tokens.css 令牌，保持克制 UI
+ * （无渐变、无阴影、无循环动画、字号 12/14/16/18、间距 4px 网格）。
+ */
+
+.classic-split-left {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.section-divider {
+  padding-top: 24px;
+  margin-top: 24px;
+  border-top: 1px solid var(--n-200);
+}
+
+.is-greyed {
+  opacity: 0.55;
+}
+
+.tab-slot {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-sm);
+  background: var(--n-0);
+  font-size: 12px;
+  color: var(--n-800);
+  cursor: pointer;
+}
+
+.check-chip:hover {
+  border-color: var(--n-400);
+}
+
+.draft-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-sm);
+  background: var(--n-0);
+  font-size: 14px;
+  color: var(--n-800);
+  cursor: pointer;
+}
+
+.draft-option.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.draft-option input {
+  margin-top: 4px;
+}
+
+.channel-hint {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.mix-legend {
+  font-size: 12px;
+  color: var(--n-800);
+}
+
+.discount-input {
+  width: 96px;
+}
+
+.discount-input[aria-invalid='true'] {
+  border-color: var(--err);
+  background: var(--err-soft);
+}
+
+.field-input {
+  border: 1px solid var(--n-300);
+  border-radius: var(--r-sm);
+  padding: 8px;
+  font-size: 14px;
+  color: var(--n-900);
+  background: var(--n-0);
+}
+
+.price-overlay,
+.match-cross {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-axis {
+  stroke: var(--n-300);
+  stroke-width: 1;
+}
+
+.chart-grid {
+  stroke: var(--n-200);
+  stroke-width: 1;
+}
+
+.chart-bar {
+  fill: var(--n-200);
+  stroke: var(--n-400);
+  stroke-width: 1;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+
+.chart-dot {
+  fill: var(--n-0);
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+
+.chart-dot.is-ok {
+  fill: var(--ok);
+  stroke: var(--n-0);
+}
+
+.chart-dot.is-err {
+  fill: var(--err);
+  stroke: var(--n-0);
+}
+
+.chart-dot.is-neutral {
+  fill: var(--n-600);
+  stroke: var(--n-0);
+}
+
+.chart-label {
+  font-size: 12px;
+  fill: var(--n-600);
+}
+
+.chart-value {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--brand);
+}
+
+.chart-value.is-ok {
+  fill: var(--ok);
+}
+
+.chart-value.is-err {
+  fill: var(--err);
+}
+
+.chart-value.is-neutral {
+  fill: var(--n-600);
+}
+
+.module-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.module-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--n-900);
+}
+
+.entity-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--n-900);
+}
+
+.body-text {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--n-800);
+}
+
+.summary-text {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--n-900);
+}
+
+.block-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--n-700);
+}
+
+.fw-medium {
+  font-weight: 500;
+}
+
+.text-err {
+  color: var(--err);
+}
+
+.align-end {
+  text-align: right;
+}
+
+.classic-split {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.classic-split-right {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  gap: 16px;
+  align-items: start;
+}
+
+.surface-block {
+  background: var(--n-0);
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-md);
+  padding: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.select-list {
+  display: grid;
+  gap: 8px;
+}
+
+.select-item {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-sm);
+  background: var(--n-0);
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--n-800);
+}
+
+.select-item:hover {
+  border-color: var(--n-400);
+}
+
+.select-item.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.sku-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--n-900);
+}
+
+.compare-block {
+  border-top: 1px solid var(--n-200);
+  padding-top: 12px;
+}
+
+.compare-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--n-700);
+  cursor: pointer;
+}
+
+.plain-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--n-700);
+}
+
+.plain-list li + li {
+  margin-top: 4px;
+}
+
+.tablist {
+  display: inline-flex;
+  gap: 4px;
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-sm);
+  padding: 4px;
+  background: var(--n-0);
+}
+
+.tab-btn {
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-sm);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--n-600);
+  cursor: pointer;
+}
+
+.tab-btn[aria-selected='true'] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.metric-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-sm);
+  background: var(--n-0);
+}
+
+.metric-label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.metric-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--n-900);
+}
+
+.metric-level {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--n-800);
+}
+
+.meter {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--n-100);
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  height: 4px;
+  background: var(--n-500);
+}
+
+.meter-fill.is-ok {
+  background: var(--ok);
+}
+
+.meter-fill.is-err {
+  background: var(--err);
+}
+
+.outcome-line {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ok);
+}
+
+.radar-block {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.radar-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+.radar-plot {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 24px 32px;
+}
+
+.radar-ring {
+  position: absolute;
+  border: 1px solid var(--n-200);
+  border-radius: 999px;
+}
+
+.radar-ring.is-1 {
+  inset: 33.4%;
+}
+
+.radar-ring.is-2 {
+  inset: 16.7%;
+}
+
+.radar-ring.is-3 {
+  inset: 0;
+}
+
+.radar-spoke {
+  position: absolute;
+  height: 1px;
+  background: var(--n-200);
+  transform-origin: 0 50%;
+}
+
+.radar-series {
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+}
+
+.radar-series.is-0 {
+  background: var(--brand);
+}
+
+.radar-series.is-1 {
+  background: var(--n-800);
+}
+
+.radar-series.is-2 {
+  background: var(--n-500);
+}
+
+.radar-axis {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--n-600);
+  white-space: nowrap;
+}
+
+.radar-axis.is-0 {
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -100%);
+}
+
+.radar-axis.is-1 {
+  top: 28%;
+  right: 0;
+  transform: translate(50%, -50%);
+}
+
+.radar-axis.is-2 {
+  bottom: 4%;
+  right: 8%;
+}
+
+.radar-axis.is-3 {
+  bottom: 4%;
+  left: 8%;
+}
+
+.radar-axis.is-4 {
+  top: 28%;
+  left: 0;
+  transform: translate(-50%, -50%);
+}
+
+.radar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.radar-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--n-700);
+}
+
+.radar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--n-500);
+}
+
+.radar-dot.is-0 {
+  background: var(--brand);
+}
+
+.radar-dot.is-1 {
+  background: var(--n-800);
+}
+
+.radar-dot.is-2 {
+  background: var(--n-500);
+}
+
+.quad-wrap {
+  padding: 24px 24px 24px 24px;
+}
+
+.quad-map {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  background: var(--n-0);
+  border-left: 1px solid var(--n-300);
+  border-bottom: 1px solid var(--n-300);
+}
+
+.quad-line {
+  position: absolute;
+  background: var(--n-200);
+}
+
+.quad-line.is-h {
+  left: 0;
+  right: 0;
+  top: 40%;
+  height: 1px;
+}
+
+.quad-line.is-v {
+  top: 0;
+  bottom: 0;
+  left: 60%;
+  width: 1px;
+}
+
+.quad-label {
+  position: absolute;
+  font-size: 12px;
+  color: var(--n-500);
+}
+
+.quad-label.is-q1 {
+  top: 4px;
+  right: 4px;
+}
+
+.quad-label.is-q2 {
+  top: 4px;
+  left: 4px;
+}
+
+.quad-label.is-q3 {
+  bottom: 4px;
+  left: 4px;
+}
+
+.quad-label.is-q4 {
+  bottom: 4px;
+  right: 4px;
+}
+
+.quad-axis {
+  position: absolute;
+  font-size: 12px;
+  color: var(--n-500);
+}
+
+.quad-axis.is-top {
+  top: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.quad-axis.is-right {
+  right: -24px;
+  top: 50%;
+  transform: rotate(90deg) translateX(50%);
+  transform-origin: right center;
+}
+
+.quad-dot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid var(--n-0);
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: var(--n-500);
+  cursor: pointer;
+}
+
+.quad-dot.is-q1 {
+  background: var(--ok);
+}
+
+.quad-dot.is-q2 {
+  background: var(--n-500);
+}
+
+.quad-dot.is-q3 {
+  background: var(--n-800);
+}
+
+.quad-dot.is-q4 {
+  background: var(--err);
+}
+
+.quad-dot.is-active {
+  outline: 2px solid var(--n-900);
+  outline-offset: 2px;
+}
+
+.quad-tag {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--n-200);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--n-700);
+  background: var(--n-50);
+}
+
+.quad-tag.err {
+  color: var(--err);
+  border-color: var(--err);
+  background: var(--err-soft);
+}
+
+.quad-tag.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.quad-legend {
+  align-items: center;
+}
+
+.quad-legend-item {
+  font-size: 12px;
+  color: var(--n-600);
+}
+
+.quad-legend-item.is-q1 {
+  color: var(--ok);
+}
+
+.quad-legend-item.is-q4 {
+  color: var(--err);
+}
+
+.filter-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.field-block {
+  display: grid;
+  gap: 4px;
+  min-width: 240px;
+}
+
+.field-select {
+  border: 1px solid var(--n-300);
+  border-radius: var(--r-sm);
+  padding: 8px;
+  font-size: 14px;
+  color: var(--n-900);
+  background: var(--n-0);
+  max-width: 440px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--n-800);
+}
+
+.data-table th {
+  text-align: left;
+  padding: 8px;
+  font-weight: 500;
+  color: var(--n-500);
+  border-bottom: 1px solid var(--n-200);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--n-100);
+  vertical-align: top;
+}
+
+.data-table tr.is-selected td {
+  background: var(--brand-soft);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--n-300);
+  opacity: 0.6;
+}
+
+.modal-box {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 41;
+  transform: translate(-50%, -50%);
+  width: min(520px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--n-0);
+  border: 1px solid var(--n-200);
+  border-radius: var(--r-md);
+}
+
+@media (max-width: 1279px) {
+  .classic-split,
+  .classic-split-right,
+  .classic-split-left,
+  .radar-block {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .grid-3,
+  .grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-block {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .field-select {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* 雷达图使用 SVG viewBox 自适应，避免绝对定位在窄视口溢出 */
+.radar-block {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.radar-svg {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.radar-ring {
+  position: static;
+  border: 0;
+  border-radius: 0;
+  fill: none;
+  stroke: var(--n-200);
+  stroke-width: 1;
+}
+
+.radar-spoke {
+  position: static;
+  width: auto;
+  height: auto;
+  background: transparent;
+  stroke: var(--n-200);
+  stroke-width: 1;
+}
+
+.radar-series {
+  position: static;
+  inset: auto;
+  opacity: 0.22;
+  stroke-width: 1;
+}
+
+.radar-series.is-0 {
+  fill: var(--brand);
+  stroke: var(--brand);
+}
+
+.radar-series.is-1 {
+  fill: var(--n-800);
+  stroke: var(--n-800);
+}
+
+.radar-series.is-2 {
+  fill: var(--n-500);
+  stroke: var(--n-500);
+}
+
+.radar-svg-axis {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--n-600);
+}

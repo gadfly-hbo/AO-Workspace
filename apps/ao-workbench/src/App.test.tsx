@@ -166,7 +166,7 @@ describe('默认智能助手与双模切换', () => {
     await waitFor(() => expect(screen.getByText('已生成草案。')).toBeTruthy());
 
     await user.click(screen.getByRole('tab', { name: '传统模式' }));
-    expect(screen.getAllByText(/详细页后续 Issue 交付/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('classic-m1')).toBeTruthy();
     expect(screen.getByText('签发工单 CG-2612-00001')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '返回智能助手' }));
     expect(screen.getByText('已生成草案。')).toBeTruthy();
