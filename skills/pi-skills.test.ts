@@ -13,6 +13,10 @@ import { describe, expect, it } from 'vitest';
 import {
   FAIL_CLOSED_ERROR_CATALOG,
   FAIL_CLOSED_ERROR_CODES,
+  M2_RULES,
+  M3_RULES,
+  M6_RULES,
+  M7_RULES,
   RECOVERY_ACTIONS,
   RUNTIME_DB_PATH_ENV,
 } from '@ao/core';
@@ -597,7 +601,87 @@ describe('.pi/mcp.json 双层 MCP 模板（AO-P3-01 / spec §5.5）', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. skills/README.md 安装与演练说明
+// 4. 内核阈值单一真源：M*_RULES ↔ Skill 正文门槛表述一致（Issue #27 · C9）
+// ---------------------------------------------------------------------------
+
+function withThousands(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
+/** 内核阈值在 Skill 正文里的必需表述；数字一律从 `M*_RULES` 读取，不在测试内重抄。 */
+interface SkillThresholdClaim {
+  /** 真源位置说明（漂移时据此定位）。 */
+  readonly source: string;
+  /** 由规则对象计算出的期望表述。 */
+  readonly expected: string;
+  /** 必须逐字出现该表述的 Skill 目录名。 */
+  readonly skills: readonly string[];
+}
+
+const SKILL_THRESHOLD_CLAIMS: readonly SkillThresholdClaim[] = [
+  {
+    source: 'M2_RULES.e1ReadyMinReviewCount（E1 买家好评证据最低条数）',
+    expected: `${String(M2_RULES.e1ReadyMinReviewCount)} 条`,
+    skills: ['ao-product-fabe', 'ao-content-workorder'],
+  },
+  {
+    source: 'M2_RULES.newProductDiscountFloor × 10（新品折扣红线，折值口径）',
+    expected: `${(M2_RULES.newProductDiscountFloor * 10).toFixed(1)} 折`,
+    skills: ['ao-content-workorder', 'ao-merchandise-plan', 'ao-copilot'],
+  },
+  {
+    source: 'M2_RULES.newProductDiscountFloor（新品折扣红线，比率口径）',
+    expected: M2_RULES.newProductDiscountFloor.toFixed(2),
+    skills: ['ao-content-workorder', 'ao-merchandise-plan', 'ao-copilot'],
+  },
+  {
+    source: 'M3_RULES.q4MinReasonChars（Q4 红区放行理由最少字符数）',
+    expected: `≥${String(M3_RULES.q4MinReasonChars)} 字`,
+    skills: ['ao-merchandise-plan', 'ao-copilot'],
+  },
+  {
+    source: 'M7_RULES.audit.minBuyerUv（货渠审计买家 UV 刚性门槛）',
+    expected: withThousands(M7_RULES.audit.minBuyerUv),
+    skills: ['ao-merchandise-plan', 'ao-reputation-governance', 'ao-copilot'],
+  },
+];
+
+describe('内核阈值单一真源：Skill 正文门槛与 M*_RULES 一致（Issue #27 · C9）', () => {
+  for (const claim of SKILL_THRESHOLD_CLAIMS) {
+    for (const dirName of claim.skills) {
+      it(`${dirName}：门槛表述「${claim.expected}」与 ${claim.source} 一致`, async () => {
+        const doc = await loadSkill(dirName);
+        expect(doc.text, `${doc.relativePath}: 缺少内核阈值表述「${claim.expected}」`).toContain(
+          claim.expected,
+        );
+      });
+    }
+  }
+
+  it('M6 聚类门槛数字只留在内核：Skill 正文不硬编码天数/条数，只要求如实披露差距', async () => {
+    const doc = await loadSkill('ao-reputation-governance');
+    const { minDays, minReviews } = M6_RULES.clustering;
+    expect(doc.text, `${doc.relativePath}: 不得硬编码聚类天数 ${String(minDays)} 天`).not.toMatch(
+      new RegExp(`${String(minDays)}\\s*天`),
+    );
+    expect(doc.text, `${doc.relativePath}: 不得硬编码聚类条数 ${String(minReviews)} 条`).not.toMatch(
+      new RegExp(`${String(minReviews)}\\s*条`),
+    );
+    expect(doc.text, '必须要求如实披露还差天数').toContain('还差天数');
+    expect(doc.text, '必须要求如实披露还差有效评价条数').toContain('还差有效评价条数');
+  });
+
+  it('门禁自检：错误阈值不被接受（防止断言空转为恒真）', async () => {
+    const doc = await loadSkill('ao-product-fabe');
+    const correct = `${String(M2_RULES.e1ReadyMinReviewCount)} 条`;
+    const wrong = `${String(M2_RULES.e1ReadyMinReviewCount + 1)} 条`;
+    expect(doc.text.includes(correct)).toBe(true);
+    expect(doc.text.includes(wrong)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. `skills/README.md` 安装与演练说明
 // ---------------------------------------------------------------------------
 
 describe('skills/README.md 安装与演练说明（Issue #10 交付物）', () => {
@@ -618,4 +702,34 @@ describe('skills/README.md 安装与演练说明（Issue #10 交付物）', () =
       expect(text.includes(prefix), `skills/README.md 不得包含本机路径 ${prefix}`).toBe(false);
     }
   });
+});
+
+describe('内核阈值唯一性：同一 Skill 正文内同一门槛的全部数字表述必须一致且等于规则值', () => {
+  const UNIQUE_CLAIMS: readonly { readonly skill: string; readonly source: string; readonly pattern: RegExp; readonly expected: string }[] = [
+    { skill: 'ao-product-fabe', source: 'M2_RULES.e1ReadyMinReviewCount', pattern: /不足\s*(\d+)\s*条/g, expected: String(M2_RULES.e1ReadyMinReviewCount) },
+    { skill: 'ao-content-workorder', source: 'M2_RULES.e1ReadyMinReviewCount', pattern: /不足\s*(\d+)\s*条/g, expected: String(M2_RULES.e1ReadyMinReviewCount) },
+    { skill: 'ao-content-workorder', source: 'M2_RULES.newProductDiscountFloor（比率）', pattern: /不低于\s*(\d+\.\d+)/g, expected: M2_RULES.newProductDiscountFloor.toFixed(2) },
+    { skill: 'ao-merchandise-plan', source: 'M2_RULES.newProductDiscountFloor（比率）', pattern: /不低于\s*(\d+\.\d+)/g, expected: M2_RULES.newProductDiscountFloor.toFixed(2) },
+    { skill: 'ao-copilot', source: 'M2_RULES.newProductDiscountFloor（比率）', pattern: /不低于\s*(\d+\.\d+)/g, expected: M2_RULES.newProductDiscountFloor.toFixed(2) },
+    { skill: 'ao-content-workorder', source: 'M2_RULES.newProductDiscountFloor × 10（折值）', pattern: /(\d+\.\d)\s*折/g, expected: (M2_RULES.newProductDiscountFloor * 10).toFixed(1) },
+    { skill: 'ao-merchandise-plan', source: 'M2_RULES.newProductDiscountFloor × 10（折值）', pattern: /(\d+\.\d)\s*折/g, expected: (M2_RULES.newProductDiscountFloor * 10).toFixed(1) },
+    { skill: 'ao-copilot', source: 'M2_RULES.newProductDiscountFloor × 10（折值）', pattern: /(\d+\.\d)\s*折/g, expected: (M2_RULES.newProductDiscountFloor * 10).toFixed(1) },
+    { skill: 'ao-merchandise-plan', source: 'M3_RULES.q4MinReasonChars', pattern: /≥\s*(\d+)\s*字/g, expected: String(M3_RULES.q4MinReasonChars) },
+    { skill: 'ao-copilot', source: 'M3_RULES.q4MinReasonChars', pattern: /≥\s*(\d+)\s*字/g, expected: String(M3_RULES.q4MinReasonChars) },
+    { skill: 'ao-merchandise-plan', source: 'M7_RULES.audit.minBuyerUv', pattern: /与\s*([\d,]+)\s*的差距/g, expected: withThousands(M7_RULES.audit.minBuyerUv) },
+    { skill: 'ao-reputation-governance', source: 'M7_RULES.audit.minBuyerUv', pattern: /与\s*([\d,]+)\s*的差距/g, expected: withThousands(M7_RULES.audit.minBuyerUv) },
+    { skill: 'ao-copilot', source: 'M7_RULES.audit.minBuyerUv', pattern: /与\s*([\d,]+)\s*的差距/g, expected: withThousands(M7_RULES.audit.minBuyerUv) },
+  ];
+
+  for (const claim of UNIQUE_CLAIMS) {
+    it(`${claim.skill}：${claim.source} 的全部正文数字表述均为「${claim.expected}」`, async () => {
+      const doc = await loadSkill(claim.skill);
+      const found = [...doc.text.matchAll(claim.pattern)].map((match) => match[1] ?? '');
+      expect(found.length, `${doc.relativePath}: 未找到门槛表述`).toBeGreaterThan(0);
+      expect(
+        [...new Set(found)],
+        `${doc.relativePath}: 同一门槛出现多种表述 ${JSON.stringify(found)}`,
+      ).toEqual([claim.expected]);
+    });
+  }
 });

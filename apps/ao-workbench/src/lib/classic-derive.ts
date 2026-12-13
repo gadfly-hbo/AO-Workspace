@@ -194,9 +194,14 @@ function manifestOf(data: Record<string, unknown> | null): Record<string, unknow
   return recordOf(data['manifest']);
 }
 
+/** 折扣统一口径：「X 折」（保留 1 位小数）；缺失时回退「—」。 */
+function foldLabelOf(fold: number | null): string {
+  return fold === null ? '—' : `${String(Number(fold.toFixed(1)))} 折`;
+}
+
 function discountLabelOf(manifest: Record<string, unknown> | null): string {
   const value = num(manifest, 'prompt_discount');
-  return value === null ? '—' : `${String(Number((value * 10).toFixed(1)))} 折`;
+  return foldLabelOf(value === null ? null : value * 10);
 }
 
 /** 已签发脚本工单：Host 工具回执与经典动作回执合流，按工单号去重。 */
@@ -218,7 +223,7 @@ export function workOrdersOf(state: WorkbenchState): readonly WorkOrderView[] {
       skuId: skuIdOfProductId(text(data, 'productId') ?? text(data, 'product_id')),
       channel: text(data, 'channel') ?? '—',
       evidence: 'E0',
-      discount: '—',
+      discount: foldLabelOf(num(data, 'discount')),
       crowd: text(data, 'crowd') ?? '—',
     });
   }

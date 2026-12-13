@@ -27,7 +27,7 @@ export function M2Fabe({ state, onPatch, onAction, onJump }: ClassicPageProps): 
   const rejectPending = classicPending(state, 'classic.m2.reject');
   const canDraft = mapped && isE0 && draft !== null && !draftPending;
   const canApprove = mapped && isE0 && e0.status !== 'approved' && e0.approvalId !== null && !approvePending;
-  const canReject = mapped && isE0 && !rejectPending;
+  const canReject = mapped && isE0 && e0.approvalId !== null && !rejectPending;
   const approvalStateLabel = e0.status === 'approved' ? '已生效' : e0.status === 'rejected' ? '已驳回' : '待审批';
 
   return (

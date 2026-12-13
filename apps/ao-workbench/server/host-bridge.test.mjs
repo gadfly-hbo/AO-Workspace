@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startHostBridge } from './host-bridge.mjs';
+import { BoundedMap, MAX_SESSION_MAP_ENTRIES, startHostBridge } from './host-bridge.mjs';
 
 const PROMPTS = {
   s1: '帮我看一下昆明南屏街店和抖音测试号的客群画像，对比广州北京路店差异',
@@ -152,6 +153,105 @@ describe('真实 Host HTTP/SSE 桥接（W08）', () => {
     expect(actionEvents.some((event) => event.type === 'runtime.mutated' && event.table === 'ao_content_work_order')).toBe(true);
   }, 60_000);
 
+  it('经典路径 classic.m5.issue 回执透传折扣数字（工单台账「折扣」列数据源）', async () => {
+    const draft = await post('/api/classic/actions', {
+      kind: 'classic.m2.draft',
+      skuId: 'SM26Q4-D01',
+      draftPayload: {
+        physical_inference: '合成·90% 鸭绒 145g 三防面料，按蓬松度预估保暖区间',
+        continuation_proof: '合成·延续款 KM-D2508 肩宽与衣长满意度高',
+        live_demo_checklist: ['合成·矿泉水泼洒滚落测试'],
+      },
+    });
+    expect(draft.status).toBe(200);
+    const approvalId = draft.body.data?.approvalId;
+    expect(approvalId).toMatch(/^APPR-SYN-/);
+    const approved = await post('/api/classic/actions', {
+      kind: 'classic.m2.approve',
+      skuId: 'SM26Q4-D01',
+      approvalId,
+      reviewerId: 'SYN-WORKBENCH-REVIEWER-01',
+    });
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ ok: true, status: 'approved' });
+
+    const issued = await post('/api/classic/actions', {
+      kind: 'classic.m5.issue',
+      skuId: 'SM26Q4-D01',
+      entityId: 'SH-KM01',
+      channel: 'douyin_live',
+      discount: 7.5,
+      benefitId: 'DKA-B-SYN-2026-0014',
+      benefitText: '合成·不勒小腹的立体剪裁',
+      crowd: '备婚孕产·中腰',
+      operatorId: 'SYN-WORKBENCH-OPERATOR-01',
+    });
+    expect(issued.status).toBe(200);
+    expect(issued.body).toMatchObject({ ok: true, kind: 'classic.m5.issue', status: 'approved' });
+    expect(issued.body.data).toMatchObject({
+      productId: 'PROD-SYN-26Q4-001',
+      channel: 'douyin_live',
+      crowd: '备婚孕产·中腰',
+      discount: 7.5,
+    });
+    expect(issued.body.data.workOrderCode).toMatch(/^CG-\d{4}-\d{5}$/);
+  }, 90_000);
+
+  it('F-4 两位小数半步折扣：回执取内核实际生效折值（7.55 → 7.6 / 7.45 → 7.4），台账同源', async () => {
+    const draft = await post('/api/classic/actions', {
+      kind: 'classic.m2.draft',
+      skuId: 'SM26Q4-D01',
+      draftPayload: {
+        physical_inference: '合成·90% 鸭绒 145g 三防面料，按蓬松度预估保暖区间',
+        continuation_proof: '合成·延续款 KM-D2508 肩宽与衣长满意度高',
+        live_demo_checklist: ['合成·矿泉水泼洒滚落测试'],
+      },
+    });
+    expect(draft.status).toBe(200);
+    const approved = await post('/api/classic/actions', {
+      kind: 'classic.m2.approve',
+      skuId: 'SM26Q4-D01',
+      approvalId: draft.body.data?.approvalId,
+      reviewerId: 'SYN-WORKBENCH-REVIEWER-01',
+    });
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ ok: true, status: 'approved' });
+
+    const issueWith = (discount) =>
+      post('/api/classic/actions', {
+        kind: 'classic.m5.issue',
+        skuId: 'SM26Q4-D01',
+        entityId: 'SH-KM01',
+        channel: 'douyin_live',
+        discount,
+        benefitId: 'DKA-B-SYN-2026-0014',
+        benefitText: '合成·不勒小腹的立体剪裁',
+        crowd: '备婚孕产·中腰',
+        operatorId: 'SYN-WORKBENCH-OPERATOR-01',
+      });
+
+    // 回执 = 内核生效折值（prompt_discount 0.76 / 0.74 换算回折值），不是操作人填的请求原值。
+    const up = await issueWith(7.55);
+    expect(up.status).toBe(200);
+    expect(up.body).toMatchObject({ ok: true, kind: 'classic.m5.issue' });
+    expect(up.body.data.discount).toBe(7.6);
+    const down = await issueWith(7.45);
+    expect(down.status).toBe(200);
+    expect(down.body.data.discount).toBe(7.4);
+
+    // 台账同源：回执折值经真实派生层格式化，与工单实际生效折扣一致。
+    const { workOrdersOf } = await import('../src/lib/classic-derive');
+    const ledgerOf = (response) =>
+      workOrdersOf({
+        classicOutcomes: [
+          { kind: 'classic.m5.issue', ok: true, status: 'approved', data: response.body, at: 0 },
+        ],
+        traces: [],
+      });
+    expect(ledgerOf(up)[0]?.discount).toBe('7.6 折');
+    expect(ledgerOf(down)[0]?.discount).toBe('7.4 折');
+  }, 120_000);
+
   it('S4 排品：真实方案卡 → 补位重算 → 新方案卡与台账', async () => {
     const { events } = await prompt(PROMPTS.s4);
     const planCard = cards(events).find((event) => event.cardType === 'AssortmentHealthCard');
@@ -272,4 +372,71 @@ describe('真实 Host HTTP/SSE 桥接（W08）', () => {
     expect(events.some((event) => event.type === 'text.delta')).toBe(true);
     expect(events.some((event) => event.type === 'run.settled' && event.outcome === 'completed')).toBe(true);
   }, 90_000);
+
+  it('活动 run 期间 /api/session/clear 返回 409，run 结束后才允许清空', async () => {
+    let unsubscribe = () => {};
+    const started = new Promise((resolveStarted) => {
+      unsubscribe = bridge.onEvent((event) => {
+        if (event.type === 'text.delta' || event.type === 'tool.call' || event.type === 'tool.result') {
+          unsubscribe();
+          resolveStarted();
+        }
+      });
+    });
+    const running = post('/api/prompt', { text: PROMPTS.s6 });
+    await started;
+
+    const busy = await post('/api/session/clear', {});
+    expect(busy.status).toBe(409);
+    expect(busy.body.error).toContain('会话忙');
+
+    const settled = await running;
+    expect(settled.status).toBe(200);
+    const cleared = await post('/api/session/clear', {});
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).toMatchObject({ ok: true });
+  }, 90_000);
+});
+
+describe('会话级 Map 容量上限（A5）', () => {
+  it('超过容量上限时按插入序淘汰最旧条目（FIFO）', () => {
+    const map = new BoundedMap(3);
+    for (const key of ['a', 'b', 'c']) map.set(key, key);
+    expect([...map.keys()]).toEqual(['a', 'b', 'c']);
+    map.set('d', 'd');
+    expect([...map.keys()]).toEqual(['b', 'c', 'd']);
+    expect(map.get('a')).toBeUndefined();
+    expect(map.get('d')).toBe('d');
+    expect(map.size).toBe(3);
+  });
+
+  it('重复写入既有键不新增条目，也不改变淘汰顺序', () => {
+    const map = new BoundedMap(2);
+    map.set('a', 1);
+    map.set('b', 2);
+    map.set('a', 3);
+    expect(map.get('a')).toBe(3);
+    expect(map.size).toBe(2);
+    map.set('c', 4);
+    expect([...map.keys()]).toEqual(['b', 'c']);
+  });
+
+  it(`默认上限 ${String(MAX_SESSION_MAP_ENTRIES)} 条：写入 501 条后只保留最新 500 条`, () => {
+    expect(MAX_SESSION_MAP_ENTRIES).toBe(500);
+    const map = new BoundedMap();
+    for (let index = 0; index <= MAX_SESSION_MAP_ENTRIES; index += 1) map.set(`k${String(index)}`, index);
+    expect(map.size).toBe(MAX_SESSION_MAP_ENTRIES);
+    expect(map.has('k0')).toBe(false);
+    expect(map.get(`k${String(MAX_SESSION_MAP_ENTRIES)}`)).toBe(MAX_SESSION_MAP_ENTRIES);
+  });
+
+  it('三处会话 Map（actionContexts / decisions / classicDecisions）均使用带上限的实现', async () => {
+    const source = await readFile(new URL('./host-bridge.mjs', import.meta.url), 'utf8');
+    for (const name of ['actionContexts', 'decisions', 'classicDecisions']) {
+      expect(source, `${name} 必须使用 BoundedMap`).toMatch(
+        new RegExp(`const ${name} = new BoundedMap\\(`),
+      );
+    }
+    expect(source).not.toMatch(/const (actionContexts|decisions|classicDecisions) = new Map\(/);
+  });
 });

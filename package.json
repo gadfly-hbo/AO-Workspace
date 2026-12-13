@@ -8,7 +8,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json && tsc -p packages/ao-mcp/tsconfig.json && tsc -p packages/ao-cli/tsconfig.json && tsc -p packages/ao-host/tsconfig.json && tsc -p apps/ao-workbench/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ao-core/tsconfig.json && tsc -p packages/ao-mcp/tsconfig.json && tsc -p packages/ao-cli/tsconfig.json && tsc -p packages/ao-host/tsconfig.json && tsc -p apps/ao-workbench/tsconfig.json && tsc -p skills/tsconfig.json",
     "build": "tsc -p packages/ao-core/tsconfig.build.json && tsc -p packages/ao-mcp/tsconfig.build.json && tsc -p packages/ao-cli/tsconfig.build.json && tsc -p packages/ao-host/tsconfig.build.json && pnpm --dir apps/ao-workbench build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

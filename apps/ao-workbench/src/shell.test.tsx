@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type {
   ActionResult,
@@ -37,11 +37,40 @@ const SRC_ROOT = locateSrcRoot();
 const TOKENS_CSS = readFileSync(join(SRC_ROOT, 'styles/tokens.css'), 'utf8');
 const APP_CSS = readFileSync(join(SRC_ROOT, 'styles/app.css'), 'utf8');
 
+// A6 永久回归：本文件运行期不得出现 React「not wrapped in act(...)」警告。
+// 守卫自检（N-1）：根配置（无 `globals`）下 @testing-library/react 不会注册 setReactActEnvironment(true)，
+// React 19 也就不会发该警告；这里显式开启，让守卫在根配置与应用配置两种运行下都真实生效。
+const actWarnings: string[] = [];
+const originalConsoleError = console.error;
+const actEnvironmentGlobal = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const originalActEnvironment = actEnvironmentGlobal.IS_REACT_ACT_ENVIRONMENT;
+beforeAll(() => {
+  actEnvironmentGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+  vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+    const text = args.map((argument) => String(argument)).join(' ');
+    if (text.includes('not wrapped in act(')) actWarnings.push(text);
+    originalConsoleError(...args);
+  });
+});
+afterAll(() => {
+  if (originalActEnvironment === undefined) {
+    delete actEnvironmentGlobal.IS_REACT_ACT_ENVIRONMENT;
+  } else {
+    actEnvironmentGlobal.IS_REACT_ACT_ENVIRONMENT = originalActEnvironment;
+  }
+});
+afterEach(() => {
+  // 先快照再清空，最后断言：失败不把已记录警告带进后续用例（N-1）。
+  const seen = actWarnings.splice(0, actWarnings.length);
+  expect(seen, 'shell.test.tsx 不得出现 act(...) 警告（A6）').toEqual([]);
+});
+
 class FakeTransport implements WorkbenchTransport {
   prompts: string[] = [];
   clears = 0;
   reconnects = 0;
   actions: ActionRequest[] = [];
+  clearError: Error | null = null;
   private eventHandler: ((event: PresentationEvent) => void) | null = null;
   private statusHandler: ((status: ConnectionStatus) => void) | null = null;
 
@@ -84,6 +113,7 @@ class FakeTransport implements WorkbenchTransport {
 
   async clear(): Promise<void> {
     this.clears += 1;
+    if (this.clearError !== null) throw this.clearError;
   }
 
   emit(event: PresentationEvent): void {
@@ -113,8 +143,15 @@ function stubViewport(width: number): void {
   });
 }
 
-function renderApp(): void {
-  render(<App transport={transport} />);
+/**
+ * App 挂载后立即发起 `transport.getStatus()`；若不在 act 内等它的 Promise 落定，
+ * `session/status` 的 dispatch 会落在 act 之外并触发 React「not wrapped in act(...)」警告。
+ * 这里用 async act 等首轮异步状态落定，只改测试装配、不改生产行为。
+ */
+async function renderApp(): Promise<void> {
+  await act(async () => {
+    render(<App transport={transport} />);
+  });
 }
 
 function emit(event: PresentationEvent): void {
@@ -163,8 +200,8 @@ afterEach(() => {
 });
 
 describe('W01 默认智能助手与双侧栏 0px', () => {
-  it('默认停留智能助手，左右侧栏均处于 0px 收起态，顶栏 52px 且有边框', () => {
-    renderApp();
+  it('默认停留智能助手，左右侧栏均处于 0px 收起态，顶栏 52px 且有边框', async () => {
+    await renderApp();
     expect(document.querySelector('.ao-shell')?.getAttribute('data-mode')).toBe('agent');
     expect(screen.getByRole('tab', { name: '智能助手' }).getAttribute('aria-selected')).toBe('true');
     expect(document.getElementById('sidebar')?.className).toContain('is-collapsed');
@@ -179,7 +216,7 @@ describe('W01 默认智能助手与双侧栏 0px', () => {
 
   it('左右侧栏独立展开/收起：展开侧栏不改变轨迹状态，打开轨迹不改变侧栏状态', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: '展开侧栏' }));
     expect(document.getElementById('sidebar')?.className).not.toContain('is-collapsed');
     expect(document.querySelector('.agent-workspace')?.className).toContain('is-trace-collapsed');
@@ -197,7 +234,7 @@ describe('W01 默认智能助手与双侧栏 0px', () => {
 describe('W01 双模 Tab：点击、方向键、无刷新共享状态', () => {
   it('点击切换双模不丢消息、轨迹与运行台账', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: '新品背书' }));
     emit(textDelta('已生成草案。'));
     emit(runtimeMutated());
@@ -224,7 +261,7 @@ describe('W01 双模 Tab：点击、方向键、无刷新共享状态', () => {
 
   it('双模 Tab 支持左右方向键与 Home/End，并同步焦点与选中态', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     const agentTab = screen.getByRole('tab', { name: '智能助手' });
     const classicTab = screen.getByRole('tab', { name: '传统模式' });
 
@@ -245,8 +282,8 @@ describe('W01 双模 Tab：点击、方向键、无刷新共享状态', () => {
 });
 
 describe('W04 智能助手空态严格复刻冻结 Demo', () => {
-  it('标题、副标题、6 个快捷入口、输入框与清空按钮与 Demo 一致', () => {
-    renderApp();
+  it('标题、副标题、6 个快捷入口、输入框与清空按钮与 Demo 一致', async () => {
+    await renderApp();
     expect(screen.getByText('今天想处理哪项运营工作？')).toBeTruthy();
     expect(screen.getByText('森马 2026Q4 · 自动核验客群数据、折扣底价与选品规则')).toBeTruthy();
     const chips = Array.from(document.querySelectorAll('.quick-chip')).map((chip) => chip.textContent?.trim());
@@ -262,7 +299,7 @@ describe('W04 智能助手空态严格复刻冻结 Demo', () => {
 
   it('Enter 发送、Shift+Enter 换行，清空按钮只清会话并调用 Host', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     const input = screen.getByLabelText(/向 AO 运营助手下达指令/) as HTMLTextAreaElement;
     await user.type(input, '第一行{Shift>}{Enter}{/Shift}第二行');
     expect(input.value).toContain('\n');
@@ -278,7 +315,7 @@ describe('W04 智能助手空态严格复刻冻结 Demo', () => {
 
   it('壳层所有 button 可见文案 ≤6 字', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: /^轨迹/ }));
     await user.click(screen.getByRole('tab', { name: 'MCP资产' }));
     await openLedger(user);
@@ -288,11 +325,39 @@ describe('W04 智能助手空态严格复刻冻结 Demo', () => {
   });
 });
 
+/** 主屏可见文本：排除轨迹抽屉、台账抽屉与折叠明细（专业口径允许保留技术词）。 */
+function mainScreenText(): string {
+  const shell = document.querySelector('.ao-shell');
+  if (shell === null) return '';
+  const clone = shell.cloneNode(true) as HTMLElement;
+  for (const selector of ['.pi-trace-rail', '.trace-backdrop', '.sidebar-backdrop']) {
+    for (const node of Array.from(clone.querySelectorAll(selector))) node.remove();
+  }
+  for (const details of Array.from(clone.querySelectorAll('details'))) details.remove();
+  return (clone.textContent ?? '').replace(/\s+/g, ' ');
+}
+
+describe('运营白话门禁：主屏零「Host」技术词', () => {
+  it('清空失败 toast 为「清空未同步到系统」，主屏不出现「Host」', async () => {
+    const user = userEvent.setup();
+    transport.clearError = new Error('清空请求失败');
+    await renderApp();
+    await user.type(screen.getByLabelText(/向 AO 运营助手下达指令/), '看客群画像{Enter}');
+    const clear = await screen.findByRole('button', { name: '清空' });
+    expect(mainScreenText()).not.toContain('Host');
+
+    await user.click(clear);
+    const toast = await screen.findByText('清空未同步到系统');
+    expect(toast.getAttribute('role')).toBe('status');
+    expect(mainScreenText()).not.toContain('Host');
+  });
+});
+
 describe('侧栏抽屉、轨迹 / MCP资产 与台账抽屉', () => {
   it('窄屏侧栏以抽屉呈现，backdrop 点击可关闭', async () => {
     stubViewport(900);
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: '打开导航栏' }));
     expect(document.getElementById('sidebar')?.className).toContain('is-open');
     const backdrop = document.querySelector('.sidebar-backdrop');
@@ -304,7 +369,7 @@ describe('侧栏抽屉、轨迹 / MCP资产 与台账抽屉', () => {
   it('窄屏轨迹抽屉打开后可用 Escape 关闭', async () => {
     stubViewport(900);
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: /^轨迹/ }));
     expect(document.querySelector('.pi-trace-rail')?.className).toContain('is-open');
     expect(document.querySelector('.trace-backdrop')?.className).toContain('is-open');
@@ -314,7 +379,7 @@ describe('侧栏抽屉、轨迹 / MCP资产 与台账抽屉', () => {
 
   it('轨迹抽屉标题与「轨迹 / MCP资产」Tab 复刻 Demo，MCP资产为静态壳', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: /^轨迹/ }));
     const rail = screen.getByLabelText('执行轨迹与 MCP 资产');
     expect(within(rail).getByText('PI AGENT TRACE')).toBeTruthy();
@@ -337,7 +402,7 @@ describe('侧栏抽屉、轨迹 / MCP资产 与台账抽屉', () => {
 
   it('台账抽屉独立开合，展示 5 项溯源、7 类错误码与共享运行台账', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     emit(runtimeMutated());
     const drawer = await openLedger(user);
     expect(within(drawer).getByText('CONTRACT & AO RUNTIME')).toBeTruthy();
@@ -356,7 +421,7 @@ describe('侧栏抽屉、轨迹 / MCP资产 与台账抽屉', () => {
 
   it('台账抽屉 backdrop 可关闭，且不误关智能助手会话', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     await user.click(screen.getByRole('button', { name: '看客群画像' }));
     emit(textDelta('已完成对比'));
     await openLedger(user);
@@ -371,7 +436,7 @@ describe('侧栏抽屉、轨迹 / MCP资产 与台账抽屉', () => {
 describe('传统模式底座', () => {
   it('M1–M7 导航、当前模块标题、共享台账与后续 Issue 说明', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderApp();
     emit(runtimeMutated());
     await user.click(screen.getByRole('tab', { name: '传统模式' }));
 

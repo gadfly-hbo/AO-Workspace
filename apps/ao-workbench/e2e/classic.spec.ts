@@ -114,6 +114,14 @@ test('双模同步：E0 审批 → 传统 M2 生效；Q4 特批留痕；M5 签�
   await page.getByRole('button', { name: '签发工单' }).click();
   await expect(page.getByTestId('classic-m5')).toContainText(/CG-\d{4}-\d{5}/);
   await expect(page.getByTestId('classic-m5').getByText(/CG-\d{4}-\d{5}/)).toHaveCount(1);
+  // S-3 / F-4：真实链路（前端 → Host → MCP）签发回执的台账「折扣」须与工单实际生效折扣同口径「X 折」。
+  // 行级定位：按款号锁到经典签发行（轨迹行是「—」），块内其它文字不再能替这行通过。
+  await expect(
+    page
+      .getByTestId('classic-m5')
+      .locator('details', { hasText: '已签发脚本工单台账' })
+      .locator('tbody tr', { hasText: 'SM26Q4-D01' }),
+  ).toContainText('7.5 折');
 
   await openClassic(page, 'm7');
   await page.getByRole('tab', { name: '调拨审计' }).click();

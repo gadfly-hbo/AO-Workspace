@@ -220,6 +220,19 @@ describe('C02 · M2 商品卖点与背书', () => {
     await waitFor(() => expect(transport.actions.at(-1)?.kind).toBe('classic.m2.reject'));
   });
 
+  it('无草案（审批号为空）时「驳回」禁用，AI起草回执后才可驳回', async () => {
+    const page = await openClassic('m2');
+    expect(within(page).getByText('待审批')).toBeTruthy();
+    expect((within(page).getByRole('button', { name: '驳回' }) as HTMLButtonElement).disabled).toBe(true);
+
+    const user = userEvent.setup();
+    await user.click(within(page).getByRole('button', { name: 'AI起草' }));
+    await waitFor(() => expect(transport.actions.at(-1)?.kind).toBe('classic.m2.draft'));
+    await waitFor(() =>
+      expect((within(page).getByRole('button', { name: '驳回' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+
   it('智能助手 E0 批准后切传统立即生效；未映射 Host 对象的款式显式禁用', async () => {
     const page = await openClassic('m2');
     expect(within(page).getByText('待审批')).toBeTruthy();
@@ -401,6 +414,44 @@ describe('C05 · M5 执行待办与工单', () => {
     await user.click(within(m5).getByText(/已签发脚本工单/));
     expect(within(m5).getByText('CG-2612-00001')).toBeTruthy();
   });
+
+  it('经典路径签发的工单台账折扣列显示「X 折」，与工具轨迹同口径', async () => {
+    transport.resultFactory = (request) => ({
+      ok: true,
+      kind: request.kind,
+      summary: '已签发脚本工单 CG-2612-90001',
+      ...(request.kind === 'classic.m5.issue'
+        ? {
+            data: {
+              workOrderCode: 'CG-2612-90001',
+              productId: 'PROD-SYN-26Q4-001',
+              crowd: '备婚孕产·中腰',
+              benefitId: 'DKA-B-SYN-2026-0014',
+              channel: 'douyin_live',
+              discount: 7.5,
+            },
+          }
+        : {}),
+      ...(request.cardKey === undefined ? {} : { cardKey: request.cardKey }),
+    });
+    const page = await openClassic('m5');
+    const user = userEvent.setup();
+    emit(
+      toolResult('ao_draft_and_approve_e0', { product_id: 'PROD-SYN-26Q4-001' }, {
+        product_id: 'PROD-SYN-26Q4-001',
+        approval_status: 'approved',
+      }),
+    );
+    await waitFor(() => expect((within(page).getByRole('button', { name: '签发工单' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(page).getByRole('button', { name: '签发工单' }));
+    await waitFor(() => expect(transport.actions.at(-1)?.kind).toBe('classic.m5.issue'));
+
+    await user.click(within(page).getByText(/已签发脚本工单/));
+    const ledger = within(page).getByRole('table');
+    expect(ledger.textContent).toContain('CG-2612-90001');
+    expect(ledger.textContent).toContain('7.5 折');
+    expect(ledger.textContent).not.toContain('—');
+  });
 });
 
 describe('C06 · M6 上线效果复盘', () => {
@@ -542,4 +593,118 @@ describe('C08 · 防重复提交与克制 UI 文案', () => {
       expect(content, `${file} 出现渐变/阴影`).not.toMatch(/gradient|boxShadow|textShadow/i);
     }
   });
+});
+
+describe('C05 · M5 台账折扣口径（保留 1 位小数 / 缺失回退 / 轨迹行同口径）', () => {
+  const issueResultWith =
+    (data: Record<string, unknown>) =>
+    (request: ActionRequest): ActionResult => ({
+      ok: true,
+      kind: request.kind,
+      summary: '已签发脚本工单',
+      ...(request.kind === 'classic.m5.issue'
+        ? {
+            data: {
+              workOrderCode: 'CG-2612-91001',
+              productId: 'PROD-SYN-26Q4-001',
+              crowd: '备婚孕产·中腰',
+              benefitId: 'DKA-B-SYN-2026-0014',
+              channel: 'douyin_live',
+              ...data,
+            },
+          }
+        : {}),
+      ...(request.cardKey === undefined ? {} : { cardKey: request.cardKey }),
+    });
+
+  async function issueAndOpenLedger() {
+    const page = await openClassic('m5');
+    const user = userEvent.setup();
+    emit(
+      toolResult('ao_draft_and_approve_e0', { product_id: 'PROD-SYN-26Q4-001' }, {
+        product_id: 'PROD-SYN-26Q4-001',
+        approval_status: 'approved',
+      }),
+    );
+    await waitFor(() => expect((within(page).getByRole('button', { name: '签发工单' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(page).getByRole('button', { name: '签发工单' }));
+    await waitFor(() => expect(transport.actions.at(-1)?.kind).toBe('classic.m5.issue'));
+    await user.click(within(page).getByText(/已签发脚本工单台账/));
+    return within(page).findByRole('table');
+  }
+
+  it('经典行折扣保留 1 位小数：7.555 →「7.6 折」', async () => {
+    transport.resultFactory = issueResultWith({ discount: 7.555 });
+    const ledger = await issueAndOpenLedger();
+    expect(ledger.textContent).toContain('7.6 折');
+    expect(ledger.textContent).not.toContain('7.555');
+  });
+
+  it('经典回执缺 discount 时折扣列回退「—」（R2），其余列不受影响', async () => {
+    transport.resultFactory = issueResultWith({});
+    const ledger = await issueAndOpenLedger();
+    const cells = Array.from(within(ledger).getAllByRole('row').at(-1)?.querySelectorAll('td') ?? []);
+    expect(cells[1]?.textContent).toBe('SM26Q4-D01');
+    expect(cells[5]?.textContent).toBe('—');
+  });
+
+  it('轨迹行折扣由比率转折值并保留 1 位小数：prompt_discount 0.78 →「7.8 折」', async () => {
+    const page = await openClassic('m5');
+    emit(
+      toolResult('ao_issue_content_workorder', { product_id: 'PROD-SYN-26Q4-001' }, {
+        work_order_code: 'CG-2612-91002',
+        evidence_track: 'E0',
+        manifest: { channel_code: 'douyin_live', prompt_discount: 0.78 },
+      }),
+    );
+    await userEvent.setup().click(within(page).getByText(/已签发脚本工单台账/));
+    const ledger = await within(page).findByRole('table');
+    expect(ledger.textContent).toContain('7.8 折');
+  });
+
+  it('回执携带内核生效折值 7.6（请求 7.55 的两位小数半步输入）：台账「7.6 折」，不回退到请求值', async () => {
+    transport.resultFactory = issueResultWith({ discount: 7.6 });
+    const ledger = await issueAndOpenLedger();
+    expect(ledger.textContent).toContain('7.6 折');
+    expect(ledger.textContent).not.toContain('7.5 折');
+  });
+
+  it('回执携带内核生效折值 7.4（请求 7.45 的两位小数半步输入）：台账「7.4 折」，不回退到请求值', async () => {
+    transport.resultFactory = issueResultWith({ discount: 7.4 });
+    const ledger = await issueAndOpenLedger();
+    expect(ledger.textContent).toContain('7.4 折');
+    expect(ledger.textContent).not.toContain('7.5 折');
+  });
+
+  it('整数折值归一为「7 折」（不带 .0，N-4 钉住现行为）', async () => {
+    transport.resultFactory = issueResultWith({ discount: 7 });
+    const ledger = await issueAndOpenLedger();
+    expect(ledger.textContent).toContain('7 折');
+    expect(ledger.textContent).not.toContain('7.0 折');
+  });
+});
+
+describe('传统模式主屏零「Host」技术词（M1–M7 全模块）', () => {
+  /** 口径同 shell.test.tsx 的 mainScreenText()：排除轨迹抽屉、Sidebar 遮罩与折叠明细。 */
+  function classicMainScreenText(): string {
+    const shell = document.querySelector('.ao-shell');
+    if (shell === null) return '';
+    const clone = shell.cloneNode(true) as HTMLElement;
+    for (const selector of ['.pi-trace-rail', '.trace-backdrop', '.sidebar-backdrop']) {
+      for (const node of Array.from(clone.querySelectorAll(selector))) node.remove();
+    }
+    for (const details of Array.from(clone.querySelectorAll('details'))) details.remove();
+    return (clone.textContent ?? '').replace(/\s+/g, ' ');
+  }
+
+  // 七个模块各一条用例（失败互不掩盖）；覆盖范围只到各模块的默认状态（不点 Tab、不做动作）。
+  it.each(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'] as const)(
+    '%s 默认状态：主屏可见文本非空且不含「Host」技术词',
+    async (module) => {
+      await openClassic(module);
+      const text = classicMainScreenText();
+      expect(text.length, `${module} 主屏文本为空`).toBeGreaterThan(0);
+      expect(text, `${module} 主屏出现「Host」技术词`).not.toContain('Host');
+    },
+  );
 });
