@@ -204,7 +204,7 @@ export function App({ transport: injected }: { readonly transport?: WorkbenchTra
           onMode={setMode}
           onClear={() => {
             dispatch({ type: 'chat/clear' });
-            void transport.clear().catch(() => showToast('清空未同步到 Host'));
+            void transport.clear().catch(() => showToast('清空未同步到系统'));
           }}
           onTrace={toggleTrace}
           onLedger={openLedger}

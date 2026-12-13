@@ -821,10 +821,17 @@ export function createAoPiHost(options: AoPiHostOptions): AoPiHost {
         createSecretRedactor(toolSecrets).redact(text);
       const callerId = `host-${requestId}`;
       const context = current.session.extensionRunner.createToolContext(callerId, undefined);
-      const outcome = await context.executeTool(
-        mcpToolName(input.server, input.tool),
-        input.args as Record<string, unknown>,
-      );
+      let outcome: Awaited<ReturnType<typeof context.executeTool>>;
+      try {
+        outcome = await context.executeTool(
+          mcpToolName(input.server, input.tool),
+          input.args as Record<string, unknown>,
+        );
+      } catch (error) {
+        // B7 防御纵深：SDK/MCP 边界的异常文本可能携带密钥，统一脱敏后再抛出；
+        // 保持失败显式（不静默吞错、不伪造成功回执），也不把原始异常挂到 `cause` 上避免二次外泄。
+        throw new Error(redactedError(error, toolSecrets));
+      }
       const parsed = parseToolResult(outcome.result, outcome.isError);
       return redactDeep(
         {

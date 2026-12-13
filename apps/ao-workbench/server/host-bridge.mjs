@@ -20,6 +20,31 @@ const SYNTHETIC_API_KEY = 'sk-ao-workbench-SYNTHETIC-DO-NOT-LEAK-4f2a';
 const MODEL_ID = 'ao-synthetic-1';
 const MAX_BODY = 1_000_000;
 const MAX_EVENTS = 500;
+/** 会话级 Map 容量上限（A5）：长会话只保留最近 500 条上下文/决策，防内存无界增长。 */
+export const MAX_SESSION_MAP_ENTRIES = 500;
+
+/**
+ * 带上限的 Map：写入超限时按插入序淘汰最旧键（FIFO）。
+ * 重复写入既有键沿用 Map 语义（原位更新、不改变插入顺序），因此淘汰顺序始终是「最早写入者先出」。
+ * 只用于会话级缓存（动作上下文 / 决策回执）；调拨终态表 `transferTerminal` 不在本策略范围内。
+ */
+export class BoundedMap extends Map {
+  #limit;
+
+  constructor(limit = MAX_SESSION_MAP_ENTRIES) {
+    super();
+    this.#limit = limit;
+  }
+
+  set(key, value) {
+    super.set(key, value);
+    if (this.size > this.#limit) {
+      const oldest = this.keys().next();
+      if (oldest.done !== true) this.delete(oldest.value);
+    }
+    return this;
+  }
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -172,9 +197,9 @@ export async function startHostBridge(options = {}) {
   const replay = [];
   const sseClients = new Set();
   const eventListeners = new Set();
-  const actionContexts = new Map();
-  const decisions = new Map();
-  const classicDecisions = new Map();
+  const actionContexts = new BoundedMap();
+  const decisions = new BoundedMap();
+  const classicDecisions = new BoundedMap();
   // 调拨决策是终态：智能助手与经典动作共用同一张终态表，跨模式重复推进一律 409。
   const transferTerminal = new Map();
   const pendingActions = new Set();
@@ -660,6 +685,10 @@ export async function startHostBridge(options = {}) {
       const benefitId = requireText(body.benefitId, '利益点编号');
       const benefitText = requireText(body.benefitText, '利益点话术');
       const crowd = typeof body.crowd === 'string' ? body.crowd : '';
+      // 折值单一真源：工单按 prompt_discount（比率，保留 2 位）签发，回执与台账一律取该比率换算回的折值，
+      // 不再对请求原值单独舍入（两位小数半步输入曾导致台账显示与工单实际生效折扣相差 0.1 折）。
+      const promptDiscount = Number((discount / 10).toFixed(2));
+      const effectiveDiscount = Number((promptDiscount * 10).toFixed(2));
       await ensureClassicContext();
       const issued = await execute('ao-runtime-mcp', 'ao_issue_content_workorder', {
         product_id: productId,
@@ -668,7 +697,7 @@ export async function startHostBridge(options = {}) {
         channel_code: channel,
         selected_benefit_id: benefitId,
         selected_benefit_text: benefitText,
-        prompt_discount: Number((discount / 10).toFixed(2)),
+        prompt_discount: promptDiscount,
         issued_by: operatorId,
       });
       if (!issued.ok) {
@@ -686,7 +715,7 @@ export async function startHostBridge(options = {}) {
         status: 'approved',
         objectId: productId,
         summary: typeof code === 'string' ? `已签发脚本工单 ${code}` : '已签发脚本工单',
-        data: { workOrderCode: typeof code === 'string' ? code : null, productId, crowd, benefitId, channel },
+        data: { workOrderCode: typeof code === 'string' ? code : null, productId, crowd, benefitId, channel, discount: effectiveDiscount },
       };
     },
     async 'classic.m4.replace'(body) {

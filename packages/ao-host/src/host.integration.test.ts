@@ -368,6 +368,78 @@ describe('真实 Host 入口（H02 / H03 / H06 / H07 / H08）', () => {
     });
   }, 60_000);
 
+  it('工具执行异常经 redactedError 脱敏后再抛出：密钥不随消息外泄且语义保留', async () => {
+    // 构造「工具执行抛异常且异常文本携带密钥字面量」：参数对象上的取值器在 SDK 序列化时抛错。
+    const leakingArgs: Record<string, unknown> = {
+      entity_type: 'shop',
+      get entity_id(): string {
+        throw new Error(`synthetic tool crash with ${TEST_API_KEY}`);
+      },
+    };
+    const thrown = await host
+      .executeTool({ server: 'ao-runtime-mcp', tool: 'ao_check_audience_and_pls', args: leakingArgs })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(thrown, '工具异常必须显式抛出，不得静默吞掉').toBeInstanceOf(Error);
+    const message = (thrown as Error).message;
+    expect(message).not.toContain(TEST_API_KEY);
+    expect(message).toContain('[密钥已隐藏]');
+    expect(message, '原错误语义（非密钥部分）必须保留').toContain('synthetic tool crash');
+
+    // 宿主在异常后仍可用：一次脱敏抛出不得破坏后续真实工具调用。
+    const after = await host.executeTool({
+      server: 'upstream-readonly-mcp',
+      tool: 'dka_lookup_benefit_vocab',
+      args: { pls_p2_role: '备婚孕产·中腰', pls_l_focus: '潮流实用·国货新品' },
+    });
+    expect(after.ok).toBe(true);
+  });
+
+  it('工具异常脱敏的防御不变量：原始异常不挂 cause，inspect 输出不含密钥', async () => {
+    const { inspect } = await import('node:util');
+    const leakingArgs: Record<string, unknown> = {
+      entity_type: 'shop',
+      get entity_id(): string {
+        throw new Error(`synthetic tool crash with ${TEST_API_KEY}`);
+      },
+    };
+    const thrown = await host
+      .executeTool({ server: 'ao-runtime-mcp', tool: 'ao_check_audience_and_pls', args: leakingArgs })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as { cause?: unknown }).cause, '原始异常不得挂到 cause 上（会沿 cause 链二次外泄）').toBeUndefined();
+    expect(inspect(thrown), 'inspect 输出不得含密钥').not.toContain(TEST_API_KEY);
+    expect(inspect(thrown)).toContain('[密钥已隐藏]');
+  });
+
+  it('非 Error 抛出值（字符串）同样脱敏：密钥不外泄且保持显式失败', async () => {
+    const leakingArgs: Record<string, unknown> = {
+      entity_type: 'shop',
+      get entity_id(): string {
+        throw `synthetic plain crash with ${TEST_API_KEY}`;
+      },
+    };
+    const thrown = await host
+      .executeTool({ server: 'ao-runtime-mcp', tool: 'ao_check_audience_and_pls', args: leakingArgs })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(thrown, '非 Error 抛出值也必须显式失败，不得静默吞掉').toBeInstanceOf(Error);
+    const message = (thrown as Error).message;
+    expect(message, '字符串抛出值里的密钥同样不得外泄').not.toContain(TEST_API_KEY);
+    expect(message).toContain('[密钥已隐藏]');
+    expect(message, '原错误语义（非密钥部分）必须保留').toContain('synthetic plain crash');
+  });
+
   it('拒绝非 AO server 与非白名单工具', async () => {
     await expect(
       host.executeTool({ server: 'ao-runtime-mcp', tool: 'read_file', args: {} }),
