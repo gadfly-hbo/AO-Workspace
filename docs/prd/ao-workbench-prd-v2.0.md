@@ -4,6 +4,7 @@
 - **文档版本**：v2.0（研发评审与业务走查基准版）
 - **发布日期**：2026-12-07
 - **文档状态**：已评审定案（对应变更规格 `openspec/changes/ao-workbench-prd-and-ui-demo/spec.md`）
+- **变更注记**：2026-12-12 §1.4 `prompt_discount_floor` 契约变更（R36，允许 `null`），见该节注记与 `openspec/changes/prd-manifest-schema-prompt-floor-null/spec.md`；文档版本号不变。
 - **权威依据与优先级**：
   1. 《AO 人群运营工作台产品功能架构讨论稿（v2.0 · 评审定案版）》（2026-12-07）与用户确认规格 `openspec/changes/ao-workbench-prd-and-ui-demo/spec.md`
   2. 《人—购买—商品：PLS × MAP × FABE 全域零售决策方法论（v2.0）》
@@ -125,7 +126,12 @@ AO 采用**“天然业务主键 + 轻量工单短码”**双层关联机制，�
     "selected_benefit_id": { "type": "string" },
     "evidence_track": { "type": "string", "enum": ["E0", "E1"] },
     "evidence_refs": { "type": "array", "items": { "type": "string" } },
-    "prompt_discount_floor": { "type": "number", "minimum": 0, "maximum": 1 },
+    "prompt_discount_floor": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "$comment": "折扣底线（0–1 的折率下限）。null 仅在「商品已有货品倍率（discount_floor_applied 为空）、毛利红线未接入、且按正价（折率 = 1）签发」时出现，表示底线未知；此时折率必须为 1（折率 < 1 时内核 Fail-Closed，不会签发）；其余情形必须为 [0, 1] 数字。字段必填——null 是显式取值，不是缺失（R36，2026-12-12 契约变更）"
+    },
     "fabe_sequence_contract": { "type": "string" },
     "traceability": {
       "type": "object",
@@ -144,6 +150,14 @@ AO 采用**“天然业务主键 + 轻量工单短码”**双层关联机制，�
   }
 }
 ```
+
+> **契约变更（R36，2026-12-12）**：`prompt_discount_floor` 由必填 `number` 收宽为 `[0, 1]` 数字或 `null`。
+>
+> - **为什么允许 `null`**：当商品已有货品倍率（`discount_floor_applied` 为空；该字段由 M2 商品卡校验派生，M3 与 M5 共用）、而 AO 尚未接入已上市款的毛利红线时，这款商品的折扣底线**真实未知**。内核在**正价（折率 = 1）签发**时如实写 `null`，不用 `0`、`1` 或任何数字顶替——写数字就是伪造底线，违反 §1.5 的零假值铁律。
+> - **语义边界**：`null` 只出现在「已有货品倍率 + 毛利红线未接入 + 正价（折率 = 1）签发」这一种情形；其余情形必须为 `[0, 1]` 数字。成本红线接入后（后续变更）内核不再产出新的 `null`；该分支长期保留，因为已落盘的 Manifest 含 `null`，必须持续合法，「底线未知」也必须始终可表达。
+> - **必填不变**：字段仍在 `required` 清单里。`null` 是**显式取值「底线未知」**，不等于字段缺失。
+> - **消费方**：读取该字段的一方须显式处理 `null`（前端呈现「折扣底价未提供」，不得当作 0 或 1）；既有数字实例全部继续合法，本次为收宽变更、向后兼容。
+> - **来源与双边验收**：2026-12-10 用户裁定「**保持 null 并修订 schema**」（R36，见 `openspec/changes/ao-core-m3-m4-m5-kernel/spec.md` §9.7）；本变更规格、兼容策略与受影响下游见 `openspec/changes/prd-manifest-schema-prompt-floor-null/spec.md`。AO 仓内的合成 DOA 形状（`packages/ao-mcp/src/upstream/data/shacl-shapes.ts`，AO 自有的 synthetic 字面量，文件头自述其对齐源是 PRD 与 MOCK 夹具的对象形态，并非上游 DOA 的工件）目前仍为 `number`，`doa_validate_shacl(ContentWorkOrder)` 会拒绝 `null` 底线的 Manifest；上游 DOA 的实际 SHACL 状态本仓未核实。差异与后续路径记于该规格 §3 与 §7。
 
 #### 示例：纯合成合法 Manifest 实例（`CG-2605-00142`）
 
