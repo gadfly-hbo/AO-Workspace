@@ -27,11 +27,13 @@ process.once('SIGTERM', () => {
   void shutdown(0);
 });
 
+const commit = process.env.AO_WORKBENCH_COMMIT?.trim() || undefined;
 try {
   bridge = await startHostBridge({
     port,
     staticDir: existsSync(join(staticDir, 'index.html')) ? staticDir : null,
     allowedHosts: [`127.0.0.1:${String(port)}`, `localhost:${String(port)}`],
+    ...(commit !== undefined ? { commit } : {}),
   });
   console.log(`AO_WORKBENCH_READY ${bridge.url} static=${existsSync(join(staticDir, 'index.html')) ? staticDir : 'none'}`);
 } catch (error) {

@@ -1101,6 +1101,8 @@ export async function startHostBridge(options = {}) {
         writeJson(res, 200, {
           ok: true,
           ready: true,
+          service: 'ao-workbench-local',
+          ...(typeof options.commit === 'string' && options.commit.length > 0 ? { commit: options.commit } : {}),
           sessionId: opened.sessionId,
           skills: skills.length,
           tools: tools.length,
