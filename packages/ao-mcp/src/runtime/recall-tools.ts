@@ -56,6 +56,33 @@ export interface RecallRuntimeToolsContext {
 type ToolArgs = Readonly<Record<string, unknown>>;
 
 const MEMBER_KEY_RE = /mk_[0-9a-f]{64}/i;
+const DECISION_BASE_URL_ENV = 'AO_RECALL_DECISION_BASE_URL';
+const DEFAULT_DECISION_BASE_URL = 'http://127.0.0.1:18799';
+
+function resolveDecisionBaseUrl(env: Readonly<Record<string, string | undefined>>): string {
+  const raw = env[DECISION_BASE_URL_ENV];
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_DECISION_BASE_URL;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    invalid(`${DECISION_BASE_URL_ENV} 格式无效：必须是 http://127.0.0.1:<port>`);
+  }
+  if (
+    parsed.protocol !== 'http:' ||
+    parsed.hostname !== '127.0.0.1' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== '' ||
+    (parsed.pathname !== '/' && parsed.pathname !== '')
+  ) {
+    invalid(`${DECISION_BASE_URL_ENV} 必须严格为本机回环 http://127.0.0.1[:port]`);
+  }
+  return parsed.origin;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -427,6 +454,7 @@ export function createRecallRuntimeTools(
         }
 
         if (action === 'issue') {
+          const decisionBaseUrl = resolveDecisionBaseUrl(env);
           const runId = requireNonEmptyString(args['run_id'], 'run_id');
           const gateToken = requireNonEmptyString(args['gate_token'], 'gate_token');
           const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
@@ -454,7 +482,17 @@ export function createRecallRuntimeTools(
               ...nowOpts,
             },
           );
-          return envelopeOutput(result);
+          if (!result.ok) {
+            return { ok: false, output: result };
+          }
+          const enriched = successEnvelope(
+            {
+              ...result.data,
+              decision_url: `${decisionBaseUrl}${result.data.decision_url_path}`,
+            },
+            result.traceability,
+          );
+          return envelopeOutput(enriched);
         }
 
         // action === 'export'
