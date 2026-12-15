@@ -12,7 +12,9 @@
  * 入参校验分工：低层 `Server` 不按 `inputSchema` 校验入参，本层只做「原样下传」，
  * 由 Provider 的守卫统一 Fail-Closed（未知实体 / 非法取值 / 写意图），避免出现两份校验口径。
  */
+import { RECALL_DOA_VALIDATE_SHACL_INPUT_SCHEMA } from '../schemas/recall.js';
 import { UPSTREAM_TOOL_SCHEMAS } from '../schemas/upstream.js';
+import { createRecallUpstreamTools } from './recall-tools.js';
 import { UpstreamReadonlyError } from './security.js';
 import type { UpstreamToolName } from '../schemas/upstream.js';
 import type {
@@ -70,22 +72,36 @@ function createHandlers(
   });
 }
 
+export interface CreateUpstreamToolsOptions {
+  readonly includeRecall?: boolean;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
 /**
- * 以 A1 单一真源构造 7 个工具定义：Schema 直接引用 `UPSTREAM_TOOL_SCHEMAS` 的对象
- * （不经复制 / 再序列化），handler 绑定到注入的只读 Provider。
+ * 以 A1 单一真源构造工具定义；默认保留原 7 工具（保护 `ao-host` 与 M1–M7 测试），
+ * 传入 `includeRecall: true` 时扩展 `doa_validate_shacl` Shape 枚举并追加 2 个召回上游工具。
  */
 export function createUpstreamTools(
   provider: UpstreamReadonlyProvider,
+  options: CreateUpstreamToolsOptions = {},
 ): readonly ToolDefinition[] {
   const handlers = createHandlers(provider);
+  const includeRecall = options.includeRecall === true;
   const tools = UPSTREAM_TOOL_SCHEMAS.map((schema) =>
     Object.freeze({
       name: schema.name,
       description: schema.description,
-      inputSchema: schema.inputSchema,
+      inputSchema:
+        includeRecall && schema.name === 'doa_validate_shacl'
+          ? RECALL_DOA_VALIDATE_SHACL_INPUT_SCHEMA
+          : schema.inputSchema,
       outputSchema: schema.outputSchema,
       handler: handlers[schema.name],
     } satisfies ToolDefinition),
   );
-  return Object.freeze(tools);
+  if (!includeRecall) {
+    return Object.freeze(tools);
+  }
+  const recallTools = createRecallUpstreamTools(provider, options.env ?? {});
+  return Object.freeze([...tools, ...recallTools]);
 }

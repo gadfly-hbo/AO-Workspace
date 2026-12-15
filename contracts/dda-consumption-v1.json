@@ -1,8 +1,9 @@
 {
   "consumption_id": "ao-workspace",
-  "consumption_version": "1.0.0",
+  "consumption_version": "1.1.0",
   "contract_id": "domain-data-contract",
   "supported_major": 1,
+  "min_version": "1.1.0",
   "required_access": {
     "read_only": true
   },
@@ -11,6 +12,17 @@
     "product_attr_snapshot",
     "channel_account",
     "portrait_context",
-    "audience_portrait_fact"
+    "audience_portrait_fact",
+    "fact_member_monthly_active",
+    "dim_member_profile"
+  ],
+  "required_declared_gaps": [
+    "transaction_amount",
+    "refund",
+    "coupon_redemption"
+  ],
+  "forbidden_public_tables": [
+    "ods_ezr_member_monthly_raw",
+    "map_member_phone_vault"
   ]
 }

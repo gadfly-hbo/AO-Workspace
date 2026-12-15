@@ -1,0 +1,606 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { RUNTIME_DB_PATH_ENV, openRecallStore, recordHumanBatchDecision } from '@ao/core';
+import { createAoRuntimeServer } from './server.js';
+import { createUpstreamReadonlyServer } from '../upstream/server.js';
+import { RUNTIME_TOOL_NAMES } from '../schemas/runtime.js';
+import { UPSTREAM_TOOL_NAMES } from '../schemas/upstream.js';
+import {
+  RECALL_RUNTIME_TOOL_NAMES,
+  RECALL_RUNTIME_TOOL_SCHEMAS,
+  RECALL_UPSTREAM_TOOL_NAMES,
+  RECALL_UPSTREAM_TOOL_SCHEMAS,
+} from '../schemas/recall.js';
+import { AO_RECALL_DELIVERY_DIR_ENV, exportRecallDeliveryPack } from './recall-delivery.js';
+
+const FORBIDDEN_APPROVAL_ACTIONS = new Set([
+  'approve',
+  'confirm',
+  'keep',
+  'revoke',
+  'set_threshold',
+]);
+const FORBIDDEN_HOST_TOKENS = ['workbuddy', 'aurora'];
+const MEMBER_KEY_PATTERN = /mk_[0-9a-f]{64}/i;
+const STANDALONE_HEX64_WITH_ALPHA_RE =
+  /(?<![0-9a-f])(?=[0-9a-f]{64}(?![0-9a-f]))(?=[0-9]*[a-f])[0-9a-f]{64}/gi;
+const PHONE_PATTERN = /(?<!\d)1[3-9]\d{9}(?!\d)/;
+
+function hasNonHashPhonePattern(text: string): boolean {
+  const withoutHex64 = text.replace(STANDALONE_HEX64_WITH_ALPHA_RE, '<HEX64>');
+  return PHONE_PATTERN.test(withoutHex64);
+}
+
+const NOW = () => new Date('2026-12-15T10:00:00.000Z');
+
+async function connect(server: Server): Promise<Client> {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'ao-recall-test-client', version: '0.0.0' });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  return client;
+}
+
+function collectEnumValues(node: unknown, acc: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const item of node) collectEnumValues(item, acc);
+  } else if (node !== null && typeof node === 'object') {
+    const rec = node as Record<string, unknown>;
+    if (Array.isArray(rec['enum'])) {
+      for (const v of rec['enum']) {
+        if (typeof v === 'string') acc.push(v);
+      }
+    }
+    for (const child of Object.values(rec)) collectEnumValues(child, acc);
+  }
+  return acc;
+}
+
+function collectPropertyKeys(node: unknown, acc: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const item of node) collectPropertyKeys(item, acc);
+  } else if (node !== null && typeof node === 'object') {
+    const rec = node as Record<string, unknown>;
+    if (rec['properties'] !== null && typeof rec['properties'] === 'object') {
+      for (const k of Object.keys(rec['properties'] as Record<string, unknown>)) {
+        acc.push(k);
+      }
+    }
+    for (const child of Object.values(rec)) collectPropertyKeys(child, acc);
+  }
+  return acc;
+}
+
+function firstText(result: unknown): string {
+  const content = (result as { content?: readonly { type?: string; text?: string }[] }).content ?? [];
+  return content[0]?.text ?? '';
+}
+
+function parsedPayload(result: unknown): Record<string, unknown> {
+  return JSON.parse(firstText(result)) as Record<string, unknown>;
+}
+
+let tempRoot: string;
+let dbPath: string;
+let exportDir: string;
+let deliveryDir: string;
+let hmacKeyPath: string;
+
+beforeEach(() => {
+  tempRoot = mkdtempSync(join(tmpdir(), 'ao-recall-mcp-test-'));
+  dbPath = join(tempRoot, 'db', 'ao.sqlite');
+  exportDir = join(tempRoot, 'exports');
+  deliveryDir = join(tempRoot, 'deliveries');
+  hmacKeyPath = join(tempRoot, 'secrets', 'recall.hmac');
+  mkdirSync(join(tempRoot, 'db'), { recursive: true });
+  mkdirSync(join(tempRoot, 'secrets'), { recursive: true });
+  writeFileSync(hmacKeyPath, Buffer.alloc(32, 7));
+});
+
+afterEach(() => {
+  rmSync(tempRoot, { recursive: true, force: true });
+});
+
+function runtimeEnv(extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  return {
+    [RUNTIME_DB_PATH_ENV]: dbPath,
+    AO_RECALL_EXPORT_DIR: exportDir,
+    [AO_RECALL_DELIVERY_DIR_ENV]: deliveryDir,
+    AO_RECALL_HMAC_KEY_PATH: hmacKeyPath,
+    ...extra,
+  };
+}
+
+describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）', () => {
+  it('默认 includeRecall=false 保持原 7 + 8 工具（不扰动 ao-host）；includeRecall=true 注册全部召回工具', async () => {
+    const legacyUp = await connect(createUpstreamReadonlyServer({ env: {} }));
+    const { tools: legacyUpTools } = await legacyUp.listTools();
+    expect(legacyUpTools.map((t) => t.name)).toEqual([...UPSTREAM_TOOL_NAMES]);
+
+    const legacyRt = createAoRuntimeServer({ env: {} });
+    const legacyRtClient = await connect(legacyRt.server);
+    const { tools: legacyRtTools } = await legacyRtClient.listTools();
+    expect(legacyRtTools.map((t) => t.name)).toEqual([...RUNTIME_TOOL_NAMES]);
+    await legacyRt.close();
+
+    const recallUp = await connect(createUpstreamReadonlyServer({ env: {}, includeRecall: true }));
+    const { tools: recallUpTools } = await recallUp.listTools();
+    expect(recallUpTools.map((t) => t.name)).toEqual([
+      ...UPSTREAM_TOOL_NAMES,
+      ...RECALL_UPSTREAM_TOOL_NAMES,
+    ]);
+
+    const recallRt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
+    const recallRtClient = await connect(recallRt.server);
+    const { tools: recallRtTools } = await recallRtClient.listTools();
+    expect(recallRtTools.map((t) => t.name)).toEqual([
+      ...RUNTIME_TOOL_NAMES,
+      ...RECALL_RUNTIME_TOOL_NAMES,
+    ]);
+    await recallRt.close();
+  });
+
+  it('I1 + I6：枚举全部召回工具 schema，断言零审批动作、宿主无关', async () => {
+    const recallUp = await connect(createUpstreamReadonlyServer({ env: {}, includeRecall: true }));
+    const { tools: upTools } = await recallUp.listTools();
+    const recallRt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
+    const rtClient = await connect(recallRt.server);
+    const { tools: rtTools } = await rtClient.listTools();
+    await recallRt.close();
+
+    const recallToolSet = new Set<string>([
+      ...RECALL_UPSTREAM_TOOL_NAMES,
+      ...RECALL_RUNTIME_TOOL_NAMES,
+    ]);
+    const schemas = [...RECALL_UPSTREAM_TOOL_SCHEMAS, ...RECALL_RUNTIME_TOOL_SCHEMAS];
+    expect(schemas).toHaveLength(7);
+
+    for (const tool of [...upTools, ...rtTools].filter((t) => recallToolSet.has(t.name))) {
+      const enums = collectEnumValues(tool.inputSchema);
+      for (const forbidden of FORBIDDEN_APPROVAL_ACTIONS) {
+        expect(enums, `${tool.name} schema 不得出现审批动作 ${forbidden}`).not.toContain(forbidden);
+      }
+      const serialized = JSON.stringify(tool).toLowerCase();
+      for (const hostToken of FORBIDDEN_HOST_TOKENS) {
+        expect(serialized, `${tool.name} schema 不得出现宿主字段 ${hostToken}`).not.toContain(
+          hostToken,
+        );
+      }
+      const keys = collectPropertyKeys(tool.inputSchema).map((k) => k.toLowerCase());
+      expect(keys).not.toContain('approver_id');
+    }
+  });
+
+  it('I6 静态边界：召回 MCP / CLI 生产源码不耦合 ao-host、apps/ao-workbench 或写审批绕过表', () => {
+    const mcpSrc = fileURLToPath(new URL('..', import.meta.url));
+    const cliSrc = fileURLToPath(new URL('../../../ao-cli/src', import.meta.url));
+    const scanFiles: string[] = [];
+    for (const dir of [mcpSrc, cliSrc]) {
+      const walk = (d: string): void => {
+        for (const entry of readdirSync(d, { withFileTypes: true })) {
+          const full = join(d, entry.name);
+          if (entry.isDirectory()) walk(full);
+          else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+            scanFiles.push(full);
+          }
+        }
+      };
+      walk(dir);
+    }
+    const forbiddenModuleImportRe =
+      /(?:from\s+['"][^'"]*(?:ao-host|ao-workbench)|import\s*\(\s*['"][^'"]*(?:ao-host|ao-workbench)|require\s*\(\s*['"][^'"]*(?:ao-host|ao-workbench))/;
+    for (const file of scanFiles) {
+      const text = readFileSync(file, 'utf8');
+      expect(text, `${file} 不得依赖 ao-host 或 ao-workbench 模块`).not.toMatch(
+        forbiddenModuleImportRe,
+      );
+      expect(text, `${file} 不得调用 recordHumanBatchDecision 绕过终审页`).not.toContain(
+        'recordHumanBatchDecision',
+      );
+      expect(text, `${file} 不得直插 ao_recall_approval`).not.toContain('ao_recall_approval');
+    }
+  });
+
+  it('I5：全部 7 个召回工具返回与失败载荷零 member_key、零手机号', async () => {
+    const up = await connect(createUpstreamReadonlyServer({ env: {}, includeRecall: true }));
+    const rt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
+    const rtClient = await connect(rt.server);
+
+    const meta = await up.callTool({ name: 'dda_get_member_snapshot_meta', arguments: {} });
+    const rules = await up.callTool({ name: 'dka_get_recall_rules', arguments: {} });
+    const origin = await rtClient.callTool({
+      name: 'ao_recall_origin_matrix',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        start_mode: 'fixed',
+        start_month: '2026-08',
+        analysis_months: ['2026-10', '2026-11'],
+      },
+    });
+    const pool = await rtClient.callTool({
+      name: 'ao_recall_dormant_pool',
+      arguments: { snapshot_id: 'SNAP-SYN-RECALL-2026-11', stat_month: '2026-11' },
+    });
+    const anomaly = await rtClient.callTool({
+      name: 'ao_recall_anomaly_review',
+      arguments: { action: 'list', snapshot_id: 'SNAP-SYN-RECALL-2026-11', stat_month: '2026-11' },
+    });
+    const preview = await rtClient.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'preview',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-01',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const badQuality = await rtClient.callTool({
+      name: 'ao_recall_dormant_pool',
+      arguments: { snapshot_id: 'SNAP-SYN-RECALL-BAD', stat_month: '2026-11' },
+    });
+
+    for (const res of [meta, rules, origin, pool, anomaly, preview]) {
+      expect(res.isError, `正向工具不应失败：${firstText(res)}`).toBe(false);
+    }
+    expect(badQuality.isError).toBe(true);
+    expect((parsedPayload(anomaly)['data'] as { total_candidates: number }).total_candidates).toBeGreaterThanOrEqual(1);
+
+    for (const res of [meta, rules, origin, pool, anomaly, preview, badQuality]) {
+      const text = firstText(res);
+      expect(text, `输出疑似泄露真实 member_key`).not.toMatch(MEMBER_KEY_PATTERN);
+      expect(text, `输出疑似泄露合成 member_key 列`).not.toContain('"member_key"');
+      expect(hasNonHashPhonePattern(text), `输出疑似泄露手机号`).toBe(false);
+    }
+
+    // P2-3：入参误传手机号时，上游与运行态报错消息均脱敏不回显原号码
+    const badSnapUp = await up.callTool({
+      name: 'dda_get_member_snapshot_meta',
+      arguments: { snapshot_id: 'SNAP-13800138000' },
+    });
+    expect(badSnapUp.isError).toBe(true);
+    expect(firstText(badSnapUp)).not.toContain('13800138000');
+
+    const badSnapRt = await rtClient.callTool({
+      name: 'ao_recall_dormant_pool',
+      arguments: { snapshot_id: 'SNAP-13800138000', stat_month: '2026-11' },
+    });
+    expect(badSnapRt.isError).toBe(true);
+    expect(firstText(badSnapRt)).not.toContain('13800138000');
+
+    await rt.close();
+
+    const originData = parsedPayload(origin)['data'] as {
+      dda_contract_version: string;
+      declared_gaps: string[];
+      rows: { sources: { category: string; count: number }[] }[];
+    };
+    expect(originData.dda_contract_version).toBe('1.1.0');
+    expect(originData.declared_gaps).toEqual(['transaction_amount', 'refund', 'coupon_redemption']);
+    for (const row of originData.rows) {
+      for (const src of row.sources) {
+        expect(src.count).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('I2 + I3 + I4 + I7 + I8 + RH-AUR-01 + RH-AUR-04：凭证链、审批后防篡改、物理隔离与交付包指纹复算', async () => {
+    const rt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
+    const client = await connect(rt.server);
+
+    const segments = [
+      { store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' },
+      { store_code: 'SHOP-SYN-CD-02', bucket: 'B3', activity_tier: 'other_member' },
+    ];
+
+    // 1. 缺凭证 / 伪造凭证 issue 必拒（I2）
+    const fakeIssue = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: 'RUN-FAKE',
+        gate_token: 'GATE-FAKE',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-01',
+        segments,
+      },
+    });
+    expect(fakeIssue.isError).toBe(true);
+    expect((parsedPayload(fakeIssue)['error'] as { code: string }).code).toBe('GATE_TOKEN_INVALID');
+
+    // 2. preview 拿到有效 run_id + gate_token
+    const previewRes = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'preview',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-01',
+        holdout_ratio: 0.2,
+        segments,
+      },
+    });
+    expect(previewRes.isError).toBe(false);
+    const previewData = parsedPayload(previewRes)['data'] as {
+      run_id: string;
+      gate_token: string;
+      summary_digest: string;
+    };
+
+    // 3. 篡改参数 issue 必拒（I2）
+    const tamperedIssue = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: previewData.run_id,
+        gate_token: previewData.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'TAMPERED-SEED',
+        holdout_ratio: 0.2,
+        segments,
+      },
+    });
+    expect(tamperedIssue.isError).toBe(true);
+    expect((parsedPayload(tamperedIssue)['error'] as { code: string }).code).toBe('GATE_TOKEN_INVALID');
+
+    // 4. 正常 issue（带 upstream_ref）
+    const issueRes = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: previewData.run_id,
+        gate_token: previewData.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-01',
+        holdout_ratio: 0.2,
+        segments,
+        upstream_ref: { taskCode: 'T-000001', handoffSequence: 1, briefVersion: 1 },
+      },
+    });
+    expect(issueRes.isError).toBe(false);
+    const issueData = parsedPayload(issueRes)['data'] as {
+      batch_id: string;
+      approval_ticket: string;
+      summary_digest: string;
+    };
+
+    // 5. 未审批 export 必拒（I8）
+    const unapprovedExport = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'export',
+        run_id: previewData.run_id,
+        gate_token: previewData.gate_token,
+        batch_id: issueData.batch_id,
+      },
+    });
+    expect(unapprovedExport.isError).toBe(true);
+    expect((parsedPayload(unapprovedExport)['error'] as { code: string }).code).toBe(
+      'RECALL_APPROVAL_REQUIRED',
+    );
+
+    // 6. 直接调交付包导出未审批批次也必拒（I8）
+    const store = openRecallStore(dbPath);
+    expect(() =>
+      exportRecallDeliveryPack({
+        batch_id: issueData.batch_id,
+        store,
+        env: runtimeEnv(),
+      }),
+    ).toThrow();
+
+    // 7. 模拟终审页人工批准（仅此处由测试直调内核签核函数）
+    const approval = recordHumanBatchDecision(
+      {
+        approval_ticket: issueData.approval_ticket,
+        decision: 'approved',
+        approver_id: 'local-user-01',
+        expected_summary_digest: issueData.summary_digest,
+      },
+      { store, now: NOW },
+    );
+    expect(approval.status).toBe('approved');
+
+    // 8. 交付目录与导出目录物理隔离负例（I7）
+    expect(() =>
+      exportRecallDeliveryPack({
+        batch_id: issueData.batch_id,
+        store,
+        env: runtimeEnv({ [AO_RECALL_DELIVERY_DIR_ENV]: exportDir }),
+      }),
+    ).toThrow(/隔离/);
+    store.close();
+
+    // 9. 合规 export（产出导出请求 + Aurora 交付包）
+    const exportRes = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'export',
+        run_id: previewData.run_id,
+        gate_token: previewData.gate_token,
+        batch_id: issueData.batch_id,
+        dka_entry_versions: '12-01-04+v0.2,12-01-05+v0.1,12-01-06+v0.1,14-03+v0.2',
+        skill_version: '0.1.0',
+      },
+    });
+    expect(exportRes.isError).toBe(false);
+    const exportData = parsedPayload(exportRes)['data'] as {
+      export_files: { rc_code: string; path: string; sha256: string }[];
+      delivery_pack: {
+        report_path: string;
+        manifest_path: string;
+        report_sha256: string;
+        manifest_sha256: string;
+      };
+    };
+
+    const reportText = readFileSync(exportData.delivery_pack.report_path, 'utf8');
+    const manifestText = readFileSync(exportData.delivery_pack.manifest_path, 'utf8');
+    const manifest = JSON.parse(manifestText) as {
+      batch_id: string;
+      run_id: string;
+      summary_digest: string;
+      upstream_ref: { taskCode: string; handoffSequence: number; briefVersion: number } | null;
+      origin_matrix_summary?: { sources: { category: string; count: number }[] }[];
+      approval: { approver_id: string; summary_digest: string };
+      export_requests: { rc_code: string; sha256: string }[];
+      report_file: { sha256: string; byte_length: number };
+    };
+
+    // Markdown 按需补显示 count=0 来源列，JSON manifest 省略 count=0 列
+    expect(reportText).toContain('来源分布呈现');
+    expect(reportText).toContain('| 0 | 0.0% |');
+    for (const row of manifest.origin_matrix_summary ?? []) {
+      for (const s of row.sources) {
+        expect(s.count).toBeGreaterThan(0);
+      }
+    }
+
+    // 验证 I7 & I8
+    expect(reportText).not.toMatch(MEMBER_KEY_PATTERN);
+    expect(reportText).not.toContain('member_keys');
+    expect(hasNonHashPhonePattern(reportText)).toBe(false);
+    expect(manifestText).not.toMatch(MEMBER_KEY_PATTERN);
+    expect(manifestText).not.toContain('member_keys');
+    expect(hasNonHashPhonePattern(manifestText)).toBe(false);
+    expect(manifest.batch_id).toBe(issueData.batch_id);
+    expect(manifest.run_id).toBe(previewData.run_id);
+    expect(manifest.summary_digest).toBe(issueData.summary_digest);
+    expect(manifest.approval.approver_id).toBe('local-user-01');
+    expect(manifest.upstream_ref).toEqual({ taskCode: 'T-000001', handoffSequence: 1, briefVersion: 1 });
+    expect(createHash('sha256').update(reportText, 'utf8').digest('hex')).toBe(
+      manifest.report_file.sha256,
+    );
+    expect(Buffer.byteLength(reportText, 'utf8')).toBe(manifest.report_file.byte_length);
+    expect(manifest.export_requests.map((e) => e.sha256)).toEqual(
+      exportData.export_files.map((e) => e.sha256),
+    );
+
+    // 10. I7 含手机号片段的合法 64 位十六进制指纹放行；真实手机号注入被 PII_LEAK_BLOCKED 拦截且不写盘
+    const piiDeliveryDir = join(tempRoot, 'deliveries-pii');
+    const hexDeliveryDir = join(tempRoot, 'deliveries-hex64');
+    const store2 = openRecallStore(dbPath);
+    const hex64Safe = exportRecallDeliveryPack({
+      batch_id: issueData.batch_id,
+      store: store2,
+      env: runtimeEnv({ [AO_RECALL_DELIVERY_DIR_ENV]: hexDeliveryDir }),
+      extraNotesForReport: `指纹对照 a13800138000${'b'.repeat(52)}`,
+    });
+    expect(existsSync(hex64Safe.report_path)).toBe(true);
+
+    // P2-2：导出目录带 ~/ 前缀且与交付目录相同时同样被物理隔离拦截
+    expect(() =>
+      exportRecallDeliveryPack({
+        batch_id: issueData.batch_id,
+        store: store2,
+        env: {
+          ...runtimeEnv({ AO_RECALL_EXPORT_DIR: '~/ao-shared-collision-dir' }),
+          [AO_RECALL_DELIVERY_DIR_ENV]: '~/ao-shared-collision-dir/sub',
+        },
+      }),
+    ).toThrow(/隔离/);
+
+    expect(() =>
+      exportRecallDeliveryPack({
+        batch_id: issueData.batch_id,
+        store: store2,
+        env: runtimeEnv({ [AO_RECALL_DELIVERY_DIR_ENV]: piiDeliveryDir }),
+        extraNotesForReport: '紧急联系人 13800138000',
+      }),
+    ).toThrow(/PII_LEAK_BLOCKED|敏感/);
+    expect(existsSync(join(piiDeliveryDir, `${issueData.batch_id}-report.md`))).toBe(false);
+
+    // P2-1：review 支持可选 T2 upstream_ref 校验并透传至复盘交付包
+    const revBadRef = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        batch_id: issueData.batch_id,
+        review_snapshot_id: 'SNAP-SYN-RECALL-2026-12',
+        upstream_ref: { taskCode: '', handoffSequence: 0, briefVersion: 1 },
+      },
+    });
+    expect(revBadRef.isError).toBe(true);
+
+    const revOkWithT2Ref = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        batch_id: issueData.batch_id,
+        review_snapshot_id: 'SNAP-SYN-RECALL-2026-12',
+        include_delivery_pack: true,
+        upstream_ref: { taskCode: 'T-000002', handoffSequence: 2, briefVersion: 1 },
+      },
+    });
+    expect(revOkWithT2Ref.isError).toBe(false);
+    const revManifest = JSON.parse(
+      readFileSync(
+        (parsedPayload(revOkWithT2Ref)['data'] as { delivery_pack: { manifest_path: string } }).delivery_pack.manifest_path,
+        'utf8',
+      ),
+    ) as { upstream_ref: { taskCode: string } };
+    expect(revManifest.upstream_ref.taskCode).toBe('T-000002');
+
+    // 11. I3 / I8 审批后篡改摘要再导出交付包必拒
+    store2.unsafeTamperBatchSummaryForTest(issueData.batch_id, 'tampered-digest');
+    expect(() =>
+      exportRecallDeliveryPack({
+        batch_id: issueData.batch_id,
+        store: store2,
+        env: runtimeEnv(),
+      }),
+    ).toThrow(/APPROVAL_FINGERPRINT_MISMATCH|指纹/);
+    store2.close();
+
+    // 12. ao_recall_review_batch 次月复盘正常执行（另建未篡改批次验证，验证 RH-AUR-04 upstream_ref 省略时为 null）
+    const p2 = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'preview',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-02',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const p2Data = parsedPayload(p2)['data'] as { run_id: string; gate_token: string };
+    const i2 = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: p2Data.run_id,
+        gate_token: p2Data.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-02',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const i2Data = parsedPayload(i2)['data'] as { batch_id: string; upstream_ref: unknown };
+    expect(i2Data.upstream_ref).toBeNull();
+
+    const revRes = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        batch_id: i2Data.batch_id,
+        review_snapshot_id: 'SNAP-SYN-RECALL-2026-12',
+      },
+    });
+    expect(revRes.isError).toBe(false);
+    const revData = parsedPayload(revRes)['data'] as { locked: boolean; review_snapshot_id: string };
+    expect(revData.locked).toBe(true);
+    expect(revData.review_snapshot_id).toBe('SNAP-SYN-RECALL-2026-12');
+
+    await rt.close();
+  });
+});

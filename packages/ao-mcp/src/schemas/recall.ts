@@ -1,0 +1,282 @@
+/**
+ * 老客召回试点（R2 / Issue #36）7 个 MCP 工具的 JSON Schema 单一真源 + DOA 7 Shape 扩展。
+ *
+ * 硬锁约定：
+ * - I1：严禁暴露 approve / confirm / keep / revoke / set_threshold；
+ * - I6：宿主无关（不含任何 workbuddy / aurora 专属字段）；
+ * - 全部纯 JSON Schema 对象（不引入 zod），深冻结。
+ */
+import { ALL_SHACL_SHAPE_IDS } from '../upstream/provider.js';
+import { deepFreeze } from './upstream.js';
+import type { JsonSchema } from './upstream.js';
+
+export const RECALL_UPSTREAM_TOOL_NAMES = Object.freeze([
+  'dda_get_member_snapshot_meta',
+  'dka_get_recall_rules',
+] as const);
+
+export type RecallUpstreamToolName = (typeof RECALL_UPSTREAM_TOOL_NAMES)[number];
+
+export const RECALL_RUNTIME_TOOL_NAMES = Object.freeze([
+  'ao_recall_origin_matrix',
+  'ao_recall_dormant_pool',
+  'ao_recall_anomaly_review',
+  'ao_recall_issue_batch',
+  'ao_recall_review_batch',
+] as const);
+
+export type RecallRuntimeToolName = (typeof RECALL_RUNTIME_TOOL_NAMES)[number];
+
+export interface RecallToolSchema<Name extends string = string> {
+  readonly name: Name;
+  readonly description: string;
+  readonly inputSchema: JsonSchema;
+  readonly outputSchema?: JsonSchema;
+}
+
+/** 召回模式下为 `doa_validate_shacl` 扩展 4 个新 Shape 的输入 Schema。 */
+export const RECALL_DOA_VALIDATE_SHACL_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['shape_id', 'payload'],
+  properties: {
+    shape_id: {
+      type: 'string',
+      enum: [...ALL_SHACL_SHAPE_IDS],
+    },
+    payload: { type: 'object' },
+  },
+  additionalProperties: false,
+});
+
+// ---------------------------------------------------------------------------
+// 上游只读 +2
+// ---------------------------------------------------------------------------
+
+export const DDA_GET_MEMBER_SNAPSHOT_META_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  properties: {
+    snapshot_id: { type: 'string' },
+    include_quality_detail: { type: 'boolean', default: true },
+  },
+  additionalProperties: false,
+});
+
+export const DDA_GET_MEMBER_SNAPSHOT_META_OUTPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: [
+    'contract_id',
+    'dda_contract_version',
+    'declared_gaps',
+    'read_only',
+    'snapshot_id',
+    'published',
+    'quality_passed',
+    'coverage_min_month',
+    'coverage_max_month',
+    'assets_present',
+    'source',
+  ],
+  properties: {
+    contract_id: { type: 'string' },
+    dda_contract_version: { type: 'string' },
+    declared_gaps: { type: 'array', items: { type: 'string' } },
+    read_only: { type: 'boolean', const: true },
+    snapshot_id: { type: 'string' },
+    published: { type: 'boolean' },
+    quality_passed: { type: 'boolean' },
+    coverage_min_month: { type: 'string' },
+    coverage_max_month: { type: 'string' },
+    assets_present: { type: 'array', items: { type: 'string' } },
+    source: { type: 'string', enum: ['real', 'synthetic'] },
+    quality_detail: { type: 'object' },
+  },
+});
+
+export const DKA_GET_RECALL_RULES_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  properties: {
+    topic: {
+      type: 'string',
+      enum: ['all', 'origin_matrix', 'dormant_pool', 'anomaly_governance', 'review_eval', 'acceptance_cases'],
+      default: 'all',
+    },
+  },
+  additionalProperties: false,
+});
+
+export const DKA_GET_RECALL_RULES_OUTPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['dka_tag', 'source', 'anchors', 'rules'],
+  properties: {
+    dka_tag: { type: 'string' },
+    source: { type: 'string', enum: ['real', 'synthetic'] },
+    anchors: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['entry_id', 'version', 'title', 'file'],
+        properties: {
+          entry_id: { type: 'string' },
+          version: { type: 'string' },
+          title: { type: 'string' },
+          file: { type: 'string' },
+        },
+      },
+    },
+    rules: { type: 'object' },
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 运行态 +5
+// ---------------------------------------------------------------------------
+
+export const AO_RECALL_ORIGIN_MATRIX_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['snapshot_id', 'start_mode', 'analysis_months'],
+  properties: {
+    snapshot_id: { type: 'string' },
+    start_mode: { type: 'string', enum: ['fixed', 'rolling'] },
+    start_month: { type: 'string' },
+    rolling_months: { type: 'integer', minimum: 1 },
+    analysis_months: { type: 'array', items: { type: 'string' } },
+    store_codes: { type: 'array', items: { type: 'string' } },
+    requested_metrics: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: false,
+});
+
+export const AO_RECALL_DORMANT_POOL_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['snapshot_id', 'stat_month'],
+  properties: {
+    snapshot_id: { type: 'string' },
+    stat_month: { type: 'string' },
+    store_codes: { type: 'array', items: { type: 'string' } },
+    exclude_unconfirmed_candidates: { type: 'boolean', default: false },
+    requested_metrics: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: false,
+});
+
+export const AO_RECALL_ANOMALY_REVIEW_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['snapshot_id', 'stat_month'],
+  properties: {
+    action: { type: 'string', enum: ['list'], default: 'list' },
+    snapshot_id: { type: 'string' },
+    stat_month: { type: 'string' },
+    store_codes: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: false,
+});
+
+const UPSTREAM_REF_SCHEMA: JsonSchema = {
+  type: 'object',
+  required: ['taskCode', 'handoffSequence', 'briefVersion'],
+  properties: {
+    taskCode: { type: 'string' },
+    handoffSequence: { type: 'integer', minimum: 1 },
+    briefVersion: { type: 'integer', minimum: 1 },
+    handoffId: { type: 'string' },
+  },
+  additionalProperties: false,
+};
+
+export const AO_RECALL_ISSUE_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['action'],
+  properties: {
+    action: { type: 'string', enum: ['preview', 'issue', 'export'] },
+    snapshot_id: { type: 'string' },
+    stat_month: { type: 'string' },
+    seed: { type: 'string' },
+    holdout_ratio: { type: 'number', minimum: 0.2, maximum: 0.99 },
+    segments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['store_code', 'bucket', 'activity_tier'],
+        properties: {
+          store_code: { type: 'string' },
+          bucket: { type: 'string', enum: ['B1', 'B2', 'B3', 'B4'] },
+          activity_tier: { type: 'string', enum: ['high_freq_active', 'other_member', 'all'] },
+        },
+        additionalProperties: false,
+      },
+    },
+    requested_metrics: { type: 'array', items: { type: 'string' } },
+    ttl_seconds: { type: 'integer', minimum: 1 },
+    run_id: { type: 'string' },
+    gate_token: { type: 'string' },
+    batch_id: { type: 'string' },
+    upstream_ref: UPSTREAM_REF_SCHEMA,
+    dka_entry_versions: { type: 'string' },
+    skill_version: { type: 'string' },
+    include_delivery_pack: { type: 'boolean', default: true },
+  },
+  additionalProperties: false,
+});
+
+export const AO_RECALL_REVIEW_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['batch_id', 'review_snapshot_id'],
+  properties: {
+    batch_id: { type: 'string' },
+    review_snapshot_id: { type: 'string' },
+    requested_metrics: { type: 'array', items: { type: 'string' } },
+    include_delivery_pack: { type: 'boolean', default: false },
+    upstream_ref: UPSTREAM_REF_SCHEMA,
+  },
+  additionalProperties: false,
+});
+
+export const RECALL_UPSTREAM_TOOL_SCHEMAS: readonly RecallToolSchema<RecallUpstreamToolName>[] = Object.freeze([
+  Object.freeze({
+    name: 'dda_get_member_snapshot_meta' as const,
+    description:
+      '只读获取 DDA 老客召回月度活跃与会员档案快照元数据、质量就绪态及 declared_gaps，严禁返回会员行数据或手机号。',
+    inputSchema: DDA_GET_MEMBER_SNAPSHOT_META_INPUT_SCHEMA,
+    outputSchema: DDA_GET_MEMBER_SNAPSHOT_META_OUTPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'dka_get_recall_rules' as const,
+    description:
+      '只读读取 DKA member-recall-2026.12.14 召回规则卡片（4 锚点版本、D4 边界 R=24/25、两档分层与动态样本量口径）。',
+    inputSchema: DKA_GET_RECALL_RULES_INPUT_SCHEMA,
+    outputSchema: DKA_GET_RECALL_RULES_OUTPUT_SCHEMA,
+  }),
+]);
+
+export const RECALL_RUNTIME_TOOL_SCHEMAS: readonly RecallToolSchema<RecallRuntimeToolName>[] = Object.freeze([
+  Object.freeze({
+    name: 'ao_recall_origin_matrix' as const,
+    description:
+      '计算 L1 老客来源全周期矩阵（仅返回聚合人数与占比，省略 JSON 中 count=0 列，零 member_key 泄出）。',
+    inputSchema: AO_RECALL_ORIGIN_MATRIX_INPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'ao_recall_dormant_pool' as const,
+    description:
+      '计算 L2 沉睡存量池（B0–B4 含 R=24->B3/R>=25->B4）、两档分层汇总与流失临界预警聚合统计（零 member_key 泄出）。',
+    inputSchema: AO_RECALL_DORMANT_POOL_INPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'ao_recall_anomaly_review' as const,
+    description:
+      '只读查看高频异常号候选聚合统计（仅保留 list 动作；一期固定保守默认不剔除，无 confirm/keep/revoke/set_threshold 动作）。',
+    inputSchema: AO_RECALL_ANOMALY_REVIEW_INPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'ao_recall_issue_batch' as const,
+    description:
+      'L3 批次预览、生成 RC- 草稿工单与导出受控导出请求/交付包（严格移除 approve；issue/export 强制校验 run_id + gate_token；审批仅限终审页）。',
+    inputSchema: AO_RECALL_ISSUE_BATCH_INPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'ao_recall_review_batch' as const,
+    description:
+      'L4 次月复盘与实验组/对照组增量评估（锁定复盘快照、输出动态样本量分级，可选生成复盘交付包）。',
+    inputSchema: AO_RECALL_REVIEW_BATCH_INPUT_SCHEMA,
+  }),
+]);

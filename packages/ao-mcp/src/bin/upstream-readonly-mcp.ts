@@ -12,7 +12,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createUpstreamReadonlyServer } from '../upstream/server.js';
 
-const server = createUpstreamReadonlyServer({ env: process.env });
+const server = createUpstreamReadonlyServer({ env: process.env, includeRecall: true });
 const transport = new StdioServerTransport();
 
 let shuttingDown = false;

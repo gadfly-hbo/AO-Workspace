@@ -280,6 +280,31 @@ describe('DDA 契约本地校验（AO-P2-03 / dda-collaboration §2）', () => {
       'DDA_CONTRACT_SHAPE_INVALID',
     );
   });
+
+  it('DDA 1.1.0 兼容（R0 修复）：逐资产省略 status 时归一为 available 并透传 declared_gaps', () => {
+    const contract = cloneSyntheticContract();
+    contract['version'] = '1.1.0';
+    contract['declared_gaps'] = ['transaction_amount', 'refund', 'coupon_redemption'];
+    const assets = arrayField(contract, 'assets');
+    for (const item of assets) {
+      delete (item as MutableRecord)['status'];
+    }
+    assets.push(
+      { asset_id: 'fact_member_monthly_active', table: 'fact_member_monthly_active', domain: 'member', kind: 'fact' },
+      { asset_id: 'dim_member_profile', table: 'dim_member_profile', domain: 'member', kind: 'dimension' },
+    );
+    const summary = validateDdaContract(contract);
+    expect(summary.version).toBe('1.1.0');
+    expect(summary.assets).toHaveLength(20);
+    expect(summary.assets.every((asset) => asset.status === 'available')).toBe(true);
+    expect(summary.declared_gaps).toEqual(['transaction_amount', 'refund', 'coupon_redemption']);
+
+    // 显式非法 status 仍 Fail-Closed
+    (assets[0] as MutableRecord)['status'] = 'unknown_status';
+    expect(contractErrorCodeOf(() => validateDdaContract(contract))).toBe(
+      'DDA_CONTRACT_ASSET_STATUS_INVALID',
+    );
+  });
 });
 
 describe('DDA 契约加载（env 与 fs 注入，AO-P2-03）', () => {

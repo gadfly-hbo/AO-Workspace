@@ -21,6 +21,7 @@ export type {
 
 // --- 上游 7 工具 ---
 export { createUpstreamTools } from './upstream/tools.js';
+export type { CreateUpstreamToolsOptions } from './upstream/tools.js';
 export {
   UPSTREAM_READONLY_MCP_SERVER_NAME,
   UPSTREAM_READONLY_MCP_SERVER_VERSION,
@@ -41,8 +42,15 @@ export type { JsonSchema, UpstreamToolName, UpstreamToolSchema } from './schemas
 // --- Provider 抽象与默认合成实现 ---
 export { createSyntheticUpstreamProvider } from './upstream/synthetic.js';
 export type { SyntheticUpstreamProviderOptions } from './upstream/synthetic.js';
-export { CHANNEL_CODES, SHACL_SHAPE_IDS, UPSTREAM_READONLY_METHODS } from './upstream/provider.js';
+export {
+  ALL_SHACL_SHAPE_IDS,
+  CHANNEL_CODES,
+  RECALL_SHACL_SHAPE_IDS,
+  SHACL_SHAPE_IDS,
+  UPSTREAM_READONLY_METHODS,
+} from './upstream/provider.js';
 export type {
+  AnyShaclShapeId,
   AssetStatus,
   AudiencePortraitOutput,
   AudiencePortraitQuery,
@@ -63,6 +71,7 @@ export type {
   ProductLifecycleStage,
   ProductOpsSnapshot,
   ProductReviewStats,
+  RecallShaclShapeId,
   ShaclShapeId,
   ShaclValidationOutput,
   ShaclValidationQuery,
@@ -72,6 +81,67 @@ export type {
   StoreStockQuery,
   UpstreamReadonlyProvider,
 } from './upstream/provider.js';
+
+// --- 召回试点（R2）Schema / DOA 4 Shape / DKA 取卡 / 交付包导出 ---
+export {
+  RECALL_DOA_VALIDATE_SHACL_INPUT_SCHEMA,
+  RECALL_RUNTIME_TOOL_NAMES,
+  RECALL_RUNTIME_TOOL_SCHEMAS,
+  RECALL_UPSTREAM_TOOL_NAMES,
+  RECALL_UPSTREAM_TOOL_SCHEMAS,
+} from './schemas/recall.js';
+export type {
+  RecallRuntimeToolName,
+  RecallToolSchema,
+  RecallUpstreamToolName,
+} from './schemas/recall.js';
+export {
+  DOA_RECALL_CONTRACT_VERSION,
+  DOA_ROOT_ENV,
+  extractShaclViolationCode,
+  parseDoaRecallShapesDocument,
+  validateRecallShacl,
+} from './upstream/doa-recall-shacl.js';
+export type {
+  DoaRecallShaclFs,
+  DoaRecallShaclOptions,
+  ParsedDoaShapeSummary,
+  ParsedDoaShapesDocument,
+} from './upstream/doa-recall-shacl.js';
+export {
+  DKA_RECALL_TAG,
+  DKA_ROOT_ENV,
+  loadDkaRecallRules,
+} from './upstream/dka-recall-loader.js';
+export type {
+  DkaCardAnchor,
+  DkaRecallLoaderFs,
+  DkaRecallLoaderOptions,
+  DkaRecallRulesOutput,
+  DkaRecallTopic,
+} from './upstream/dka-recall-loader.js';
+export { createRecallUpstreamTools } from './upstream/recall-tools.js';
+export {
+  buildStrataOutcomesForReview,
+  createSyntheticRecallBundleSource,
+} from './runtime/recall-bundles.js';
+export type {
+  RecallBundleSnapshotRecord,
+  RecallBundleSource,
+  RecallReviewOutcomeEntry,
+} from './runtime/recall-bundles.js';
+export {
+  AO_RECALL_DELIVERY_DIR_ENV,
+  exportRecallDeliveryPack,
+  resolveRecallDeliveryDir,
+} from './runtime/recall-delivery.js';
+export type {
+  DeliveryOriginRowSummary,
+  DeliveryPackResult,
+  ExportDeliveryPackInput,
+} from './runtime/recall-delivery.js';
+export { createRecallRuntimeTools } from './runtime/recall-tools.js';
+export type { RecallRuntimeToolsContext } from './runtime/recall-tools.js';
 
 // --- DDA 契约加载与本地校验（`DDA_CONTRACT_PATH`） ---
 export {
@@ -120,7 +190,7 @@ export {
 } from './runtime/server.js';
 export type { AoRuntimeServer, AoRuntimeServerOptions } from './runtime/server.js';
 export { createRuntimeTools } from './runtime/tools.js';
-export type { RuntimeToolContext } from './runtime/tools.js';
+export type { CreateRuntimeToolsOptions, RuntimeToolContext } from './runtime/tools.js';
 
 // --- 运行态 Schema 单一真源（§2.5） ---
 export {

@@ -45,12 +45,15 @@ import type {
   M7AuditInput,
   M7AuditResult,
   M7ExternalPortraitProvider,
+  RecallStore,
   RuntimeStore,
 } from '@ao/core';
 import { RUNTIME_TOOL_SCHEMAS } from '../schemas/runtime.js';
 import type { RuntimeToolName } from '../schemas/runtime.js';
 import type { ToolDefinition, ToolHandler, ToolInvocationResult } from '../server.js';
 import type { RuntimeBundleSource } from './bundles.js';
+import type { RecallBundleSource } from './recall-bundles.js';
+import { createRecallRuntimeTools } from './recall-tools.js';
 import {
   buildRuntimeTraceability,
   createRuntimeIdGenerators,
@@ -338,25 +341,47 @@ function createHandlers(
   });
 }
 
+export interface CreateRuntimeToolsOptions {
+  readonly includeRecall?: boolean;
+  readonly getRecallStore?: () => RecallStore;
+  readonly recallBundleSource?: RecallBundleSource;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
 /**
- * 以 §2.5 单一真源构造 8 个工具定义：Schema 直接引用 `RUNTIME_TOOL_SCHEMAS` 的对象
- * （不经复制 / 再序列化）；`ao_audit_channel_transfer_and_eval` 按 §2.5 差异规则
- * 只服务 `inputSchema`（见文件头说明），其余工具 `outputSchema` 逐字声明。
+ * 以 §2.5 单一真源构造工具定义：默认保留原 8 工具（保护 M1–M7 与 `ao-host`），
+ * `includeRecall: true` 且提供 `getRecallStore` 时追加 5 个召回运行态工具。
  */
-export function createRuntimeTools(ctx: RuntimeToolContext): readonly ToolDefinition[] {
+export function createRuntimeTools(
+  ctx: RuntimeToolContext,
+  options: CreateRuntimeToolsOptions = {},
+): readonly ToolDefinition[] {
   const handlers = createHandlers(ctx);
-  return Object.freeze(
-    RUNTIME_TOOL_SCHEMAS.map((schema): ToolDefinition => {
-      const definition = {
-        name: schema.name,
-        description: schema.description,
-        inputSchema: schema.inputSchema,
-        ...(TOOLS_WITHOUT_OUTPUT_SCHEMA.includes(schema.name)
-          ? {}
-          : { outputSchema: schema.outputSchema }),
-        handler: handlers[schema.name],
-      };
-      return Object.freeze(definition);
-    }),
-  );
+  const baseTools = RUNTIME_TOOL_SCHEMAS.map((schema): ToolDefinition => {
+    const definition = {
+      name: schema.name,
+      description: schema.description,
+      inputSchema: schema.inputSchema,
+      ...(TOOLS_WITHOUT_OUTPUT_SCHEMA.includes(schema.name)
+        ? {}
+        : { outputSchema: schema.outputSchema }),
+      handler: handlers[schema.name],
+    };
+    return Object.freeze(definition);
+  });
+  if (options.includeRecall !== true) {
+    return Object.freeze(baseTools);
+  }
+  if (options.getRecallStore === undefined) {
+    throw new Error('启用 includeRecall=true 时必须提供 getRecallStore');
+  }
+  const recallTools = createRecallRuntimeTools({
+    runtimeContext: ctx,
+    getRecallStore: options.getRecallStore,
+    ...(options.recallBundleSource === undefined
+      ? {}
+      : { recallBundleSource: options.recallBundleSource }),
+    ...(options.env === undefined ? {} : { env: options.env }),
+  });
+  return Object.freeze([...baseTools, ...recallTools]);
 }

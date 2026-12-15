@@ -37,7 +37,7 @@ export interface DdaContractAsset {
   readonly table: string;
   readonly domain: string;
   readonly kind: string;
-  readonly status: string;
+  readonly status?: string;
 }
 
 export interface DdaContractFile {
@@ -47,6 +47,7 @@ export interface DdaContractFile {
   readonly access: { readonly read_only: boolean };
   readonly assets: readonly DdaContractAsset[];
   readonly non_public_tables: readonly string[];
+  readonly declared_gaps?: readonly string[];
   readonly synthetic?: true;
 }
 
@@ -328,12 +329,29 @@ function collectNonPublicTables(raw: unknown): readonly string[] {
   return Object.freeze(tables);
 }
 
+function collectDeclaredGaps(raw: unknown): readonly string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    throw shapeError('declared_gaps 必须是字符串数组');
+  }
+  const gaps: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || item.trim() === '') {
+      throw shapeError('declared_gaps 必须是字符串数组');
+    }
+    gaps.push(item);
+  }
+  return Object.freeze(gaps);
+}
+
 function buildAssetSummary(record: JsonObject): DdaAssetSummary {
   const assetId = record['asset_id'];
   const table = record['table'];
   const domain = record['domain'];
   const kind = record['kind'];
-  const status = record['status'];
+  // 真实 DDA 1.1.0 仅在根层声明 status="active"，逐资产项省略 status 时按 available 归一。
+  const rawStatus = record['status'];
+  const status = rawStatus === undefined ? 'available' : rawStatus;
   if (
     typeof assetId !== 'string' ||
     typeof table !== 'string' ||
@@ -348,7 +366,7 @@ function buildAssetSummary(record: JsonObject): DdaAssetSummary {
   if (!isAssetStatus(status)) {
     throw new UpstreamReadonlyError(
       'DDA_CONTRACT_ASSET_STATUS_INVALID',
-      `资产 ${assetId} 的 status 非法：${JSON.stringify(status)}；允许值 available / incremental_pending / source_gap`,
+      `资产 ${assetId} 的 status 非法：${JSON.stringify(rawStatus)}；允许值 available / incremental_pending / source_gap`,
     );
   }
   return Object.freeze({ asset_id: assetId, table, domain, kind, status });
@@ -428,6 +446,7 @@ export function validateDdaContract(raw: unknown): DdaContractSummary {
     );
   }
 
+  const declaredGaps = collectDeclaredGaps(raw['declared_gaps']);
   const assets = Object.freeze(records.map((record) => buildAssetSummary(record)));
   const incrementalGaps = Object.freeze(
     assets.filter((asset) => asset.status !== 'available').map((asset) => asset.asset_id),
@@ -439,6 +458,7 @@ export function validateDdaContract(raw: unknown): DdaContractSummary {
     assets,
     incremental_gaps: incrementalGaps,
     non_public_tables: nonPublic,
+    ...(declaredGaps === undefined ? {} : { declared_gaps: declaredGaps }),
   });
   return summary;
 }

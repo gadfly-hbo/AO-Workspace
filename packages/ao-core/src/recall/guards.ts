@@ -27,10 +27,11 @@ const ALLOWLISTED_METRIC_SET = new Set<string>(RECALL_ALLOWLISTED_METRICS);
 const CAPABILITY_GAP_METRIC_PATTERN = /(amount|price|gmv|refund|roi|coupon|revenue|cost|discount|aov|客单价|金额|退款|发券|核销|销售额)/i;
 const YEAR_MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
-/** 11 位连续手机号及常见分隔形式；判定时先排除纯粹小数（DOA §6）。 */
+/** 11 位连续手机号及常见分隔形式；判定时先排除纯粹小数（DOA §6）与含十六进制字母的 64 位摘要串。 */
 const CONTINUOUS_PHONE_RE = /(?<![\d.])1[3-9]\d{9}(?!\d)/;
 const SEPARATED_PHONE_RE = /(?<!\d)1[3-9]\d[-.\s]\d{4}[-.\s]\d{4}(?!\d)/;
 const PURE_DECIMAL_STRING_RE = /^\d+\.\d+$/;
+const STANDALONE_HEX64_WITH_ALPHA_RE = /(?<![0-9a-f])(?=[0-9a-f]{64}(?![0-9a-f]))(?=[0-9]*[a-f])[0-9a-f]{64}/gi;
 
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_FS: RuntimeDbPathFs = {
@@ -42,7 +43,8 @@ const DEFAULT_FS: RuntimeDbPathFs = {
 export function assertNoPiiString(value: string, fieldPath: string): void {
   const trimmed = value.trim();
   if (PURE_DECIMAL_STRING_RE.test(trimmed)) return;
-  if (CONTINUOUS_PHONE_RE.test(value) || SEPARATED_PHONE_RE.test(value)) {
+  const masked = value.replace(STANDALONE_HEX64_WITH_ALPHA_RE, '<HEX64>');
+  if (CONTINUOUS_PHONE_RE.test(masked) || SEPARATED_PHONE_RE.test(masked)) {
     throw new RecallKernelError(
       'PII_LEAK_BLOCKED',
       `检测到疑似手机号敏感信息（位置：${fieldPath}），已拦截且不回显原文`,

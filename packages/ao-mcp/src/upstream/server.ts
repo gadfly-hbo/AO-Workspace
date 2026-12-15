@@ -26,6 +26,8 @@ export interface UpstreamReadonlyServerOptions {
   readonly provider?: UpstreamReadonlyProvider;
   /** 注入环境变量视图；缺省读 `process.env`。 */
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** 是否注册召回试点工具（+2 上游工具与 DOA 4 新 Shape；默认 false 不扰动 M1–M7 / ao-host）。 */
+  readonly includeRecall?: boolean;
 }
 
 export type UpstreamEnv = Readonly<Record<string, string | undefined>>;
@@ -40,21 +42,25 @@ export function createUpstreamReadonlyProviderFromEnv(
 ): UpstreamReadonlyProvider {
   const contractPath = env[DDA_CONTRACT_PATH_ENV];
   if (contractPath === undefined) {
-    return createSyntheticUpstreamProvider();
+    return createSyntheticUpstreamProvider({ env });
   }
   const contract = loadDdaContractFromPathValue(contractPath);
-  return createSyntheticUpstreamProvider({ contract });
+  return createSyntheticUpstreamProvider({ contract, env });
 }
 
 export function createUpstreamReadonlyServer(
   options: UpstreamReadonlyServerOptions = {},
 ): Server {
+  const env = options.env ?? process.env;
   const provider =
-    options.provider ?? createUpstreamReadonlyProviderFromEnv(options.env ?? process.env);
+    options.provider ?? createUpstreamReadonlyProviderFromEnv(env);
   return createMcpServer({
     name: UPSTREAM_READONLY_MCP_SERVER_NAME,
     version: UPSTREAM_READONLY_MCP_SERVER_VERSION,
     instructions: UPSTREAM_INSTRUCTIONS,
-    tools: createUpstreamTools(provider),
+    tools: createUpstreamTools(provider, {
+      ...(options.includeRecall === undefined ? {} : { includeRecall: options.includeRecall }),
+      env,
+    }),
   });
 }
