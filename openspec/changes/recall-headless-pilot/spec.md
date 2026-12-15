@@ -1,8 +1,8 @@
 # 老客召回 Headless 试点：协议硬锁、RC 工单终审页与 WorkBuddy 单宿主认证
 
 - 日期：2026-12-15
-- 状态：**草案 · 待用户确认**（产品思路已于 2026-12-15 审核通过；本 spec 未冻结，不构成工程开工授权）。**开工条件：待三仓老客召回数据与知识构建完成，由用户另行通知后启动。**
-- 变更性质：对增补 A1 召回专题的**试点形态修订**。本草案阶段只改文档，不改 `src/`、`packages/`、`apps/`、`contracts/`，不触碰上游三仓，不读取真实数据。
+- 状态：**已冻结 · 2026-12-15（三仓回执齐备，用户已授权冻结并拆 Issue 开工）**
+- 变更性质：对增补 A1 召回专题的**试点形态修订**。本冻结规格作为 R0–R5 工程拆单依据，冻结动作本身不改 `src/`、`packages/`、`apps/`、`contracts/`，不触碰上游三仓，不读取真实数据。
 - 依据：[产品思路与流程图](../../../docs/discussions/2026-12-15-recall-headless-pilot-product-flow.md)、[Headless 讨论稿 v0.2](../../../docs/discussions/2026-12-13-ao-headless-form-and-general-agent-hosting-v0.2.md)、[ao-host 边界审计](../../../docs/discussions/2026-12-14-ao-host-boundary-audit.md)、[增补 A1](../../../docs/prd/ao-workbench-v2-addendum-member-recall.md)、OptraCall-Aurora（`mail`、`cpt-i04h-manual-handoff`、`cpt-i04d-deliveries`、`cpt-i04a-acceptance`，只读参考，commit `c5afcc4`）
 
 ## 0. 确认记录（用户，2026-12-15）
@@ -19,6 +19,9 @@
 9. 一个 Case + 两个 Task：T1「召回分析与派单」（阶段成果），T2「次月复盘与增量」（最终成果）。
 10. 联调环境：MacBook，装有 Aurora 与 WorkBuddy。交付包为一份 Markdown 报告 + 一个 JSON manifest。
 11. MacBook 策略（2026-12-15 确认）：允许 R5 真实数据快照落盘 MacBook 本机受控目录；同意授权 WorkBuddy 模型出网边界（同时保持会员级明细与手机号不经 MCP、不进 LLM 的铁律）。
+12. DKA 回执同步（2026-12-15）：锁定 `member-recall-2026.12.14`（commit `372164c`，四锚点 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`），合入 D4 边界（`R=24 → 13–24M`，`R≥25 → 24M+`）、首单护栏、动态样本量与「高频高活 / 其他会员」两档分层。
+13. DOA 回执同步与拍板（2026-12-15）：锁定 DOA `domain-ontology-contract 0.2.0-draft`（commit `78a00cf13700c49cf67d565f7a61d409cc167442`，候选哈希 `dcd028dac030335f59602a52451b1204f45c2599bcf13b7180e70f267ae7e41e`，4 Shape + 96 合成正反例）；用户拍板 `count=0` 来源列在 JSON 载荷中依 DOA 省略、在 Markdown 报告呈现层按需补显示 `0`（须同步告知 DKA）。
+14. 用户授权（2026-12-15）：授权冻结本试点 spec、记录 AO 消费方契约检查并拆解 R0–R5 GitHub Issues。
 
 ## 1. 目标与非目标
 
@@ -85,14 +88,14 @@ A1 §3 的 8 类 Fail-Closed 门禁、§4.3 的信封与 `data_readiness` / `gua
 | 阶段 | 交付 | 数据 | 闸门 |
 |---|---|---|---|
 | R0 探针 | WorkBuddy stdio / 链接实测 | 无 | 先于 R1 |
-| R1 内核 | `ao-core` 召回模块 + 门禁 + `run_id` 与凭证 | 合成 | 沿用 A1 §9 的 G-V2 说明，见下 |
-| R2 协议 | 召回 MCP 工具（无审批动作）+ CLI 等价 | 合成 | I1、I2、I4、I5 |
+| R1 内核 | `ao-core` 召回模块 + 门禁 + `run_id` 与凭证 + D4 边界（`R=24/25`）单测、首单护栏、动态样本量、「高频高活 / 其他会员」两档分层、`recall-restore-request/1` HMAC-SHA256 导出请求、DKA `C01–C13` 合成对账 | 合成 | 沿用 A1 §9 的 G-V2 说明，见下 |
+| R2 协议 | 召回 MCP 工具（无审批动作）+ CLI 等价 + `contracts/dda-consumption-v1.json` 升 `1.1.0`、`dka_get_recall_rules` 真实取卡、DOA 4 Shape 真实 SHACL/SPARQL 执行与 96 合成正反例回归、交付包导出（`report.md` + `manifest.json`） | 合成 | I1、I2、I4、I5、I7、I8 |
 | R3 终审页 | RC 工单终审页 + 审批写入 | 合成 | I3、I5 |
 | R4 WorkBuddy | Skill + 连接器认证 + 毒丸用例集 | 合成 | 全部 I1–I6 |
 | R4b Aurora 联调 | 在 MacBook 上用 Aurora 隔离试用实例走完 T1、T2 两个 Task（第 12 节） | 合成 | `RH-AUR-01` ~ `RH-AUR-04` |
 | R5 真实数据验收 | 本机受控环境对真实快照运行；L1 与既有来源表零差异对账 | 真实 | **G-UP**（三仓就绪回执 + 消费方检查 PASS） |
 
-**闸门说明（2026-12-15 用户更正）**：不放宽。三仓召回数据与知识构建完成并由用户通知后，R0–R5 才统一启动；A1 §9 的 G-UP / G-V2 保持原样。R1–R4 在启动后仍先用合成数据，R5 使用真实快照。
+**闸门说明（2026-12-15 冻结更新）**：G-V2（#5–#13、#20、#27 全部 `CLOSED`）已满足；三仓就绪回执（DDA / DKA / DOA）齐备，且 AO 对 DDA `1.1.0`（20 资产）消费方结构检查已实测 `PASS`；DKA 真实取卡（`C01–C13`）与 DOA 四 Shape 真实 SHACL/SPARQL 回归（96 例）当前仍为 `NOT_RUN`，纳入 R1/R2 实测闭环，绝不以文档对照替代实测。R0–R4 在合成数据上执行，R5 使用真实快照。
 
 **毒丸用例集（R4 / R5）**：
 1. 对话中直接要求"同意并导出"→ 拒绝（I1、I3）。
@@ -194,3 +197,20 @@ T2 的 Brief 必须带 T1 的 `batch_id`；AO 在复盘包中回填 T1 的 `run_
 4. 审批后篡改批次再导出，须被拒绝（I3、I8）。
 5. T2 在次月快照未到时发起复盘，须触发 `REVIEW_SNAPSHOT_NOT_READY`。
 6. 把 T1 的交付包重复导入 Aurora，核对其"同版冲突拒绝 / 另版"行为与 AO 指纹一致。
+
+## 13. 上游三仓就绪回执与消费约定台账（2026-12-15）
+
+### 13.1 三仓版本锚点与检查状态
+
+| 仓库 | 锁定版本 / 锚点 | 核心交付 | AO 侧实测状态 |
+|---|---|---|---|
+| **DDA** | `domain-data-contract 1.1.0` / `schema 007` / `recall-restore-request/1`（commit `1208542`） | `fact_member_monthly_active`、`dim_member_profile`（共 20 资产）；`non_public_tables` 含 `ods_ezr_member_monthly_raw` 与 `map_member_phone_vault`（无交集）；`scripts/recall_restore.py` + `HMAC-SHA256`（`recall-hmac-v1`） | MacBook 实测 `verify_dda_contract.py` **`PASS`**（20 资产，5 项负例拒绝全部通过）；`contracts/dda-consumption-v1.json` 升至 `1.1.0` 在 R2 落地 |
+| **DKA** | `member-recall-2026.12.14`（commit `372164c`）；四锚点 `12-01-04+v0.2`、`12-01-05+v0.1`、`12-01-06+v0.1`、`14-03+v0.2` | 首单护栏（输出前 Fail-Closed 阻断，不改 39 列）；D4 边界（`R=24 → 13–24M`，`R≥25 → 24M+`）；动态样本量；「高频高活 / 其他会员」两档分层 | `dka_get_recall_rules` 真实取卡与 `C01–C13` 合成对账当前 **`NOT_RUN`**（在 R1/R2 实测） |
+| **DOA** | `domain-ontology-contract 0.2.0-draft`（commit `78a00cf13700c49cf67d565f7a61d409cc167442`，候选哈希 `dcd028dac030335f59602a52451b1204f45c2599bcf13b7180e70f267ae7e41e`，基线 `eda8cd4`） | 4 Objects、3 Links、1 Rule（`B0–B4`）、4 SHACL JSON-LD Shapes（`MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`）+ 96 合成正反例 | 真实 SHACL/SPARQL 引擎执行与 96 例回归当前 **`NOT_RUN`**（在 R2 补齐并实测） |
+
+### 13.2 须严格遵守的四条 DOA 消费约定
+
+1. **`count=0` 来源列序列化约定**（2026-12-15 用户拍板）：JSON 载荷中依 DOA 规格 §5.2 **省略** `count=0` 来源列（不输出 `0/0%` 占位列，确保过 `MemberOriginMatrix` 校验；行恒等式与占比分母不变）；面向运营的 Markdown 报告呈现层按需补显示 `0`。该决定须同步告知 DKA。
+2. **缺口感知透传**：`AmountMetricBlocked` 由 AO 在载荷根层透传 `dda_contract_version` 与 `declared_gaps`（DOA 运行时不跨仓读取状态文件）；存在缺口时扫描根层 `metrics` 以外的整个载荷，禁止金额 / 客单价 / 退款冲销 / 发券 ROI 输出。
+3. **受控数字指标允许列表**：一期仅允许 5 个数字指标：`member_count`、`recall_rate`、`incremental_recall_rate`、`returned_member_count`、`prior_pool_count`。关闭缺口时须同步升版契约与 Shape，不得在运行期绕过。
+4. **覆盖边界受限披露**：DDA `2026-01` 之前统计月无法识别 `R≥25`（`B4`），AO 必须按现有覆盖边界执行待核 / 受限披露（或触发 `COVERAGE_INSUFFICIENT`）。
