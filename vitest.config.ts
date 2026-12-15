@@ -5,6 +5,9 @@ const alias = {
   '@ao/core': fileURLToPath(new URL('./packages/ao-core/src/index.ts', import.meta.url)),
   '@ao/mcp': fileURLToPath(new URL('./packages/ao-mcp/src/index.ts', import.meta.url)),
   '@ao/host': fileURLToPath(new URL('./packages/ao-host/src/index.ts', import.meta.url)),
+  '@ao/recall-decision': fileURLToPath(
+    new URL('./packages/ao-recall-decision/src/index.ts', import.meta.url),
+  ),
   // 前端应用（apps/ao-workbench）以 `@/` 指向自身 src；仅影响该目录测试。
   '@': fileURLToPath(new URL('./apps/ao-workbench/src', import.meta.url)),
 };

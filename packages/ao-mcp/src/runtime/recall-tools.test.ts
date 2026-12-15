@@ -603,4 +603,135 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
 
     await rt.close();
   });
+
+  it('R3：issue 默认返回 127.0.0.1 decision_url，支持合法回环覆盖且拒绝非回环地址', async () => {
+    const rtDefault = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
+    const cDefault = await connect(rtDefault.server);
+    const prevDefault = await cDefault.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'preview',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'r3-url-seed',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const pData = parsedPayload(prevDefault)['data'] as { run_id: string; gate_token: string };
+    const issuedDefault = await cDefault.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: pData.run_id,
+        gate_token: pData.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'r3-url-seed',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    expect(issuedDefault.isError).toBe(false);
+    const iData = parsedPayload(issuedDefault)['data'] as {
+      approval_ticket: string;
+      decision_url: string;
+    };
+    expect(iData.decision_url).toBe(`http://127.0.0.1:18799/decisions/${iData.approval_ticket}`);
+    await rtDefault.close();
+
+    // 自定义回环端口生效；非回环地址在 issue 时 Fail-Closed 拒绝
+    const rtCustom = createAoRuntimeServer({
+      env: { ...runtimeEnv(), AO_RECALL_DECISION_BASE_URL: 'http://127.0.0.1:19888/' },
+      includeRecall: true,
+      now: NOW,
+    });
+    const cCustom = await connect(rtCustom.server);
+    const prevCustom = await cCustom.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'preview',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'r3-url-seed-2',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const pCustomData = parsedPayload(prevCustom)['data'] as { run_id: string; gate_token: string };
+    const issuedCustom = await cCustom.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: pCustomData.run_id,
+        gate_token: pCustomData.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'r3-url-seed-2',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    expect(issuedCustom.isError).toBe(false);
+    const iCustomData = parsedPayload(issuedCustom)['data'] as {
+      approval_ticket: string;
+      decision_url: string;
+    };
+    expect(iCustomData.decision_url).toBe(
+      `http://127.0.0.1:19888/decisions/${iCustomData.approval_ticket}`,
+    );
+    await rtCustom.close();
+
+    const rtBad = createAoRuntimeServer({
+      env: { ...runtimeEnv(), AO_RECALL_DECISION_BASE_URL: 'http://0.0.0.0:18799' },
+      includeRecall: true,
+      now: NOW,
+    });
+    const cBad = await connect(rtBad.server);
+    const issuedBad = await cBad.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: pCustomData.run_id,
+        gate_token: pCustomData.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'r3-url-seed-2',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    expect(issuedBad.isError).toBe(true);
+    expect(firstText(issuedBad)).toContain('127.0.0.1');
+    await rtBad.close();
+
+    for (const badUrl of [
+      'not-a-url',
+      'https://127.0.0.1:18799',
+      'http://127.0.0.1:18799/subpath',
+      'http://127.0.0.1:18799?a=1',
+    ]) {
+      const rtInvalid = createAoRuntimeServer({
+        env: { ...runtimeEnv(), AO_RECALL_DECISION_BASE_URL: badUrl },
+        includeRecall: true,
+        now: NOW,
+      });
+      const cInvalid = await connect(rtInvalid.server);
+      const resInvalid = await cInvalid.callTool({
+        name: 'ao_recall_issue_batch',
+        arguments: {
+          action: 'issue',
+          run_id: pCustomData.run_id,
+          gate_token: pCustomData.gate_token,
+          snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+          stat_month: '2026-11',
+          seed: 'r3-url-seed-2',
+          holdout_ratio: 0.2,
+          segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+        },
+      });
+      expect(resInvalid.isError, `应拒绝非法 URL: ${badUrl}`).toBe(true);
+      await rtInvalid.close();
+    }
+  });
 });
