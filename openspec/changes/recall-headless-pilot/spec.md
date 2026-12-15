@@ -31,7 +31,7 @@
 | 级别 | 内容 |
 |---|---|
 | **P0** | 交付包导出（Markdown 报告 + JSON manifest，见第 12 节）及其 PII 检查；L2 沉睡存量池与召回率；L3 圈选、20% 对照组、`RC-` 工单；`RC-` 工单人工审批（终审页）；仅实验组、不含手机号的导出请求；`run_id` + 门禁凭证硬锁；5 类核心门禁（`UPSTREAM_QUALITY_BLOCKED`、`RECALL_APPROVAL_REQUIRED`、`HOLDOUT_CONTACT_FORBIDDEN`、`PII_LEAK_BLOCKED`、`CAPABILITY_GAP_BLOCKED`）；2 个上游只读工具；`ao-member-recall` Skill + WorkBuddy 认证；毒丸用例集 |
-| **P1** | 可选 `upstream_ref`（任务编号、交接序号、说明书版本；`handoffId` 可选）透传字段（落台账并写入交付包）；Aurora 联调（第 12 节）；L4 次月复盘与增量；L1 来源矩阵；流失临界预警与活跃度三档；其余 3 类门禁（`COVERAGE_INSUFFICIENT`、`ANOMALY_UNCONFIRMED`、`REVIEW_SNAPSHOT_NOT_READY`） |
+| **P1** | 可选 `upstream_ref`（任务编号、交接序号、说明书版本；`handoffId` 可选）透传字段（落台账并写入交付包）；Aurora 联调（第 12 节）；L4 次月复盘与增量；L1 来源矩阵；流失临界预警与「高频高活 / 其他会员」两档分层；其余 3 类门禁（`COVERAGE_INSUFFICIENT`、`ANOMALY_UNCONFIRMED`、`REVIEW_SNAPSHOT_NOT_READY`） |
 | **P2（不在本变更）** | 异常号与阈值终审页、规则设置页、工作台召回 4 页、Pi / AoPiHost 认证、操作人审批人分离、自动触达与金额指标 |
 
 内核口径（L1–L4、对照组算法、工单编号与状态）**完全沿用增补 A1 §2**，本变更不重新定义。

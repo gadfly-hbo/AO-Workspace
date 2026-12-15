@@ -276,7 +276,7 @@ flowchart LR
 |---|---|
 | L4 次月复盘与增量 | 含 `REVIEW_SNAPSHOT_NOT_READY` 门禁与结果锁定；真实验证要等次月快照，可作为一期尾段 |
 | L1 来源矩阵 | 看盘子；零差异对账依赖真实数据 |
-| 流失临界预警、活跃度三档 | 与 L2 同源，成本低 |
+| 流失临界预警、「高频高活 / 其他会员」两档分层 | 与 L2 同源，成本低 |
 | 余下 3 类门禁 | `COVERAGE_INSUFFICIENT`、`ANOMALY_UNCONFIRMED`、`REVIEW_SNAPSHOT_NOT_READY` |
 
 **P2 二期或之后**
