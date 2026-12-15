@@ -216,9 +216,14 @@ function toolChainOf(doc: SkillDoc): Set<string> {
 // ---------------------------------------------------------------------------
 
 describe('Skill 包目录与 Progressive Disclosure（AO-P3-01）', () => {
-  it('skills/ 下恰好 6 个含 SKILL.md 的 Skill 目录，无缺失无多余', () => {
+  it('skills/ 下恰好 6 个含 SKILL.md 的 Pi Skill 目录，无缺失无多余（ao-member-recall 经 .ignore 独立隔离）', () => {
     const dirs = readdirSync(SKILLS_ROOT, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && existsSync(join(SKILLS_ROOT, entry.name, 'SKILL.md')))
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          entry.name !== 'ao-member-recall' &&
+          existsSync(join(SKILLS_ROOT, entry.name, 'SKILL.md')),
+      )
       .map((entry) => entry.name)
       .sort();
     expect(dirs).toEqual([...SKILL_NAMES].sort());

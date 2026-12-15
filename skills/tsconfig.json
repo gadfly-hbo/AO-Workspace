@@ -6,7 +6,8 @@
     "typeRoots": ["../packages/ao-core/node_modules/@types"],
     "paths": {
       "@ao/core": ["../packages/ao-core/src/index.ts"],
-      "@ao/mcp": ["../packages/ao-mcp/src/index.ts"]
+      "@ao/mcp": ["../packages/ao-mcp/src/index.ts"],
+      "@ao/recall-decision": ["../packages/ao-recall-decision/src/index.ts"]
     }
   },
   "include": ["**/*.ts"]
