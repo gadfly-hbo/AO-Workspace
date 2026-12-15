@@ -12,7 +12,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createAoRuntimeServer } from '../runtime/server.js';
 
-const { server, close } = createAoRuntimeServer({ env: process.env });
+const { server, close } = createAoRuntimeServer({ env: process.env, includeRecall: true });
 const transport = new StdioServerTransport();
 
 let shuttingDown = false;

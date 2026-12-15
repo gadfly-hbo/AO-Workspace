@@ -4,7 +4,7 @@
  * 以子进程方式启动**构建产物** `dist/bin/upstream-readonly-mcp.js` 与
  * `dist/bin/ao-runtime-mcp.js`，走 stdin/stdout JSON-RPC：
  * `initialize` → `notifications/initialized` → `tools/list` → `tools/call`。
- * 断言工具数量（7 / 8）与一次成功调用；任一失败即非 0 退出。
+ * 断言工具数量（9 / 13，含召回试点工具）与一次成功调用；任一失败即非 0 退出。
  *
  * 全合成数据、临时 `AO_RUNTIME_DB_PATH`（仓库外）并在结束时清理；无网络出网。
  */
@@ -143,20 +143,23 @@ async function probeServer({ label, bin, env, expectedToolCount, call }) {
       fail(`${label} 工具数量应为 ${expectedToolCount}，实际 ${tools.length}`);
     }
 
-    const result = await request(client, 'tools/call', { name: call.name, arguments: call.arguments });
-    if (result?.isError === true) {
-      fail(`${label} 工具调用返回 isError：${JSON.stringify(result.content)}`);
-    }
-    const text = result?.content?.[0]?.text;
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      fail(`${label} ${TEXT_PAYLOAD_REQUIRED}：${String(text).slice(0, 200)}`);
-    }
-    const violations = call.check(parsed);
-    if (violations.length > 0) {
-      fail(`${label} 输出不符合预期：${violations.join('；')}`);
+    const calls = Array.isArray(call) ? call : [call];
+    for (const item of calls) {
+      const result = await request(client, 'tools/call', { name: item.name, arguments: item.arguments });
+      if (result?.isError === true) {
+        fail(`${label} 工具 ${item.name} 调用返回 isError：${JSON.stringify(result.content)}`);
+      }
+      const text = result?.content?.[0]?.text;
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        fail(`${label} ${TEXT_PAYLOAD_REQUIRED}：${String(text).slice(0, 200)}`);
+      }
+      const violations = item.check(parsed);
+      if (violations.length > 0) {
+        fail(`${label} 工具 ${item.name} 输出不符合预期：${violations.join('；')}`);
+      }
     }
   } finally {
     await stopServer(client);
@@ -170,25 +173,37 @@ try {
     label: 'upstream-readonly-mcp stdio',
     bin: UPSTREAM_BIN,
     env: {},
-    expectedToolCount: 7,
-    call: {
-      name: 'dda_list_assets',
-      arguments: {},
-      check: (output) => {
-        const problems = [];
-        if (output?.contract_id !== 'domain-data-contract') problems.push('contract_id 异常');
-        if (!Array.isArray(output?.assets) || output.assets.length === 0) problems.push('assets 为空');
-        if (output?.read_only !== true) problems.push('read_only 应为 true');
-        return problems;
+    expectedToolCount: 9,
+    call: [
+      {
+        name: 'dda_list_assets',
+        arguments: {},
+        check: (output) => {
+          const problems = [];
+          if (output?.contract_id !== 'domain-data-contract') problems.push('contract_id 异常');
+          if (!Array.isArray(output?.assets) || output.assets.length === 0) problems.push('assets 为空');
+          if (output?.read_only !== true) problems.push('read_only 应为 true');
+          return problems;
+        },
       },
-    },
+      {
+        name: 'dka_get_recall_rules',
+        arguments: {},
+        check: (output) => {
+          const problems = [];
+          if (output?.dka_tag !== 'member-recall-2026.12.14') problems.push('dka_tag 异常');
+          if (!Array.isArray(output?.anchors) || output.anchors.length !== 4) problems.push('anchors 数量应为 4');
+          return problems;
+        },
+      },
+    ],
   });
 
   await probeServer({
     label: 'ao-runtime-mcp stdio',
     bin: RUNTIME_BIN,
     env: { AO_RUNTIME_DB_PATH: join(tempRoot, 'runtime', 'runtime.db') },
-    expectedToolCount: 8,
+    expectedToolCount: 13,
     call: {
       name: 'ao_check_audience_and_pls',
       arguments: { entity_type: 'shop', entity_id: 'SHOP-SYN-KM-01', persist_snapshot: false },

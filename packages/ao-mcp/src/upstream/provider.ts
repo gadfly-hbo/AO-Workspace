@@ -24,6 +24,7 @@ export interface DdaContractSummary {
   readonly assets: readonly DdaAssetSummary[];
   readonly incremental_gaps: readonly string[];
   readonly non_public_tables: readonly string[];
+  readonly declared_gaps?: readonly string[];
 }
 
 export type PortraitPlatform = 'tmall' | 'douyin' | 'jd';
@@ -136,6 +137,22 @@ export const SHACL_SHAPE_IDS = Object.freeze([
 
 export type ShaclShapeId = (typeof SHACL_SHAPE_IDS)[number];
 
+export const RECALL_SHACL_SHAPE_IDS = Object.freeze([
+  'MemberOriginMatrix',
+  'DormantRecallPool',
+  'AmountMetricBlocked',
+  'PublicPayloadNoPII',
+] as const);
+
+export type RecallShaclShapeId = (typeof RECALL_SHACL_SHAPE_IDS)[number];
+
+export const ALL_SHACL_SHAPE_IDS = Object.freeze([
+  ...SHACL_SHAPE_IDS,
+  ...RECALL_SHACL_SHAPE_IDS,
+] as const);
+
+export type AnyShaclShapeId = (typeof ALL_SHACL_SHAPE_IDS)[number];
+
 export interface ShaclViolation {
   readonly path: string;
   readonly message: string;
@@ -182,7 +199,7 @@ export interface ChannelFabeOrderQuery {
 }
 
 export interface ShaclValidationQuery {
-  readonly shape_id: ShaclShapeId;
+  readonly shape_id: AnyShaclShapeId;
   readonly payload: Readonly<Record<string, unknown>>;
 }
 

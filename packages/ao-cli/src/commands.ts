@@ -12,10 +12,17 @@
  * - 全表深冻结：运行期不可被改写。
  */
 import {
+  RECALL_RUNTIME_TOOL_SCHEMAS,
+  RECALL_UPSTREAM_TOOL_SCHEMAS,
   RUNTIME_TOOL_SCHEMA_BY_NAME,
   UPSTREAM_TOOL_SCHEMA_BY_NAME,
 } from '@ao/mcp';
-import type { RuntimeToolName, UpstreamToolName } from '@ao/mcp';
+import type {
+  RecallRuntimeToolName,
+  RecallUpstreamToolName,
+  RuntimeToolName,
+  UpstreamToolName,
+} from '@ao/mcp';
 
 export type CliServer = 'upstream' | 'runtime';
 
@@ -308,6 +315,112 @@ const RUNTIME_COMMAND_SEEDS: readonly RuntimeCommandSeed[] = [
   },
 ];
 
+const RECALL_UPSTREAM_SCHEMA_BY_NAME = Object.fromEntries(
+  RECALL_UPSTREAM_TOOL_SCHEMAS.map((s) => [s.name, s]),
+);
+const RECALL_RUNTIME_SCHEMA_BY_NAME = Object.fromEntries(
+  RECALL_RUNTIME_TOOL_SCHEMAS.map((s) => [s.name, s]),
+);
+
+const RECALL_UPSTREAM_COMMAND_SEEDS: readonly CommandSeed<RecallUpstreamToolName>[] = [
+  {
+    group: 'dda',
+    command: 'member-meta',
+    tool: 'dda_get_member_snapshot_meta',
+    summary: '已读取老客召回快照元数据与能力缺口声明。',
+    flags: [
+      stringFlag('snapshot-id', 'snapshot_id'),
+      booleanFlag('include-quality-detail', 'include_quality_detail'),
+    ],
+  },
+  {
+    group: 'dka',
+    command: 'recall-rules',
+    tool: 'dka_get_recall_rules',
+    summary: '已读取 DKA 老客召回规则卡片。',
+    flags: [stringFlag('topic', 'topic')],
+  },
+];
+
+const RECALL_RUNTIME_COMMAND_SEEDS: readonly CommandSeed<RecallRuntimeToolName>[] = [
+  {
+    group: 'recall',
+    command: 'origin',
+    tool: 'ao_recall_origin_matrix',
+    summary: '已完成老客来源全周期矩阵统计。',
+    flags: [
+      stringFlag('snapshot-id', 'snapshot_id'),
+      stringFlag('start-mode', 'start_mode'),
+      stringFlag('start-month', 'start_month'),
+      numberFlag('rolling-months', 'rolling_months'),
+      listFlag('analysis-months', 'analysis_months'),
+      listFlag('store-codes', 'store_codes'),
+      listFlag('requested-metrics', 'requested_metrics'),
+    ],
+  },
+  {
+    group: 'recall',
+    command: 'pool',
+    tool: 'ao_recall_dormant_pool',
+    summary: '已完成沉睡存量池与两档分层统计。',
+    flags: [
+      stringFlag('snapshot-id', 'snapshot_id'),
+      stringFlag('stat-month', 'stat_month'),
+      listFlag('store-codes', 'store_codes'),
+      booleanFlag('exclude-unconfirmed-candidates', 'exclude_unconfirmed_candidates'),
+      listFlag('requested-metrics', 'requested_metrics'),
+    ],
+  },
+  {
+    group: 'recall',
+    command: 'anomaly',
+    tool: 'ao_recall_anomaly_review',
+    summary: '已查看高频异常候选号聚合统计。',
+    flags: [
+      stringFlag('action', 'action'),
+      stringFlag('snapshot-id', 'snapshot_id'),
+      stringFlag('stat-month', 'stat_month'),
+      listFlag('store-codes', 'store_codes'),
+    ],
+  },
+  {
+    group: 'recall',
+    command: 'batch',
+    tool: 'ao_recall_issue_batch',
+    summary: '已完成召回批次预览 / 签发草稿 / 受控导出处理。',
+    flags: [
+      stringFlag('action', 'action'),
+      stringFlag('snapshot-id', 'snapshot_id'),
+      stringFlag('stat-month', 'stat_month'),
+      stringFlag('seed', 'seed'),
+      numberFlag('holdout-ratio', 'holdout_ratio'),
+      jsonFileFlag('segments-file', 'segments'),
+      listFlag('requested-metrics', 'requested_metrics'),
+      numberFlag('ttl-seconds', 'ttl_seconds'),
+      stringFlag('run-id', 'run_id'),
+      stringFlag('gate-token', 'gate_token'),
+      stringFlag('batch-id', 'batch_id'),
+      jsonFileFlag('upstream-ref-file', 'upstream_ref'),
+      stringFlag('dka-entry-versions', 'dka_entry_versions'),
+      stringFlag('skill-version', 'skill_version'),
+      booleanFlag('include-delivery-pack', 'include_delivery_pack'),
+    ],
+  },
+  {
+    group: 'recall',
+    command: 'review',
+    tool: 'ao_recall_review_batch',
+    summary: '已完成老客召回次月复盘与增量评估。',
+    flags: [
+      stringFlag('batch-id', 'batch_id'),
+      stringFlag('review-snapshot-id', 'review_snapshot_id'),
+      listFlag('requested-metrics', 'requested_metrics'),
+      booleanFlag('include-delivery-pack', 'include_delivery_pack'),
+      jsonFileFlag('upstream-ref-file', 'upstream_ref'),
+    ],
+  },
+];
+
 /** 15 条命令的单一真源：上游 7 + 运行态 8，顺序与规格 §2.3 矩阵一致。 */
 export const CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ...UPSTREAM_COMMAND_SEEDS.map((seed) =>
@@ -318,7 +431,23 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ),
 ]);
 
+/** 7 条召回试点 CLI 命令（上游 +2 / 运行态 +5，无审批动作）。 */
+export const RECALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
+  ...RECALL_UPSTREAM_COMMAND_SEEDS.map((seed) =>
+    buildCommand('upstream', seed, RECALL_UPSTREAM_SCHEMA_BY_NAME[seed.tool]!.inputSchema),
+  ),
+  ...RECALL_RUNTIME_COMMAND_SEEDS.map((seed) =>
+    buildCommand('runtime', seed, RECALL_RUNTIME_SCHEMA_BY_NAME[seed.tool]!.inputSchema),
+  ),
+]);
+
+/** 全量 22 条 CLI 命令（15 基础 + 7 召回试点）。 */
+export const ALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
+  ...CLI_COMMANDS,
+  ...RECALL_CLI_COMMANDS,
+]);
+
 /** 按 `<group> <command>` 查命令；未命中返回 `undefined`（由 CLI 层报参数错误）。 */
 export function findCliCommand(group: string, command: string): CliCommandSpec | undefined {
-  return CLI_COMMANDS.find((spec) => spec.group === group && spec.command === command);
+  return ALL_CLI_COMMANDS.find((spec) => spec.group === group && spec.command === command);
 }

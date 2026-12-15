@@ -17,7 +17,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import type { M7ExternalPortraitProvider, RuntimeStore } from '@ao/core';
+import { RUNTIME_DB_PATH_ENV, openRecallStore } from '@ao/core';
+import type { M7ExternalPortraitProvider, RecallStore, RuntimeStore } from '@ao/core';
 import {
   TOOL_INTERNAL_ERROR_CODE,
   UpstreamReadonlyError,
@@ -28,6 +29,7 @@ import {
   openSharedRuntimeStore,
 } from '@ao/mcp';
 import type {
+  RecallBundleSource,
   RuntimeBundleSource,
   RuntimeIdGenerators,
   RuntimeToolContext,
@@ -35,7 +37,7 @@ import type {
   ToolDefinition,
   ToolInvocationResult,
 } from '@ao/mcp';
-import { CLI_COMMANDS, findCliCommand } from './commands.js';
+import { ALL_CLI_COMMANDS, findCliCommand } from './commands.js';
 import type { CliCommandSpec, CliFlagSpec } from './commands.js';
 
 /** 成功退出码。 */
@@ -57,6 +59,7 @@ export interface CliRuntimeOverrides {
   readonly traceability?: RuntimeTraceabilityOptions;
   readonly externalModel?: M7ExternalPortraitProvider;
   readonly bundleSource?: RuntimeBundleSource;
+  readonly recallBundleSource?: RecallBundleSource;
 }
 
 /** CLI 运行环境：全部经注入，不直接读 `process`。 */
@@ -77,7 +80,7 @@ type ParseOutcome = ParsedCommandLine | { readonly error: string };
 type Conversion = { readonly value: unknown } | { readonly error: string };
 
 function availableCommands(): string {
-  return CLI_COMMANDS.map((spec) => `${spec.group} ${spec.command}`).join('、');
+  return ALL_CLI_COMMANDS.map((spec) => `${spec.group} ${spec.command}`).join('、');
 }
 
 function flagForArg(spec: CliCommandSpec, arg: string): string {
@@ -179,12 +182,16 @@ async function invokeTool(
 ): Promise<ToolInvocationResult> {
   if (spec.server === 'upstream') {
     const provider = createUpstreamReadonlyProviderFromEnv(io.env);
-    return await findTool(createUpstreamTools(provider), spec.tool).handler(args);
+    return await findTool(
+      createUpstreamTools(provider, { includeRecall: true, env: io.env }),
+      spec.tool,
+    ).handler(args);
   }
 
   const overrides = io.runtime ?? {};
   // 惰性打开唯一共享库；一次性进程语义：命令结束即关闭（含失败路径）。
   const storeHolder: { current: RuntimeStore | null } = { current: null };
+  const recallStoreHolder: { current: RecallStore | null } = { current: null };
   try {
     const context: RuntimeToolContext = {
       bundleSource: overrides.bundleSource ?? createSyntheticRuntimeBundleSource(),
@@ -197,9 +204,21 @@ async function invokeTool(
       ...(overrides.externalModel === undefined ? {} : { externalModel: overrides.externalModel }),
       ...(overrides.idGenerators === undefined ? {} : { idGenerators: overrides.idGenerators }),
     };
-    return await findTool(createRuntimeTools(context), spec.tool).handler(args);
+    const tools = createRuntimeTools(context, {
+      includeRecall: true,
+      getRecallStore: () => {
+        recallStoreHolder.current ??= openRecallStore(io.env[RUNTIME_DB_PATH_ENV]);
+        return recallStoreHolder.current;
+      },
+      ...(overrides.recallBundleSource === undefined
+        ? {}
+        : { recallBundleSource: overrides.recallBundleSource }),
+      env: io.env,
+    });
+    return await findTool(tools, spec.tool).handler(args);
   } finally {
     storeHolder.current?.close();
+    recallStoreHolder.current?.close();
   }
 }
 

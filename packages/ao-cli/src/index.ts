@@ -9,7 +9,7 @@ export type {
   CliRuntimeOverrides,
   CliTextSink,
 } from './cli.js';
-export { CLI_COMMANDS, findCliCommand } from './commands.js';
+export { ALL_CLI_COMMANDS, CLI_COMMANDS, RECALL_CLI_COMMANDS, findCliCommand } from './commands.js';
 export type {
   CliCommandSpec,
   CliFlagKind,

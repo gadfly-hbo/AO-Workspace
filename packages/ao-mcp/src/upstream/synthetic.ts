@@ -32,7 +32,8 @@ import {
   STORE_STOCK_SNAPSHOTS,
 } from './data/index.js';
 import { SYNTHETIC_DDA_CONTRACT, validateDdaContract } from './contract.js';
-import { CHANNEL_CODES, SHACL_SHAPE_IDS } from './provider.js';
+import { validateRecallShacl } from './doa-recall-shacl.js';
+import { ALL_SHACL_SHAPE_IDS, CHANNEL_CODES, RECALL_SHACL_SHAPE_IDS } from './provider.js';
 import { UpstreamReadonlyError, assertReadOnly, assertReadableTable } from './security.js';
 import type { ShaclFieldSpec, ShaclShapeSpec, SyntheticTaggedPortrait } from './data/index.js';
 import type { UpstreamAccessIntent } from './security.js';
@@ -52,6 +53,8 @@ import type {
   PortraitPlatform,
   ProductFabeAndOpsOutput,
   ProductFabeQuery,
+  RecallShaclShapeId,
+  ShaclShapeId,
   ShaclValidationOutput,
   ShaclValidationQuery,
   ShaclViolation,
@@ -64,6 +67,8 @@ import type {
 export interface SyntheticUpstreamProviderOptions {
   /** 可注入已校验的 DDA 契约摘要；缺省时由内置合成契约样本派生（spec §5.3）。 */
   readonly contract?: DdaContractSummary;
+  /** 可注入环境变量（用于读取可选 DOA_ROOT）。 */
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 type ViewMode = 'seed' | 'sensitive';
@@ -140,6 +145,9 @@ function guardContractSummary(summary: DdaContractSummary): DdaContractSummary {
     assets: Object.freeze(assets),
     incremental_gaps: Object.freeze([...summary.incremental_gaps]),
     non_public_tables: Object.freeze([...summary.non_public_tables]),
+    ...(summary.declared_gaps === undefined
+      ? {}
+      : { declared_gaps: Object.freeze([...summary.declared_gaps]) }),
   });
 }
 
@@ -506,9 +514,9 @@ export function createSyntheticUpstreamProvider(
 
     validateShacl(query: ShaclValidationQuery): ShaclValidationOutput {
       guardReadOnlyIntent(query);
-      if (!SHACL_SHAPE_IDS.includes(query.shape_id)) {
+      if (!(ALL_SHACL_SHAPE_IDS as readonly string[]).includes(query.shape_id)) {
         throw inputError(
-          `shape_id 必须是 ${SHACL_SHAPE_IDS.join(' / ')} 之一；实际收到 ${JSON.stringify(
+          `shape_id 必须是 ${ALL_SHACL_SHAPE_IDS.join(' / ')} 之一；实际收到 ${JSON.stringify(
             query.shape_id,
           )}`,
         );
@@ -516,7 +524,14 @@ export function createSyntheticUpstreamProvider(
       if (!isRecord(query.payload)) {
         throw inputError('payload 必须是 JSON 对象（DOA 形状校验的输入）');
       }
-      const shape = DOA_SHACL_SHAPES[query.shape_id];
+      if ((RECALL_SHACL_SHAPE_IDS as readonly string[]).includes(query.shape_id)) {
+        return validateRecallShacl(
+          query.shape_id as RecallShaclShapeId,
+          query.payload,
+          options.env === undefined ? {} : { env: options.env },
+        );
+      }
+      const shape = DOA_SHACL_SHAPES[query.shape_id as ShaclShapeId];
       const violations = collectShaclViolations(shape, query.payload);
       return deepFreeze({
         conforms: violations.length === 0,

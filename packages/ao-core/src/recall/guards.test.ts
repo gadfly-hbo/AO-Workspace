@@ -55,14 +55,19 @@ describe('召回 8 类 Fail-Closed 门禁与边界校验（guards）', () => {
       }
     }
 
-    // DOA §6 已知取舍：纯小数不做手机号判定
+    // DOA §6 已知取舍：纯小数不做手机号判定；含十六进制字母的 64 位 SHA256 摘要不误判为手机号
     expect(() =>
       assertNoPiiPayload({
         rate_str: '0.13800138000',
         rate_num: 0.13800138000,
         member_key: 'mk_' + 'a'.repeat(64),
+        sha256_with_phone_digits: 'a13800138000' + 'b'.repeat(52),
       }),
     ).not.toThrow();
+
+    // 非合法 SHA256（如含非 hex 字母 z 或长度不足 64）仍必须按手机号拦截
+    expect(() => assertNoPiiPayload('13800138000' + 'z'.repeat(53))).toThrow();
+    expect(() => assertNoPiiPayload('a13800138000b')).toThrow();
   });
 
   it('CAPABILITY_GAP_BLOCKED：请求金额、客单价、退款、发券 ROI 时拦截并列出缺口', () => {

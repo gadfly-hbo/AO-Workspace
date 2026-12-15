@@ -10,10 +10,12 @@
  * - `env` 缺省读取 `process.env`（AO-P2-03：路径只经环境变量注入，源码无硬编码本机路径）。
  */
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { M7ExternalPortraitProvider, RuntimeStore } from '@ao/core';
+import { RUNTIME_DB_PATH_ENV, openRecallStore } from '@ao/core';
+import type { M7ExternalPortraitProvider, RecallStore, RuntimeStore } from '@ao/core';
 import { createMcpServer } from '../server.js';
 import { createSyntheticRuntimeBundleSource } from './bundles.js';
 import type { RuntimeBundleSource } from './bundles.js';
+import type { RecallBundleSource } from './recall-bundles.js';
 import { openSharedRuntimeStore } from './deps.js';
 import type {
   RuntimeIdGenerators,
@@ -46,6 +48,10 @@ export interface AoRuntimeServerOptions {
   readonly idGenerators?: RuntimeIdGenerators;
   /** 覆盖溯源输入（默认合成契约 / 快照标识）。 */
   readonly traceability?: RuntimeTraceabilityOptions;
+  /** 是否注册 5 个召回运行态工具（默认 false 不扰动 M1–M7 / ao-host）。 */
+  readonly includeRecall?: boolean;
+  /** 召回合成输入束（可选覆盖）。 */
+  readonly recallBundleSource?: RecallBundleSource;
 }
 
 export interface AoRuntimeServer {
@@ -63,6 +69,7 @@ export function createAoRuntimeServer(
 ): AoRuntimeServer {
   const env: RuntimeStoreEnv = options.env ?? process.env;
   let store: RuntimeStore | null = null;
+  let recallStore: RecallStore | null = null;
   let closed = false;
 
   const getStore = (): RuntimeStore => {
@@ -70,6 +77,13 @@ export function createAoRuntimeServer(
       store = openSharedRuntimeStore(env);
     }
     return store;
+  };
+
+  const getRecallStore = (): RecallStore => {
+    if (recallStore === null) {
+      recallStore = openRecallStore(env[RUNTIME_DB_PATH_ENV]);
+    }
+    return recallStore;
   };
 
   const context: RuntimeToolContext = {
@@ -85,7 +99,14 @@ export function createAoRuntimeServer(
     name: AO_RUNTIME_MCP_SERVER_NAME,
     version: AO_RUNTIME_MCP_SERVER_VERSION,
     instructions: AO_RUNTIME_INSTRUCTIONS,
-    tools: createRuntimeTools(context),
+    tools: createRuntimeTools(context, {
+      ...(options.includeRecall === undefined ? {} : { includeRecall: options.includeRecall }),
+      getRecallStore,
+      ...(options.recallBundleSource === undefined
+        ? {}
+        : { recallBundleSource: options.recallBundleSource }),
+      env,
+    }),
   });
 
   const close = async (): Promise<void> => {
@@ -95,8 +116,11 @@ export function createAoRuntimeServer(
       await server.close();
     } finally {
       const current = store;
+      const currentRecall = recallStore;
       store = null;
+      recallStore = null;
       current?.close();
+      currentRecall?.close();
     }
   };
 

@@ -20,21 +20,34 @@ class ContractCompatibilityError(ValueError):
     """DDA 契约不满足 AO 的最低消费要求。"""
 
 
+def _parse_semver(version: Any) -> tuple[int, int, int]:
+    if not isinstance(version, str) or not version.strip():
+        raise ContractCompatibilityError("契约版本格式无效")
+    parts = version.strip().split(".")
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        raise ContractCompatibilityError("契约版本格式无效")
+    return int(parts[0]), int(parts[1]), int(parts[2])
+
+
 def verify_consumer_contract(
     contract: dict[str, Any],
     consumption: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     consumption = consumption or load_consumption()
     required_assets = set(consumption["required_assets"])
+    required_gaps = set(consumption.get("required_declared_gaps", []))
+    forbidden_public_tables = set(consumption.get("forbidden_public_tables", []))
     supported_major = int(consumption["supported_major"])
     if contract.get("contract_id") != consumption["contract_id"]:
         raise ContractCompatibilityError("契约 ID 不兼容")
-    try:
-        major = int(str(contract.get("version", "")).split(".", 1)[0])
-    except ValueError as exc:
-        raise ContractCompatibilityError("契约版本格式无效") from exc
-    if major != supported_major:
-        raise ContractCompatibilityError(f"AO 支持主版本 {supported_major}，实际为 {major}")
+    semver = _parse_semver(contract.get("version"))
+    if semver[0] != supported_major:
+        raise ContractCompatibilityError(f"AO 支持主版本 {supported_major}，实际为 {semver[0]}")
+    min_version = consumption.get("min_version")
+    if min_version is not None and semver < _parse_semver(min_version):
+        raise ContractCompatibilityError(
+            f"契约版本 {contract.get('version')} 低于消费方最低要求 {min_version}"
+        )
     if contract.get("status") != "active":
         raise ContractCompatibilityError("契约不是 active 状态")
     if contract.get("access", {}).get("read_only") is not True:
@@ -54,8 +67,21 @@ def verify_consumer_contract(
         raise ContractCompatibilityError(f"缺少 AO 必需资产：{missing}")
     if any(str(table).startswith(("ods_", "meta_")) for table in tables):
         raise ContractCompatibilityError("AO 不消费 ODS 或接入元数据表")
+    forbidden_exposed = sorted(set(tables) & forbidden_public_tables)
+    if forbidden_exposed:
+        raise ContractCompatibilityError(f"禁止进入公开资产的表暴露在契约中：{forbidden_exposed}")
     if set(tables) & set(contract.get("non_public_tables", [])):
         raise ContractCompatibilityError("公共资产与非公开表存在交集")
+
+    declared_gaps_raw = contract.get("declared_gaps")
+    if required_gaps:
+        if not isinstance(declared_gaps_raw, list) or any(
+            not isinstance(item, str) or not item for item in declared_gaps_raw
+        ):
+            raise ContractCompatibilityError("契约缺少有效的 declared_gaps 清单")
+        missing_gaps = sorted(required_gaps - set(declared_gaps_raw))
+        if missing_gaps:
+            raise ContractCompatibilityError(f"契约 declared_gaps 缺少必需缺口声明：{missing_gaps}")
 
     return {
         "result": "PASS",
@@ -63,6 +89,7 @@ def verify_consumer_contract(
         "contract_version": contract["version"],
         "consumption_version": consumption["consumption_version"],
         "required_assets": sorted(required_assets),
+        "required_declared_gaps": sorted(required_gaps),
         "available_assets": len(asset_ids),
         "dependency": "contract-file-only",
     }
