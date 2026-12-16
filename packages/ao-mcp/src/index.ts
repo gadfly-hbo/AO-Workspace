@@ -142,6 +142,22 @@ export type {
 } from './runtime/recall-delivery.js';
 export { createRecallRuntimeTools } from './runtime/recall-tools.js';
 export type { RecallRuntimeToolsContext } from './runtime/recall-tools.js';
+export {
+  AO_DUCKDB_PYTHON_ENV,
+  AO_RECALL_SNAPSHOTS_DIR_ENV,
+  createParquetRecallAdapter,
+  readSnapshotManifest,
+  resolveSnapshotsDir,
+} from './runtime/recall-parquet-adapter.js';
+export type {
+  AdapterAnomalyCandidatesData,
+  AdapterDormantPoolData,
+  AdapterOriginMatrixData,
+  DuckDbOperation,
+  DuckDbQueryRequest,
+  RecallParquetAdapter,
+  SnapshotManifestMetadata,
+} from './runtime/recall-parquet-adapter.js';
 
 // --- DDA 契约加载与本地校验（`DDA_CONTRACT_PATH`） ---
 export {
