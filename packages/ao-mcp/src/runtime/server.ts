@@ -16,6 +16,7 @@ import { createMcpServer } from '../server.js';
 import { createSyntheticRuntimeBundleSource } from './bundles.js';
 import type { RuntimeBundleSource } from './bundles.js';
 import type { RecallBundleSource } from './recall-bundles.js';
+import type { RecallParquetAdapter } from './recall-parquet-adapter.js';
 import { openSharedRuntimeStore } from './deps.js';
 import type {
   RuntimeIdGenerators,
@@ -52,6 +53,8 @@ export interface AoRuntimeServerOptions {
   readonly includeRecall?: boolean;
   /** 召回合成输入束（可选覆盖）。 */
   readonly recallBundleSource?: RecallBundleSource;
+  /** 真实 DDA Parquet 只读适配器（R5 / Issue #39 可选注入）。 */
+  readonly recallAdapter?: RecallParquetAdapter;
 }
 
 export interface AoRuntimeServer {
@@ -105,6 +108,7 @@ export function createAoRuntimeServer(
       ...(options.recallBundleSource === undefined
         ? {}
         : { recallBundleSource: options.recallBundleSource }),
+      ...(options.recallAdapter === undefined ? {} : { recallAdapter: options.recallAdapter }),
       env,
     }),
   });

@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   RECALL_EXPORT_DIR_ENV,
   RecallKernelError,
@@ -68,37 +69,54 @@ export interface DeliveryPackResult {
   readonly manifest_sha256: string;
 }
 
-function isSameOrParentDir(a: string, b: string): boolean {
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+
+export function isSameOrParentDir(a: string, b: string): boolean {
   const normA = a.endsWith('/') ? a : `${a}/`;
   const normB = b.endsWith('/') ? b : `${b}/`;
   return a === b || normB.startsWith(normA) || normA.startsWith(normB);
 }
 
-function expandHomeDir(raw: string, home: string = osHomedir()): string {
+export function isInsideDir(parentDir: string, childPath: string): boolean {
+  const normParent = parentDir.endsWith('/') ? parentDir : `${parentDir}/`;
+  const normChild = childPath.endsWith('/') ? childPath : `${childPath}/`;
+  return childPath === parentDir || normChild.startsWith(normParent);
+}
+
+export function expandHomeDir(raw: string, home: string = osHomedir()): string {
   const trimmed = raw.trim();
   if (trimmed === '~') return home;
   if (trimmed.startsWith('~/')) return join(home, trimmed.slice(2));
   return trimmed;
 }
 
-function safeRealpath(target: string): string {
+export function safeRealpath(target: string): string {
   const abs = resolve(target);
   if (existsSync(abs)) {
     return realpathSync.native(abs);
   }
-  const parent = dirname(abs);
-  if (parent !== abs && existsSync(parent)) {
-    return join(realpathSync.native(parent), abs.slice(parent.length + (parent.endsWith('/') ? 0 : 1)));
+  const missingParts: string[] = [];
+  let cur = abs;
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) {
+      return abs;
+    }
+    const base = cur.slice(parent.length + (parent.endsWith('/') ? 0 : 1));
+    missingParts.unshift(base);
+    cur = parent;
   }
-  return abs;
+  return join(realpathSync.native(cur), ...missingParts);
 }
 
-function findGitRepoRoots(startDirs: readonly string[]): string[] {
+export function findAoRepoRoots(
+  startDirs: readonly string[] = [MODULE_DIR, process.cwd()],
+): string[] {
   const roots = new Set<string>();
   for (const start of startDirs) {
     let cur = safeRealpath(start);
     while (true) {
-      if (existsSync(join(cur, '.git'))) {
+      if (existsSync(join(cur, '.git')) || existsSync(join(cur, 'pnpm-workspace.yaml'))) {
         roots.add(cur);
       }
       const parent = dirname(cur);
@@ -110,10 +128,9 @@ function findGitRepoRoots(startDirs: readonly string[]): string[] {
 }
 
 function assertOutsideRepoRoots(absPath: string): void {
-  const roots = findGitRepoRoots([dirname(resolve('.')), process.cwd()]);
-  const checkRoots = roots.length > 0 ? roots : [realpathSync.native(process.cwd())];
+  const checkRoots = findAoRepoRoots();
   for (const root of checkRoots) {
-    if (isSameOrParentDir(root, absPath)) {
+    if (isInsideDir(root, absPath)) {
       throw new RecallKernelError(
         'EXPORT_PATH_INVALID',
         `${AO_RECALL_DELIVERY_DIR_ENV} 不得位于代码仓库目录内：${absPath}`,

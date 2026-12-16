@@ -9,6 +9,10 @@ import { deepFreeze } from '../schemas/upstream.js';
 import type { ToolDefinition, ToolHandler, ToolInvocationResult } from '../server.js';
 import { DKA_ROOT_ENV, loadDkaRecallRules } from './dka-recall-loader.js';
 import type { DkaRecallTopic } from './dka-recall-loader.js';
+import {
+  createParquetRecallAdapter,
+  resolveSnapshotsDir,
+} from '../runtime/recall-parquet-adapter.js';
 import type { DdaContractSummary, UpstreamReadonlyProvider } from './provider.js';
 import { UpstreamReadonlyError, assertReadOnly } from './security.js';
 import type { UpstreamAccessIntent } from './security.js';
@@ -47,6 +51,7 @@ function invokeUpstream(fn: () => unknown): ToolInvocationResult {
 function getMemberSnapshotMeta(
   args: Readonly<Record<string, unknown>>,
   contract: DdaContractSummary,
+  env: Readonly<Record<string, string | undefined>>,
 ): Record<string, unknown> {
   assertReadOnly(args as UpstreamAccessIntent);
   const rawSnapshotId = args['snapshot_id'];
@@ -62,6 +67,55 @@ function getMemberSnapshotMeta(
     contract.assets.some((asset) => asset.asset_id === id),
   );
   const isRealDda11 = presentRecallAssets.length === REQUIRED_RECALL_ASSETS.length;
+  const declaredGaps =
+    contract.declared_gaps && contract.declared_gaps.length > 0
+      ? [...contract.declared_gaps]
+      : [...DEFAULT_DECLARED_GAPS];
+
+  let snapshotsDir: string | null = null;
+  try {
+    snapshotsDir = resolveSnapshotsDir(env);
+  } catch (err) {
+    throw new UpstreamReadonlyError(
+      'UPSTREAM_INPUT_INVALID',
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  if (snapshotsDir !== null) {
+    const adapter = createParquetRecallAdapter({ snapshotsDir });
+    const targetId =
+      typeof rawSnapshotId === 'string' ? rawSnapshotId.trim() : adapter.resolveLatestSnapshotId();
+    if (targetId === null || !adapter.hasSnapshot(targetId)) {
+      throw new UpstreamReadonlyError(
+        'UPSTREAM_ENTITY_NOT_FOUND',
+        `未找到快照元数据：${String(targetId ?? '')}`,
+      );
+    }
+    try {
+      const meta = adapter.readManifest(targetId);
+      return deepFreeze({
+        contract_id: contract.contract_id,
+        dda_contract_version: meta.snapshot.dda_contract_version,
+        declared_gaps: declaredGaps,
+        read_only: true as const,
+        snapshot_id: meta.snapshot.snapshot_id,
+        published: meta.snapshot.published,
+        quality_passed: meta.snapshot.quality_passed,
+        coverage_min_month: meta.snapshot.coverage_min_month,
+        coverage_max_month: meta.snapshot.coverage_max_month,
+        assets_present: isRealDda11 ? presentRecallAssets : [...REQUIRED_RECALL_ASSETS],
+        source: 'real' as const,
+        ...(includeQualityDetail ? { quality_detail: meta.qualityDetail } : {}),
+      });
+    } catch (err) {
+      throw new UpstreamReadonlyError(
+        'UPSTREAM_INPUT_INVALID',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+
   const snapshotId =
     typeof rawSnapshotId === 'string'
       ? rawSnapshotId.trim()
@@ -83,10 +137,6 @@ function getMemberSnapshotMeta(
   }
 
   const badSnapshot = snapshotId === 'SNAP-SYN-RECALL-BAD';
-  const declaredGaps =
-    contract.declared_gaps && contract.declared_gaps.length > 0
-      ? [...contract.declared_gaps]
-      : [...DEFAULT_DECLARED_GAPS];
 
   return deepFreeze({
     contract_id: contract.contract_id,
@@ -135,7 +185,7 @@ export function createRecallUpstreamTools(
 ): readonly ToolDefinition[] {
   const handlers: Readonly<Record<RecallUpstreamToolName, ToolHandler>> = Object.freeze({
     dda_get_member_snapshot_meta: (args) =>
-      invokeUpstream(() => getMemberSnapshotMeta(isRecord(args) ? args : {}, provider.contract)),
+      invokeUpstream(() => getMemberSnapshotMeta(isRecord(args) ? args : {}, provider.contract, env)),
     dka_get_recall_rules: (args) =>
       invokeUpstream(() => getDkaRecallRules(isRecord(args) ? args : {}, env)),
   });

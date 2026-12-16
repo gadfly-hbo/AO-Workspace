@@ -53,6 +53,7 @@ import type { RuntimeToolName } from '../schemas/runtime.js';
 import type { ToolDefinition, ToolHandler, ToolInvocationResult } from '../server.js';
 import type { RuntimeBundleSource } from './bundles.js';
 import type { RecallBundleSource } from './recall-bundles.js';
+import type { RecallParquetAdapter } from './recall-parquet-adapter.js';
 import { createRecallRuntimeTools } from './recall-tools.js';
 import {
   buildRuntimeTraceability,
@@ -345,6 +346,7 @@ export interface CreateRuntimeToolsOptions {
   readonly includeRecall?: boolean;
   readonly getRecallStore?: () => RecallStore;
   readonly recallBundleSource?: RecallBundleSource;
+  readonly recallAdapter?: RecallParquetAdapter;
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -381,6 +383,7 @@ export function createRuntimeTools(
     ...(options.recallBundleSource === undefined
       ? {}
       : { recallBundleSource: options.recallBundleSource }),
+    ...(options.recallAdapter === undefined ? {} : { recallAdapter: options.recallAdapter }),
     ...(options.env === undefined ? {} : { env: options.env }),
   });
   return Object.freeze([...baseTools, ...recallTools]);

@@ -21,6 +21,7 @@ import {
   issueRecallBatch,
   previewRecallBatch,
   reviewRecallBatch,
+  shiftMonth,
   successEnvelope,
 } from '@ao/core';
 import type {
@@ -44,12 +45,20 @@ import {
   createSyntheticRecallBundleSource,
 } from './recall-bundles.js';
 import type { RecallBundleSource } from './recall-bundles.js';
+import {
+  AO_DUCKDB_PYTHON_ENV,
+  buildEnvelopeFromAdapterData,
+  createParquetRecallAdapter,
+  resolveSnapshotsDir,
+} from './recall-parquet-adapter.js';
+import type { RecallParquetAdapter } from './recall-parquet-adapter.js';
 import type { RuntimeToolContext } from './tools.js';
 
 export interface RecallRuntimeToolsContext {
   readonly runtimeContext: RuntimeToolContext;
   readonly getRecallStore: () => RecallStore;
   readonly recallBundleSource?: RecallBundleSource;
+  readonly recallAdapter?: RecallParquetAdapter;
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -225,13 +234,35 @@ export function createRecallRuntimeTools(
   };
   const nowOpts = ctx.runtimeContext.now === undefined ? {} : { now: ctx.runtimeContext.now };
   const env = ctx.env ?? {};
+  let lazyAdapter: RecallParquetAdapter | null | undefined;
+  const getParquetAdapter = (): RecallParquetAdapter | null => {
+    if (ctx.recallAdapter !== undefined) return ctx.recallAdapter;
+    if (lazyAdapter !== undefined) return lazyAdapter;
+    const snapshotsDir = resolveSnapshotsDir(env);
+    if (snapshotsDir === null) {
+      lazyAdapter = null;
+      return null;
+    }
+    const pyBin = env[AO_DUCKDB_PYTHON_ENV];
+    lazyAdapter = createParquetRecallAdapter({
+      snapshotsDir,
+      ...(pyBin ? { pythonBin: pyBin } : {}),
+    });
+    return lazyAdapter;
+  };
+
+  const shouldUseAdapterForSnapshot = (snapshotId: string): RecallParquetAdapter | null => {
+    const adapter = getParquetAdapter();
+    if (adapter === null) return null;
+    if (adapter.hasSnapshot(snapshotId)) return adapter;
+    if (bundles.getSnapshotBundle(snapshotId) !== null) return null;
+    return adapter;
+  };
 
   const handlers: Readonly<Record<RecallRuntimeToolName, ToolHandler>> = Object.freeze({
     ao_recall_origin_matrix: (args: ToolArgs) =>
       invokeRecall(() => {
         const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
-        const bundle = bundles.getSnapshotBundle(snapshotId);
-        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
         const startMode = args['start_mode'];
         if (startMode !== 'fixed' && startMode !== 'rolling') {
           invalid('start_mode 必须是 fixed 或 rolling');
@@ -242,6 +273,32 @@ export function createRecallRuntimeTools(
         }
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
         const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
+
+        const adapter = shouldUseAdapterForSnapshot(snapshotId);
+        if (adapter !== null) {
+          if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
+          const excluded = [...ctx.getRecallStore().getExcludedMemberKeys()];
+          const data = adapter.queryOriginMatrix({
+            snapshotId,
+            startMode,
+            ...(typeof args['start_month'] === 'string' ? { startMonth: args['start_month'].trim() } : {}),
+            ...(typeof args['rolling_months'] === 'number' ? { rollingMonths: args['rolling_months'] } : {}),
+            analysisMonths,
+            ...(storeCodes === undefined ? {} : { storeCodes }),
+            ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
+            excludedMemberKeys: excluded,
+          });
+          return envelopeOutput(
+            buildEnvelopeFromAdapterData(
+              data,
+              { ...traceabilityInput, dda_snapshot_id: snapshotId },
+              ctx.runtimeContext.now,
+            ),
+          );
+        }
+
+        const bundle = bundles.getSnapshotBundle(snapshotId);
+        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
         const envResult = buildOriginMatrix(
           {
             snapshot: bundle.snapshot,
@@ -286,12 +343,41 @@ export function createRecallRuntimeTools(
     ao_recall_dormant_pool: (args: ToolArgs) =>
       invokeRecall(() => {
         const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
-        const bundle = bundles.getSnapshotBundle(snapshotId);
-        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
         const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
         const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
         const store = ctx.getRecallStore();
+
+        const adapter = shouldUseAdapterForSnapshot(snapshotId);
+        if (adapter !== null) {
+          if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
+          const rulingMap = store.getEffectiveAnomalyStatusMap();
+          const confirmedOrExcluded = [...rulingMap.entries()]
+            .filter(([, status]) => status !== 'revoked')
+            .map(([k]) => k);
+          const data = adapter.queryDormantPool({
+            snapshotId,
+            statMonth,
+            ...(storeCodes === undefined ? {} : { storeCodes }),
+            ...(typeof args['exclude_unconfirmed_candidates'] === 'boolean'
+              ? { excludeUnconfirmedCandidates: args['exclude_unconfirmed_candidates'] }
+              : {}),
+            ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
+            excludedMemberKeys: [...store.getExcludedMemberKeys()],
+            anomalyThreshold: store.getAnomalyThreshold(),
+            confirmedOrExcludedAnomalyKeys: confirmedOrExcluded,
+          });
+          return envelopeOutput(
+            buildEnvelopeFromAdapterData(
+              data,
+              { ...traceabilityInput, dda_snapshot_id: snapshotId },
+              ctx.runtimeContext.now,
+            ),
+          );
+        }
+
+        const bundle = bundles.getSnapshotBundle(snapshotId);
+        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
         const envResult = buildDormantPool(
           {
             snapshot: bundle.snapshot,
@@ -360,12 +446,41 @@ export function createRecallRuntimeTools(
           invalid('ao_recall_anomaly_review 一期仅允许 action="list"（严禁确认/保留/撤销/修改阈值）');
         }
         const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
-        const bundle = bundles.getSnapshotBundle(snapshotId);
-        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
-        assertSnapshotQuality(bundle.snapshot);
         const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
         const store = ctx.getRecallStore();
+
+        const adapter = shouldUseAdapterForSnapshot(snapshotId);
+        if (adapter !== null) {
+          if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
+          const meta = adapter.readManifest(snapshotId);
+          const data = adapter.queryAnomalyCandidates({
+            snapshotId,
+            statMonth,
+            ...(storeCodes === undefined ? {} : { storeCodes }),
+            anomalyThreshold: store.getAnomalyThreshold(),
+            rulingStatuses: Object.fromEntries(store.getEffectiveAnomalyStatusMap()),
+          });
+          const sanitized = successEnvelope(
+            {
+              dda_contract_version: meta.snapshot.dda_contract_version,
+              declared_gaps: [...meta.snapshot.declared_gaps],
+              stat_month: data.stat_month,
+              ruling_mode: 'conservative_default_no_exclusion',
+              dka_default_threshold: data.dka_default_threshold,
+              active_threshold: data.active_threshold,
+              total_candidates: data.total_candidates,
+              candidates_by_store: data.candidates_by_store,
+              status_counts: data.status_counts,
+            },
+            createTraceability({ ...traceabilityInput, dda_snapshot_id: snapshotId }, nowOpts),
+          );
+          return envelopeOutput(sanitized);
+        }
+
+        const bundle = bundles.getSnapshotBundle(snapshotId);
+        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
+        assertSnapshotQuality(bundle.snapshot);
         const evalResult = evaluateAnomalyCandidates(
           {
             stat_month: statMonth,
@@ -426,21 +541,36 @@ export function createRecallRuntimeTools(
 
         if (action === 'preview') {
           const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
-          const bundle = bundles.getSnapshotBundle(snapshotId);
-          if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
           const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
           const segments = parseSegments(args['segments']);
           const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
+
+          const adapter = shouldUseAdapterForSnapshot(snapshotId);
+          let snapshotMeta;
+          let segmentMembers;
+          if (adapter !== null) {
+            if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
+            snapshotMeta = adapter.readManifest(snapshotId).snapshot;
+            segmentMembers = adapter.fetchSegmentMembers({
+              snapshotId,
+              storeCodes: [...new Set(segments.map((s) => s.store_code))],
+            });
+          } else {
+            const bundle = bundles.getSnapshotBundle(snapshotId);
+            if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
+            snapshotMeta = bundle.snapshot;
+            segmentMembers = bundle.members;
+          }
           const result = previewRecallBatch(
             {
-              snapshot: bundle.snapshot,
+              snapshot: snapshotMeta,
               stat_month: statMonth,
               ...(typeof args['seed'] === 'string' && args['seed'].trim() !== ''
                 ? { seed: args['seed'].trim() }
                 : {}),
               ...(typeof args['holdout_ratio'] === 'number' ? { holdout_ratio: args['holdout_ratio'] } : {}),
               segments,
-              members: bundle.members,
+              members: segmentMembers,
               ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
               ...(typeof args['ttl_seconds'] === 'number' ? { ttl_seconds: args['ttl_seconds'] } : {}),
             },
@@ -458,22 +588,37 @@ export function createRecallRuntimeTools(
           const runId = requireNonEmptyString(args['run_id'], 'run_id');
           const gateToken = requireNonEmptyString(args['gate_token'], 'gate_token');
           const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
-          const bundle = bundles.getSnapshotBundle(snapshotId);
-          if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
           const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
           const seed = requireNonEmptyString(args['seed'], 'seed');
           const segments = parseSegments(args['segments']);
           const upstreamRef = parseUpstreamRef(args['upstream_ref']);
+
+          const adapter = shouldUseAdapterForSnapshot(snapshotId);
+          let snapshotMeta;
+          let segmentMembers;
+          if (adapter !== null) {
+            if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
+            snapshotMeta = adapter.readManifest(snapshotId).snapshot;
+            segmentMembers = adapter.fetchSegmentMembers({
+              snapshotId,
+              storeCodes: [...new Set(segments.map((s) => s.store_code))],
+            });
+          } else {
+            const bundle = bundles.getSnapshotBundle(snapshotId);
+            if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
+            snapshotMeta = bundle.snapshot;
+            segmentMembers = bundle.members;
+          }
           const result = issueRecallBatch(
             {
               run_id: runId,
               gate_token: gateToken,
-              snapshot: bundle.snapshot,
+              snapshot: snapshotMeta,
               stat_month: statMonth,
               seed,
               ...(typeof args['holdout_ratio'] === 'number' ? { holdout_ratio: args['holdout_ratio'] } : {}),
               segments,
-              members: bundle.members,
+              members: segmentMembers,
               ...(upstreamRef === undefined ? {} : { upstream_ref: upstreamRef }),
             },
             {
@@ -595,24 +740,56 @@ export function createRecallRuntimeTools(
         const batchId = requireNonEmptyString(args['batch_id'], 'batch_id');
         const reviewSnapshotId = requireNonEmptyString(args['review_snapshot_id'], 'review_snapshot_id');
         const upstreamRef = parseUpstreamRef(args['upstream_ref']);
-        const reviewBundle = bundles.getSnapshotBundle(reviewSnapshotId);
-        if (reviewBundle === null) notFound(`未找到复盘快照：${reviewSnapshotId}`);
         const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
 
         const store = ctx.getRecallStore();
         const batch = store.getBatch(batchId);
         if (batch === null) notFound(`未找到召回批次：${batchId}`);
 
-        const strataOutcomes = buildStrataOutcomesForReview(
-          batch.strata,
-          reviewSnapshotId,
-          bundles,
-        );
+        const adapter = shouldUseAdapterForSnapshot(reviewSnapshotId);
+        let reviewSnapshotMeta;
+        let strataOutcomes;
+        if (adapter !== null) {
+          if (!adapter.hasSnapshot(reviewSnapshotId)) notFound(`未找到复盘快照：${reviewSnapshotId}`);
+          reviewSnapshotMeta = adapter.readManifest(reviewSnapshotId).snapshot;
+          const observationMonth = shiftMonth(batch.stat_month, 1);
+          strataOutcomes =
+            reviewSnapshotMeta.coverage_max_month < observationMonth
+              ? batch.strata.map((s) => ({
+                  store_code: s.store_code,
+                  bucket: s.bucket,
+                  treatment_count: s.treatment_count,
+                  control_count: s.control_count,
+                  treatment_returned: 0,
+                  control_returned: 0,
+                  historical_p0: 0.1,
+                }))
+              : adapter.queryReviewStrataOutcomes({
+                  reviewSnapshotId,
+                  issueSnapshotId: batch.snapshot_id,
+                  statMonth: batch.stat_month,
+                  observationMonth,
+                  strata: batch.strata,
+                  treatmentMemberKeys: batch.treatment_member_keys,
+                  controlMemberKeys: batch.control_member_keys,
+                  treatmentByStore: batch.treatment_by_store,
+                });
+        } else {
+          const reviewBundle = bundles.getSnapshotBundle(reviewSnapshotId);
+          if (reviewBundle === null) notFound(`未找到复盘快照：${reviewSnapshotId}`);
+          reviewSnapshotMeta = reviewBundle.snapshot;
+          strataOutcomes = buildStrataOutcomesForReview(
+            batch.strata,
+            reviewSnapshotId,
+            bundles,
+          );
+        }
+
         const result = reviewRecallBatch(
           {
             batch_id: batch.batch_id,
             issue_snapshot_id: batch.snapshot_id,
-            review_snapshot: reviewBundle.snapshot,
+            review_snapshot: reviewSnapshotMeta,
             stat_month: batch.stat_month,
             strata_outcomes: strataOutcomes,
             ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
