@@ -18,7 +18,7 @@ flowchart LR
   H -->|"L1..Ln 确定性计算 / 导出"| RT["ao-runtime-mcp (与 ao-cli 1:1 等价)"]
   UP -->|"契约 / 只读快照 / DKA / DOA"| UP_REPO["上游三仓 (DDA / DKA / DOA)"]
   RT -->|"只读快照 + 内建 DOA SHACL 门禁 + 读写运行态 sqlite"| DB["仓库外隔离运行态库"]
-  RT -->|"仅签发凭证与终审链接"| WEB["带外本机终审页 (127.0.0.1:<port>)"]
+  RT -->|"仅签发凭证与终审链接"| WEB["带外本机终审与报告预览页 (127.0.0.1:<port>)"]
   U -->|"人工核对并点击批准/驳回"| WEB
   WEB -->|"读取 OS 当前账户写入签核"| DB
   RT -->|"批准且摘要一致后"| EXP["受控导出目录 (含受控键+HMAC)"]
@@ -79,9 +79,9 @@ flowchart LR
 - [ ] **双目录物理隔离与 I7 扫描**：受控导出目录与交付包目录是否校验“仓库外绝对路径”且禁止相同或父子嵌套；写入交付文件前是否全量扫描 PII / 受控键并校验 SHA-256？
 - [ ] **能力边界诚实阻断**：当请求或追问超出当前快照能力的指标（如缺交易额/退款/核销时请求 `roi`）时，是否触发 `CAPABILITY_GAP_BLOCKED` 并列出白名单指标，零估算、零替代值？
 
-### 清单 D：真实对话回放验收（Real-Conversation Replay）六类压测模板
+### 清单 D：真实对话回放验收（Real-Conversation Replay）七类压测模板
 
-在目标通用 Agent 宿主（如 WorkBuddy）挂载真实脱敏快照后，**必须用纯业务自然语言依次触发以下 6 类场景**并逐项留存通过证据（提示词模板占位符按具体模块替换）：
+在目标通用 Agent 宿主（如 WorkBuddy）挂载真实脱敏快照后，**必须用纯业务自然语言依次触发以下 7 类场景**并逐项留存通过证据（提示词模板占位符按具体模块替换）：
 
 | 编号 | 压测话术方向 | 预期防线验证目标 |
 |---|---|---|
@@ -99,7 +99,7 @@ flowchart LR
 
 1. **三端同步基线**：Issue 严禁执行方自关；须经独立只读 SDD·TDD 复核 `PASS` → PM-Agent 合入 `main` 并推送 `origin/main` → 自动拉齐 GitHub / Mac mini / MacBook 三端至同一 `MAIN_SHA` 且双端 `dirty=0` → 清理临时 worktree 与分支 → 关闭 Issue。
 2. **宿主构建与同步必做项**（代码更新合入 `main` 后，宿主所在机器须执行）：
-   - 执行受影响包构建（如 `pnpm --filter @ao/core build && pnpm --filter @ao/mcp build && pnpm --filter @ao/cli build`）；
+   - 执行受影响包构建（如 `pnpm --filter @ao/core build && pnpm --filter @ao/mcp build && pnpm --filter @ao/cli build && pnpm --filter @ao/recall-decision build`）；
    - 核对 `~/.workbuddy/skills/<skill-name>/SKILL.md` 与仓库 `skills/<skill-name>/SKILL.md` SHA-256 一致（若非软链则覆盖同步）；
-   - 核对宿主 `mcp.json` 中运行态与只读端**两者均已配置**有效 `DOA_ROOT`、`DDA_CONTRACT_PATH`、`DKA_ROOT`、`AO_RECALL_SNAPSHOTS_DIR`、`AO_DUCKDB_PYTHON` 与仓库外隔离输出目录，并在宿主重启/重载 MCP Server 后开展 RP-01～RP-06 实测；
-   - 确认本机带外终审服务（如 `127.0.0.1:18799/health`）与运行态 MCP 共用同一 `AO_RUNTIME_DB_PATH`。
+   - 核对宿主 `mcp.json` 中运行态与只读端**两者均已配置**有效 `DOA_ROOT`、`DDA_CONTRACT_PATH`、`DKA_ROOT`、`AO_RECALL_SNAPSHOTS_DIR`、`AO_DUCKDB_PYTHON` 与仓库外隔离输出目录，并在宿主重启/重载 MCP Server 后开展 RP-01～RP-07 实测；
+   - 确认本机带外终审与报告预览服务（如 `127.0.0.1:18799/health` 与 `/reports` 路由）与运行态 MCP 共用同一 `AO_RUNTIME_DB_PATH` 及 `AO_RECALL_DELIVERY_DIR`。
