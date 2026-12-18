@@ -15,7 +15,7 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 
 ## 工具链
 
-只允许编排以下 7 个老客召回专用 MCP 工具（以及配套的只读快照/规则入口）：
+只允许编排以下 7 个老客召回专用 MCP 工具（以及配套的只读快照/规则入口），**并在需要显式复核时仅限针对召回 4 个专用 Shape 调用 `doa_validate_shacl`**（5 个 `ao_recall_*` 运行态工具与交付包导出已内置自动 DOA SHACL 门禁校验，正常返回时自动携带 `doa_validation` 留痕，含 `doa_shacl_validated`、`doa_shacl_source`: `'real' | 'synthetic'`、`doa_contract_version` 与 `doa_shapes_checked`）：
 
 1. `dda_get_member_snapshot_meta`（`upstream-readonly-mcp`）：只读获取锁定快照元数据、时间覆盖区间、质量开关与 `declared_gaps` 缺口列表。
 2. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`、R 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。
@@ -27,6 +27,7 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
    - `issue`：校验凭证并透传可选 `upstream_ref`，生成 `RC-` 草稿与本机终审链接 `decision_url`（`http://127.0.0.1:...`）；
    - `export`：仅在终审页批准后调用，生成仓库外仅含实验组（零手机号、零对照组）的导出请求文件及 `<batch_id>-report.md` / `<batch_id>-manifest.json` 交付包。
 7. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估（对比实验组与对照组回流率差值及 `p0`，锁定结果并输出复盘交付包；生成 T2 复盘交付包时传入 `include_delivery_pack: true` 与可选 `upstream_ref` 溯源至 T1）。
+8. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需对单个公开载荷显式调用 DOA SHACL 校验——**只允许传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`**，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**。
 
 ### 可选两行交接解析与参数回显确认规则
 
@@ -54,16 +55,17 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 - `PII_LEAK_BLOCKED` → `REJECT_AND_REDACT_PII`：拦截任何真实/合成 `mk_` / `SYN-` 会员键、会员明细与手机号外泄，拒绝透传并提示脱敏。
 - `REVIEW_SNAPSHOT_NOT_READY` → `WAIT_FOR_NEXT_MONTH_SNAPSHOT`：次月复盘观察快照尚未覆盖至 `T+1` 月或质量未过，必须停顿等待次月快照就绪，严禁推算回流增量。
 - `CAPABILITY_GAP_BLOCKED` → `STOP_AND_DISCLOSE_CAPABILITY_GAPS`：当用户追问交易金额、客单价、退款冲销或发券 ROI 等未覆盖缺口指标时，触发缺口门禁并明确披露当前能力缺口，绝不编造金额。
+- `DOA_SHACL_VALIDATION_FAILED`：当 `DOA_ROOT` 形状文件损坏/缺失，或运行态出参与交付清单未通过 DOA SHACL 本体校验时立即 Fail-Closed 阻断，必须停顿并如实披露违规 `shape_id` 与脱敏诊断信息（零 `member_key` / 手机号），严禁静默回退或绕过继续输出。
 
 ## 输出口径
 
 - **受控指标白名单（仅限 5 项）**：一切汇报与复盘仅使用 `member_count`、`recall_rate`、`incremental_recall_rate`、`returned_member_count`、`prior_pool_count`，严禁推算金额与 ROI。
 - **`count=0` 序列化与报告展示约定**：底层工具与交付 JSON 载荷按契约省略 `count=0` 来源列（不塞入 `0/0%` 占位）；面向运营人员的 Markdown 汇总与对话呈现层按需补显示 `0`，同时保持行人数与占比分母一致。
-- **运营白话优先 + 溯源可核**：前台用门店白话呈现盘子人数、实验组/对照组安排、门禁状态与交付文件路径（告知批次交付包位于 `AO_RECALL_DELIVERY_DIR` 下的 `<batch_id>-report.md` 与 `<batch_id>-manifest.json`，T2 次月复盘交付包为 `<batch_id>-review-report.md` 与 `<batch_id>-review-manifest.json`，均与含密钥会员清单的 `AO_RECALL_EXPORT_DIR` 物理隔离）；快照 ID、`run_id`、`params_digest`、`summary_digest`、四锚点版本等技术指纹保持清晰标注以便复核对照。
+- **运营白话优先 + 溯源可核**：前台用门店白话呈现盘子人数、实验组/对照组安排、门禁状态与交付文件路径（告知批次交付包位于 `AO_RECALL_DELIVERY_DIR` 下的 `<batch_id>-report.md` 与 `<batch_id>-manifest.json`，T2 次月复盘交付包为 `<batch_id>-review-report.md` 与 `<batch_id>-review-manifest.json`，均与含密钥会员清单的 `AO_RECALL_EXPORT_DIR` 物理隔离）；快照 ID、`run_id`、`params_digest`、`summary_digest`、四锚点版本及 DOA SHACL 校验留痕（`doa_validation.doa_shacl_validated` / `doa_shacl_source` / `doa_contract_version`）保持清晰标注以便复核对照。
 
 ## 边界与禁止
 
-- **严禁调用任何 M1–M7 工具**：不得调用画像、FABE、排品、内容工单、口碑审计或准确度校准等 M1–M7 工具。
+- **严禁调用任何 M1–M7 业务工具与 M1–M7 旧 Shape**：不得调用画像、FABE、排品、内容工单、口碑审计或准确度校准等 M1–M7 工具；`doa_validate_shacl` 在本 Skill 下仅限召回 4 个专用 Shape（`MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`），严禁传入 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）。
 - **严禁将审批写路径放入对话**：严禁编造或替人调用 `approve` / `confirm` / `keep` / `revoke` / `set_threshold`，也不得向终审页接口伪造提交。
 - **严禁改动上游或运行参数**：不得修改工具参数篡改后复用旧 `gate_token` 导出，不得取消或缩小对照组，不得将导出请求文件（含 `member_key`）误指认为交付包导入外部系统。
 - **严禁会员明细与手机号进对话**：所有工具仅返回聚合人数与文件路径，严禁向大模型或对话框索取/回显会员清单与手机号。

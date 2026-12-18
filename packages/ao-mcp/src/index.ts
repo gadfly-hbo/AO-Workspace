@@ -140,6 +140,22 @@ export type {
   DeliveryPackResult,
   ExportDeliveryPackInput,
 } from './runtime/recall-delivery.js';
+export {
+  DOA_SHACL_GATE_ERROR_CODE,
+  RecallDoaGateError,
+  resolveDoaShaclContext,
+  validateAnomalyReviewWithDoa,
+  validateBatchActionWithDoa,
+  validateDeliveryManifestWithDoa,
+  validateDormantPoolWithDoa,
+  validateOriginMatrixWithDoa,
+  validateReviewBatchWithDoa,
+} from './runtime/recall-doa-gate.js';
+export type {
+  DoaValidationSource,
+  RecallDoaShaclContext,
+  RecallDoaValidationReceipt,
+} from './runtime/recall-doa-gate.js';
 export { createRecallRuntimeTools } from './runtime/recall-tools.js';
 export type { RecallRuntimeToolsContext } from './runtime/recall-tools.js';
 export {

@@ -21,7 +21,9 @@ import {
 import type { RecallStore } from '@ao/core';
 import {
   AO_RECALL_DELIVERY_DIR_ENV,
+  DOA_SHACL_GATE_ERROR_CODE,
   RECALL_RUNTIME_TOOL_NAMES,
+  RECALL_SHACL_SHAPE_IDS,
   RECALL_UPSTREAM_TOOL_NAMES,
   RUNTIME_TOOL_NAMES,
   UPSTREAM_TOOL_NAMES,
@@ -161,12 +163,26 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
       expect(toolChain, `工具链缺少召回工具 ${toolName}`).toContain(toolName);
     }
 
-    // 严禁在工具链中调用任何 M1-M7 工具
-    for (const nonRecallTool of [...UPSTREAM_TOOL_NAMES, ...RUNTIME_TOOL_NAMES]) {
+    // 严禁在工具链中调用任何 M1-M7 工具；doa_validate_shacl 允许调用但仅限 4 个召回专用 Shape
+    const forbiddenNonRecallTools = [
+      ...UPSTREAM_TOOL_NAMES.filter((name) => name !== 'doa_validate_shacl'),
+      ...RUNTIME_TOOL_NAMES,
+    ];
+    for (const nonRecallTool of forbiddenNonRecallTools) {
       expect(toolChain, `召回 Skill 工具链禁止纳入 M1-M7 工具 ${nonRecallTool}`).not.toContain(
         nonRecallTool,
       );
     }
+    expect(toolChain).toContain('doa_validate_shacl');
+    for (const recallShape of RECALL_SHACL_SHAPE_IDS) {
+      expect(toolChain, `工具链需声明召回专用 DOA Shape ${recallShape}`).toContain(recallShape);
+    }
+    expect(toolChain).toContain('AudiencePLS');
+    expect(toolChain).toContain('ProductFABE');
+    expect(toolChain).toContain('ChannelFabeOrder');
+    expect(raw).toContain(DOA_SHACL_GATE_ERROR_CODE);
+    expect(raw).toContain('doa_shacl_validated');
+    expect(raw).toContain('doa_shacl_source');
   });
 
   it('明确覆盖 8 类 Fail-Closed、禁止审批动作、终审页引导、参数回显与两行交接解析', () => {

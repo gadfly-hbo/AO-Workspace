@@ -31,6 +31,12 @@ import type {
   UpstreamRef,
 } from '@ao/core';
 
+import {
+  resolveDoaShaclContext,
+  validateDeliveryManifestWithDoa,
+} from './recall-doa-gate.js';
+import type { RecallDoaValidationReceipt } from './recall-doa-gate.js';
+
 export const AO_RECALL_DELIVERY_DIR_ENV = 'AO_RECALL_DELIVERY_DIR';
 
 const MEMBER_KEY_RE = /mk_[0-9a-f]{64}/i;
@@ -269,6 +275,7 @@ function buildReportMarkdown(params: {
   readonly approvalDecidedAt: string;
   readonly exportRequests: readonly { readonly rc_code: string; readonly store_code: string; readonly treatment_count: number; readonly sha256: string }[];
   readonly originRows: readonly (OriginMatrixRow | DeliveryOriginRowSummary)[];
+  readonly doaValidation: RecallDoaValidationReceipt;
   readonly reviewData?: ReviewBatchData;
   readonly extraNotesForReport?: string;
 }): string {
@@ -338,7 +345,7 @@ function buildReportMarkdown(params: {
   }
 
   lines.push('', '## 数据质量与能力缺口声明', '');
-  lines.push(`- DDA 契约版本：\`${batch.traceability.dda_contract_version}\` / DOA 版本：\`${batch.traceability.doa_contract_version}\``);
+  lines.push(`- DDA 契约版本：\`${batch.traceability.dda_contract_version}\` / DOA 版本：\`${params.doaValidation.doa_contract_version}\`（DOA SHACL 门禁：\`validated=${String(params.doaValidation.doa_shacl_validated)}\`，\`source=${params.doaValidation.doa_shacl_source}\`）`);
   lines.push('- 已声明缺口：缺少交易金额、退款与发券核销流水；本交付不含金额、客单价、退款冲销与发券 ROI。');
 
   if (params.extraNotesForReport !== undefined && params.extraNotesForReport.trim() !== '') {
@@ -388,6 +395,14 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     sha256: item.sha256,
   }));
 
+  const doaCtx = resolveDoaShaclContext(env);
+  const doaReceiptForReport: RecallDoaValidationReceipt = {
+    doa_shacl_validated: true,
+    doa_shacl_source: doaCtx.source,
+    doa_contract_version: doaCtx.contractVersion,
+    doa_shapes_checked: ['PublicPayloadNoPII'],
+  };
+
   const originRows = input.originRows ?? [];
   const effectiveUpstreamRef = input.upstreamRefOverride ?? batch.upstream_ref;
   const reportText = buildReportMarkdown({
@@ -397,6 +412,7 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     approvalDecidedAt: approval.decided_at,
     exportRequests,
     originRows,
+    doaValidation: doaReceiptForReport,
     ...(input.reviewData === undefined ? {} : { reviewData: input.reviewData }),
     ...(input.extraNotesForReport === undefined ? {} : { extraNotesForReport: input.extraNotesForReport }),
   });
@@ -417,7 +433,7 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     sources: row.sources.filter((s) => s.count > 0),
   }));
 
-  const manifestObject = {
+  const manifestObjectBase = {
     schema_version: 'ao-recall-delivery-manifest/1',
     pack_kind: input.reviewData ? 'review' : 'issue',
     batch_id: batch.batch_id,
@@ -425,7 +441,7 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     snapshot_id: batch.snapshot_id,
     stat_month: batch.stat_month,
     dda_contract_version: batch.traceability.dda_contract_version,
-    doa_contract_version: batch.traceability.doa_contract_version,
+    doa_contract_version: doaCtx.contractVersion,
     declared_gaps: ['transaction_amount', 'refund', 'coupon_redemption'],
     rule_version: batch.traceability.ao_rule_version,
     dka_entry_versions:
@@ -455,6 +471,12 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
       byte_length: reportByteLength,
       sha256: reportSha256,
     },
+  };
+
+  const doaValidation = validateDeliveryManifestWithDoa(manifestObjectBase, doaCtx);
+  const manifestObject = {
+    ...manifestObjectBase,
+    doa_validation: doaValidation,
   };
 
   assertNoPiiPayload(manifestObject, 'delivery_manifest');
