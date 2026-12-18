@@ -1,12 +1,15 @@
 /**
- * 上游只读召回工具实现（+2）：
+ * 上游只读召回工具实现（+3）：
  * - `dda_get_member_snapshot_meta`
+ * - `dda_search_stores`
  * - `dka_get_recall_rules`
  */
 import { RECALL_UPSTREAM_TOOL_SCHEMAS } from '../schemas/recall.js';
 import type { RecallUpstreamToolName } from '../schemas/recall.js';
 import { deepFreeze } from '../schemas/upstream.js';
 import type { ToolDefinition, ToolHandler, ToolInvocationResult } from '../server.js';
+import { searchRecallStores } from './dda-store-search.js';
+import type { DdaStoreSearchQuery } from './dda-store-search.js';
 import { DKA_ROOT_ENV, loadDkaRecallRules } from './dka-recall-loader.js';
 import type { DkaRecallTopic } from './dka-recall-loader.js';
 import {
@@ -163,6 +166,34 @@ function getMemberSnapshotMeta(
   });
 }
 
+const ALLOWED_DDA_STORE_SEARCH_ARGS = new Set([
+  'snapshot_id',
+  'keyword',
+  'province',
+  'city',
+  'region',
+  'store_codes',
+  'limit',
+]);
+
+function searchDdaStores(
+  args: Readonly<Record<string, unknown>>,
+  contract: DdaContractSummary,
+  env: Readonly<Record<string, string | undefined>>,
+) {
+  assertReadOnly(args as UpstreamAccessIntent);
+  for (const key of Object.keys(args)) {
+    if (!ALLOWED_DDA_STORE_SEARCH_ARGS.has(key)) {
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', `dda_search_stores 不支持参数：${key}`);
+    }
+  }
+  return searchRecallStores({
+    contract,
+    env,
+    query: args as unknown as DdaStoreSearchQuery,
+  });
+}
+
 const ALLOWED_DKA_RULE_ARGS = new Set([
   'topic',
   'include_card_excerpt',
@@ -205,6 +236,8 @@ export function createRecallUpstreamTools(
   const handlers: Readonly<Record<RecallUpstreamToolName, ToolHandler>> = Object.freeze({
     dda_get_member_snapshot_meta: (args) =>
       invokeUpstream(() => getMemberSnapshotMeta(isRecord(args) ? args : {}, provider.contract, env)),
+    dda_search_stores: (args) =>
+      invokeUpstream(() => searchDdaStores(isRecord(args) ? args : {}, provider.contract, env)),
     dka_get_recall_rules: (args) =>
       invokeUpstream(() => getDkaRecallRules(isRecord(args) ? args : {}, env)),
   });

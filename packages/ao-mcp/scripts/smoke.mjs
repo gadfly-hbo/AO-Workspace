@@ -4,7 +4,7 @@
  * 以子进程方式启动**构建产物** `dist/bin/upstream-readonly-mcp.js` 与
  * `dist/bin/ao-runtime-mcp.js`，走 stdin/stdout JSON-RPC：
  * `initialize` → `notifications/initialized` → `tools/list` → `tools/call`。
- * 断言工具数量（9 / 13，含召回试点工具）与一次成功调用；任一失败即非 0 退出。
+ * 断言工具数量（10 / 13，含召回试点工具）与一次成功调用；任一失败即非 0 退出。
  *
  * 全合成数据、临时 `AO_RUNTIME_DB_PATH`（仓库外）并在结束时清理；无网络出网。
  */
@@ -173,7 +173,7 @@ try {
     label: 'upstream-readonly-mcp stdio',
     bin: UPSTREAM_BIN,
     env: {},
-    expectedToolCount: 9,
+    expectedToolCount: 10,
     call: [
       {
         name: 'dda_list_assets',
@@ -183,6 +183,16 @@ try {
           if (output?.contract_id !== 'domain-data-contract') problems.push('contract_id 异常');
           if (!Array.isArray(output?.assets) || output.assets.length === 0) problems.push('assets 为空');
           if (output?.read_only !== true) problems.push('read_only 应为 true');
+          return problems;
+        },
+      },
+      {
+        name: 'dda_search_stores',
+        arguments: { city: '上海' },
+        check: (output) => {
+          const problems = [];
+          if (output?.read_only !== true) problems.push('read_only 应为 true');
+          if (!Array.isArray(output?.stores) || output.stores.length === 0) problems.push('stores 为空');
           return problems;
         },
       },

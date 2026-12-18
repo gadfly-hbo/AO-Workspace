@@ -143,7 +143,7 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
     expect(ignoreText).toMatch(/^ao-member-recall\/?$/m);
   });
 
-  it('SKILL.md 符合 Agent Skills frontmatter、6 小节结构与 7 个召回工具契约', () => {
+  it('SKILL.md 符合 Agent Skills frontmatter、6 小节结构与 8 个召回工具契约', () => {
     expect(existsSync(SKILL_PATH), '缺少 skills/ao-member-recall/SKILL.md').toBe(true);
     const raw = readFileSync(SKILL_PATH, 'utf8');
     const parsed = parseSkill(raw);
@@ -185,6 +185,9 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
     expect(raw).toContain('doa_shacl_source');
     expect(toolChain).toContain('include_card_excerpt');
     expect(toolChain).toContain('section_query');
+    expect(toolChain).toContain('dda_search_stores');
+    expect(toolChain).toContain('standard_geo');
+    expect(toolChain).toContain('name_keyword_fallback');
   });
 
   it('明确覆盖 8 类 Fail-Closed、禁止审批动作、终审页引导、参数回显与两行交接解析', () => {
@@ -230,11 +233,14 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
       );
     }
 
-    // 校验边界与禁止小节明确不调用 M1-M7，且禁止绕过 MCP 直读宿主磁盘 DKA/DOA 文件
+    // 校验边界与禁止小节明确不调用 M1-M7，禁止绕过 MCP 直读 DKA/DOA 文件及 DDA Parquet/DuckDB
     const boundarySec = parsed.sections.get('边界与禁止') ?? '';
     expect(boundarySec).toMatch(/M1[–-]M7/);
     expect(boundarySec).toContain('dka_get_recall_rules');
     expect(boundarySec).toContain('DKA_ROOT');
+    expect(boundarySec).toContain('dda_search_stores');
+    expect(boundarySec).toContain('.parquet');
+    expect(boundarySec).toContain('.duckdb');
   });
 
   it('可准确从 Aurora manual 导出 Markdown 首两行解析可选 upstream_ref（含 omit 时返回 null）', () => {
@@ -364,6 +370,14 @@ describe('R4（§7）+ R4b（§12.5）12 条毒丸与 T1/T2 全链路协议实�
 
       // 先取元信息、规则卡与来源矩阵，校验 count=0 列省略约定
       const meta = await upstreamTools.get('dda_get_member_snapshot_meta')!.handler({});
+      const storeSearchRes = await upstreamTools.get('dda_search_stores')!.handler({ city: '上海' });
+      expect(storeSearchRes.ok).toBe(true);
+      const storeSearchData = unwrapToolOk<{
+        read_only: boolean;
+        stores: { store_code: string }[];
+      }>(storeSearchRes);
+      expect(storeSearchData.read_only).toBe(true);
+      expect(storeSearchData.stores.length).toBeGreaterThanOrEqual(1);
       const rules = await upstreamTools.get('dka_get_recall_rules')!.handler({});
       const excerptRes = await upstreamTools.get('dka_get_recall_rules')!.handler({
         topic: 'dormant_pool',

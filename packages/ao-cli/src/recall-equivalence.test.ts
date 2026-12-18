@@ -131,9 +131,9 @@ function envFor(side: 'cli' | 'mcp', caseName: string): Record<string, string | 
   };
 }
 
-describe('召回 CLI 命令表（7 工具等价单一真源）', () => {
-  it('恰好 7 条召回命令，覆盖 2 上游 + 5 运行态，旗标逐一对齐 Schema 且零审批动作', () => {
-    expect(RECALL_CLI_COMMANDS).toHaveLength(7);
+describe('召回 CLI 命令表（8 工具等价单一真源）', () => {
+  it('恰好 8 条召回命令，覆盖 3 上游 + 5 运行态，旗标逐一对齐 Schema 且零审批动作', () => {
+    expect(RECALL_CLI_COMMANDS).toHaveLength(8);
     expect(RECALL_CLI_COMMANDS.map((c) => c.tool).sort()).toEqual(
       [...RECALL_UPSTREAM_TOOL_NAMES, ...RECALL_RUNTIME_TOOL_NAMES].sort(),
     );
@@ -167,6 +167,12 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         server: 'upstream',
         cliArgv: ['dda', 'member-meta', '--snapshot-id', 'SNAP-SYN-RECALL-2026-11'],
         mcpArgs: { snapshot_id: 'SNAP-SYN-RECALL-2026-11' },
+      },
+      {
+        tool: 'dda_search_stores',
+        server: 'upstream',
+        cliArgv: ['dda', 'search-stores', '--city', '上海', '--limit', '10'],
+        mcpArgs: { city: '上海', limit: 10 },
       },
       {
         tool: 'dka_get_recall_rules',
@@ -346,7 +352,7 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
     expect(JSON.parse(cliReview.stdout).data.strata).toEqual(JSON.parse(mcpReview.text).data.strata);
   });
 
-  it('错误路径等价：7 个召回工具均有 Fail-Closed 错误字节等价', async () => {
+  it('错误路径等价：8 个召回工具均有 Fail-Closed 错误字节等价', async () => {
     const errCases: {
       tool: string;
       server: 'upstream' | 'runtime';
@@ -360,6 +366,13 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         cliArgv: ['dda', 'member-meta', '--snapshot-id', 'SNAP-SYN-RECALL-UNKNOWN'],
         mcpArgs: { snapshot_id: 'SNAP-SYN-RECALL-UNKNOWN' },
         code: 'UPSTREAM_ENTITY_NOT_FOUND',
+      },
+      {
+        tool: 'dda_search_stores',
+        server: 'upstream',
+        cliArgv: ['dda', 'search-stores', '--limit', '999'],
+        mcpArgs: { limit: 999 },
+        code: 'UPSTREAM_INPUT_INVALID',
       },
       {
         tool: 'dka_get_recall_rules',
