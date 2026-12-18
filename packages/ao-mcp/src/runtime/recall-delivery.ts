@@ -334,13 +334,22 @@ function buildReportMarkdown(params: {
     lines.push('', '## 次月复盘与增量结论', '');
     lines.push(`- 复盘快照：\`${params.reviewData.review_snapshot_id}\`（观察月 \`${params.reviewData.observation_month}\`，已锁定）`);
     lines.push('');
-    lines.push('| 门店 | 沉睡桶 | 实验组回流率 | 对照组回流率 | 增量(pp) | 样本分级 |');
-    lines.push('|---|---|---:|---:|---:|---|');
+    lines.push('| 门店 | 沉睡桶 | 实验回流数 | 对照回流数 | 实验组回流率 | 对照组回流率 | 增量(pp) | p 值 / 显著性 | 样本分级 | 口径说明 |');
+    lines.push('|---|---|---:|---:|---:|---:|---:|---|---|---|');
     for (const st of params.reviewData.strata) {
+      const legacy = st as Partial<typeof st>;
+      const tRet = legacy.treatment_returned === undefined ? '—' : String(legacy.treatment_returned);
+      const cRet = legacy.control_returned === undefined ? '—' : String(legacy.control_returned);
       const tRate = st.treatment_rate === null ? '—' : `${(st.treatment_rate * 100).toFixed(1)}%`;
       const cRate = st.control_rate === null ? '—' : `${(st.control_rate * 100).toFixed(1)}%`;
       const lift = st.lift_pp === null ? '—' : `${st.lift_pp.toFixed(1)}pp`;
-      lines.push(`| ${st.store_code} | ${st.bucket} | ${tRate} | ${cRate} | ${lift} | ${st.sample_tier} |`);
+      const sigText =
+        legacy.p_value === null || legacy.p_value === undefined
+          ? '—'
+          : `${legacy.p_value.toFixed(4)} (${legacy.statistically_significant ? '显著' : '不显著'})`;
+      lines.push(
+        `| ${st.store_code} | ${st.bucket} | ${tRet} | ${cRet} | ${tRate} | ${cRate} | ${lift} | ${sigText} | ${st.sample_tier} | ${st.disclosure} |`,
+      );
     }
   }
 

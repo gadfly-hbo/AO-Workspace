@@ -587,8 +587,24 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
         segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
       },
     });
-    const i2Data = parsedPayload(i2)['data'] as { batch_id: string; upstream_ref: unknown };
+    const i2Data = parsedPayload(i2)['data'] as {
+      batch_id: string;
+      approval_ticket: string;
+      summary_digest: string;
+      upstream_ref: unknown;
+    };
     expect(i2Data.upstream_ref).toBeNull();
+    const store3 = openRecallStore(dbPath);
+    recordHumanBatchDecision(
+      {
+        approval_ticket: i2Data.approval_ticket,
+        decision: 'approved',
+        approver_id: 'local-user-01',
+        expected_summary_digest: i2Data.summary_digest,
+      },
+      { store: store3, now: NOW },
+    );
+    store3.close();
 
     const revRes = await client.callTool({
       name: 'ao_recall_review_batch',
@@ -598,9 +614,182 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       },
     });
     expect(revRes.isError).toBe(false);
-    const revData = parsedPayload(revRes)['data'] as { locked: boolean; review_snapshot_id: string };
+    const revData = parsedPayload(revRes)['data'] as {
+      locked: boolean;
+      review_snapshot_id: string;
+      strata: {
+        treatment_returned: number;
+        control_returned: number;
+        p_value: number | null;
+        statistically_significant: boolean | null;
+      }[];
+    };
     expect(revData.locked).toBe(true);
     expect(revData.review_snapshot_id).toBe('SNAP-SYN-RECALL-2026-12');
+    expect(typeof revData.strata[0]!.treatment_returned).toBe('number');
+    expect(typeof revData.strata[0]!.control_returned).toBe('number');
+    expect(revData.strata[0]!.p_value === null || typeof revData.strata[0]!.p_value === 'number').toBe(true);
+    expect(
+      revData.strata[0]!.statistically_significant === null ||
+        typeof revData.strata[0]!.statistically_significant === 'boolean',
+    ).toBe(true);
+
+    // Issue #54：action="run"（或省略）再次调用已锁定批次仍返回 RECALL_REVIEW_LOCKED
+    const revRepeatRun = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'run',
+        batch_id: i2Data.batch_id,
+        review_snapshot_id: 'SNAP-SYN-RECALL-2026-12',
+      },
+    });
+    expect(revRepeatRun.isError).toBe(true);
+    expect(firstText(revRepeatRun)).toContain('RECALL_REVIEW_LOCKED');
+
+    // Issue #54：action="get" 只读查询已锁定结果（不修改锁定记录）并支持对已批准批次补出交付包
+    const revGet = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'get',
+        batch_id: issueData.batch_id,
+      },
+    });
+    expect(revGet.isError, firstText(revGet)).toBe(false);
+    const revGetData = parsedPayload(revGet)['data'] as {
+      batch_id: string;
+      locked: boolean;
+      review_snapshot_id: string;
+      strata: { treatment_returned: number; control_returned: number }[];
+      doa_validation: { doa_shacl_validated: boolean };
+    };
+    expect(revGetData.batch_id).toBe(issueData.batch_id);
+    expect(revGetData.locked).toBe(true);
+    expect(revGetData.review_snapshot_id).toBe('SNAP-SYN-RECALL-2026-12');
+    expect(typeof revGetData.strata[0]!.treatment_returned).toBe('number');
+    expect(revGetData.doa_validation.doa_shacl_validated).toBe(true);
+
+    const revGetPack = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'get',
+        batch_id: i2Data.batch_id,
+        include_delivery_pack: true,
+      },
+    });
+    expect(revGetPack.isError, firstText(revGetPack)).toBe(false);
+    const revGetPackData = parsedPayload(revGetPack)['data'] as {
+      delivery_pack: { report_path: string; manifest_path: string };
+    };
+    expect(existsSync(revGetPackData.delivery_pack.report_path)).toBe(true);
+    expect(existsSync(revGetPackData.delivery_pack.manifest_path)).toBe(true);
+    const revGetReport = readFileSync(revGetPackData.delivery_pack.report_path, 'utf8');
+    expect(revGetReport).toContain('实验回流数');
+    expect(revGetReport).toContain('对照回流数');
+
+    // Issue #54：旧版本已锁定复盘 JSON 缺少新字段时，交付报告渲染降级为 '—' 不崩溃
+    const legacyDeliveryDir = join(tempRoot, 'deliveries-legacy-review');
+    const storeLegacy = openRecallStore(dbPath);
+    const legacyPack = exportRecallDeliveryPack({
+      batch_id: i2Data.batch_id,
+      store: storeLegacy,
+      env: runtimeEnv({ [AO_RECALL_DELIVERY_DIR_ENV]: legacyDeliveryDir }),
+      reviewData: {
+        batch_id: i2Data.batch_id,
+        issue_snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        review_snapshot_id: 'SNAP-SYN-RECALL-2026-12',
+        observation_month: '2026-12',
+        locked: true,
+        dda_contract_version: '1.1.0',
+        declared_gaps: ['transaction_amount', 'refund', 'coupon_redemption'],
+        strata: [
+          {
+            store_code: 'SHOP-SYN-KM-01',
+            bucket: 'B2',
+            treatment_count: 10,
+            control_count: 3,
+            treatment_rate: 0.2,
+            control_rate: 0.1,
+            lift_pp: 10,
+            required_treatment: null,
+            required_control: null,
+            sample_tier: 'exploratory',
+            disclosure: '小样本，仅供观察',
+          } as unknown as import('@ao/core').ReviewBatchData['strata'][number],
+        ],
+      },
+    });
+    storeLegacy.close();
+    const legacyReport = readFileSync(legacyPack.report_path, 'utf8');
+    expect(legacyReport).toContain('| SHOP-SYN-KM-01 | B2 | — | — | 20.0% | 10.0% | 10.0pp | — | exploratory | 小样本，仅供观察 |');
+
+    // Issue #54：action="get" 切快照被 RECALL_REVIEW_LOCKED 拦截；查 ["roi"] 被 CAPABILITY_GAP_BLOCKED 拦截；非法 action 被拒绝
+    const revGetMismatchSnap = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'get',
+        batch_id: issueData.batch_id,
+        review_snapshot_id: 'SNAP-SYN-RECALL-OTHER',
+      },
+    });
+    expect(revGetMismatchSnap.isError).toBe(true);
+    expect(firstText(revGetMismatchSnap)).toContain('RECALL_REVIEW_LOCKED');
+
+    const revGetRoi = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'get',
+        batch_id: issueData.batch_id,
+        requested_metrics: ['roi'],
+      },
+    });
+    expect(revGetRoi.isError).toBe(true);
+    expect(firstText(revGetRoi)).toContain('CAPABILITY_GAP_BLOCKED');
+
+    const revInvalidAction = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'overwrite',
+        batch_id: issueData.batch_id,
+      },
+    });
+    expect(revInvalidAction.isError).toBe(true);
+
+    // Issue #54：未复盘批次使用 action="get" 报未找到
+    const pUnrev = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'preview',
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-unrev',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const pUnrevData = parsedPayload(pUnrev)['data'] as { run_id: string; gate_token: string };
+    const iUnrev = await client.callTool({
+      name: 'ao_recall_issue_batch',
+      arguments: {
+        action: 'issue',
+        run_id: pUnrevData.run_id,
+        gate_token: pUnrevData.gate_token,
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        seed: 'syn-seed-unrev',
+        holdout_ratio: 0.2,
+        segments: [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2', activity_tier: 'all' }],
+      },
+    });
+    const iUnrevData = parsedPayload(iUnrev)['data'] as { batch_id: string };
+    const revGetUnreviewed = await client.callTool({
+      name: 'ao_recall_review_batch',
+      arguments: {
+        action: 'get',
+        batch_id: iUnrevData.batch_id,
+      },
+    });
+    expect(revGetUnreviewed.isError).toBe(true);
+    expect(firstText(revGetUnreviewed)).toContain('尚未执行次月复盘');
 
     await rt.close();
   });

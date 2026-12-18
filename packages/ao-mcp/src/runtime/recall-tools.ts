@@ -11,6 +11,7 @@
 import {
   RecallKernelError,
   RuntimeStoreError,
+  assertAllowlistedMetrics,
   assertNoPiiPayload,
   assertSnapshotQuality,
   buildDormantPool,
@@ -28,6 +29,7 @@ import type {
   AoEnvelope,
   BatchSegmentSpec,
   RecallStore,
+  ReviewBatchData,
   UpstreamRef,
 } from '@ao/core';
 import { RECALL_RUNTIME_TOOL_SCHEMAS } from '../schemas/recall.js';
@@ -823,8 +825,11 @@ export function createRecallRuntimeTools(
     ao_recall_review_batch: (args: ToolArgs) =>
       invokeRecall(() => {
         const doaCtx = resolveDoaShaclContext(env);
+        const action = args['action'] === undefined ? 'run' : args['action'];
+        if (action !== 'run' && action !== 'get') {
+          invalid('ao_recall_review_batch 的 action 仅支持 "run" 或 "get"');
+        }
         const batchId = requireNonEmptyString(args['batch_id'], 'batch_id');
-        const reviewSnapshotId = requireNonEmptyString(args['review_snapshot_id'], 'review_snapshot_id');
         const upstreamRef = parseUpstreamRef(args['upstream_ref']);
         const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
 
@@ -832,62 +837,97 @@ export function createRecallRuntimeTools(
         const batch = store.getBatch(batchId);
         if (batch === null) notFound(`未找到召回批次：${batchId}`);
 
-        const adapter = shouldUseAdapterForSnapshot(reviewSnapshotId);
-        let reviewSnapshotMeta;
-        let strataOutcomes;
-        if (adapter !== null) {
-          if (!adapter.hasSnapshot(reviewSnapshotId)) notFound(`未找到复盘快照：${reviewSnapshotId}`);
-          reviewSnapshotMeta = adapter.readManifest(reviewSnapshotId).snapshot;
-          const observationMonth = shiftMonth(batch.stat_month, 1);
-          strataOutcomes =
-            reviewSnapshotMeta.coverage_max_month < observationMonth
-              ? batch.strata.map((s) => ({
-                  store_code: s.store_code,
-                  bucket: s.bucket,
-                  treatment_count: s.treatment_count,
-                  control_count: s.control_count,
-                  treatment_returned: 0,
-                  control_returned: 0,
-                  historical_p0: 0.1,
-                }))
-              : adapter.queryReviewStrataOutcomes({
-                  reviewSnapshotId,
-                  issueSnapshotId: batch.snapshot_id,
-                  statMonth: batch.stat_month,
-                  observationMonth,
-                  strata: batch.strata,
-                  treatmentMemberKeys: batch.treatment_member_keys,
-                  controlMemberKeys: batch.control_member_keys,
-                  treatmentByStore: batch.treatment_by_store,
-                });
+        let reviewData: ReviewBatchData;
+        if (action === 'get') {
+          const locked = store.getReview(batchId);
+          if (locked === null) {
+            notFound(`批次 ${batchId} 尚未执行次月复盘，无已锁定结果可查`);
+          }
+          if (args['review_snapshot_id'] !== undefined) {
+            const reqSnap = requireNonEmptyString(args['review_snapshot_id'], 'review_snapshot_id');
+            if (reqSnap !== locked.review_snapshot_id) {
+              throw new RecallKernelError(
+                'RECALL_REVIEW_LOCKED',
+                `批次 ${batchId} 的次月复盘已锁定于快照 ${locked.review_snapshot_id}，不允许切换快照 ${reqSnap} 覆盖或重算`,
+                {
+                  diagnostics: {
+                    batch_id: batchId,
+                    locked_review_snapshot_id: locked.review_snapshot_id,
+                    requested_review_snapshot_id: reqSnap,
+                  },
+                },
+              );
+            }
+          }
+          if (requestedMetrics !== undefined) {
+            assertAllowlistedMetrics(requestedMetrics, locked.declared_gaps);
+          }
+          reviewData = locked;
         } else {
-          const reviewBundle = bundles.getSnapshotBundle(reviewSnapshotId);
-          if (reviewBundle === null) notFound(`未找到复盘快照：${reviewSnapshotId}`);
-          reviewSnapshotMeta = reviewBundle.snapshot;
-          strataOutcomes = buildStrataOutcomesForReview(
-            batch.strata,
-            reviewSnapshotId,
-            bundles,
+          const reviewSnapshotId = requireNonEmptyString(
+            args['review_snapshot_id'],
+            'review_snapshot_id',
           );
-        }
+          const adapter = shouldUseAdapterForSnapshot(reviewSnapshotId);
+          let reviewSnapshotMeta;
+          let strataOutcomes;
+          if (adapter !== null) {
+            if (!adapter.hasSnapshot(reviewSnapshotId)) {
+              notFound(`未找到复盘快照：${reviewSnapshotId}`);
+            }
+            reviewSnapshotMeta = adapter.readManifest(reviewSnapshotId).snapshot;
+            const observationMonth = shiftMonth(batch.stat_month, 1);
+            strataOutcomes =
+              reviewSnapshotMeta.coverage_max_month < observationMonth
+                ? batch.strata.map((s) => ({
+                    store_code: s.store_code,
+                    bucket: s.bucket,
+                    treatment_count: s.treatment_count,
+                    control_count: s.control_count,
+                    treatment_returned: 0,
+                    control_returned: 0,
+                    historical_p0: 0.1,
+                  }))
+                : adapter.queryReviewStrataOutcomes({
+                    reviewSnapshotId,
+                    issueSnapshotId: batch.snapshot_id,
+                    statMonth: batch.stat_month,
+                    observationMonth,
+                    strata: batch.strata,
+                    treatmentMemberKeys: batch.treatment_member_keys,
+                    controlMemberKeys: batch.control_member_keys,
+                    treatmentByStore: batch.treatment_by_store,
+                  });
+          } else {
+            const reviewBundle = bundles.getSnapshotBundle(reviewSnapshotId);
+            if (reviewBundle === null) notFound(`未找到复盘快照：${reviewSnapshotId}`);
+            reviewSnapshotMeta = reviewBundle.snapshot;
+            strataOutcomes = buildStrataOutcomesForReview(
+              batch.strata,
+              reviewSnapshotId,
+              bundles,
+            );
+          }
 
-        const result = reviewRecallBatch(
-          {
-            batch_id: batch.batch_id,
-            issue_snapshot_id: batch.snapshot_id,
-            review_snapshot: reviewSnapshotMeta,
-            stat_month: batch.stat_month,
-            strata_outcomes: strataOutcomes,
-            ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
-          },
-          {
-            traceability: traceFor(reviewSnapshotId, doaCtx),
-            store,
-            ...nowOpts,
-          },
-        );
-        if (!result.ok) {
-          return { ok: false, output: result };
+          const result = reviewRecallBatch(
+            {
+              batch_id: batch.batch_id,
+              issue_snapshot_id: batch.snapshot_id,
+              review_snapshot: reviewSnapshotMeta,
+              stat_month: batch.stat_month,
+              strata_outcomes: strataOutcomes,
+              ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
+            },
+            {
+              traceability: traceFor(reviewSnapshotId, doaCtx),
+              store,
+              ...nowOpts,
+            },
+          );
+          if (!result.ok) {
+            return { ok: false, output: result };
+          }
+          reviewData = result.data;
         }
 
         let deliveryPack: ReturnType<typeof exportRecallDeliveryPack> | undefined;
@@ -896,14 +936,14 @@ export function createRecallRuntimeTools(
             batch_id: batch.batch_id,
             store,
             env,
-            reviewData: result.data,
+            reviewData,
             ...(upstreamRef === undefined ? {} : { upstreamRefOverride: upstreamRef }),
           });
         }
 
         const reviewPayload = deliveryPack
-          ? { ...result.data, delivery_pack: deliveryPack }
-          : { ...result.data };
+          ? { ...reviewData, delivery_pack: deliveryPack }
+          : { ...reviewData };
         const doaValidation = validateReviewBatchWithDoa(
           reviewPayload as unknown as Record<string, unknown>,
           doaCtx,
@@ -913,7 +953,7 @@ export function createRecallRuntimeTools(
             ...reviewPayload,
             doa_validation: doaValidation,
           },
-          createTraceability(traceFor(reviewSnapshotId, doaCtx), nowOpts),
+          createTraceability(traceFor(reviewData.review_snapshot_id, doaCtx), nowOpts),
         );
         return envelopeOutput(outEnvelope);
       }),
