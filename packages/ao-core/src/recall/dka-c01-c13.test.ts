@@ -342,6 +342,50 @@ describe('DKA 14-03 老客复购召回验收用例库（C01–C13 合成对账�
     expect(byBucket.get('B4')?.prior_pool_count).toBe(0);
     expect(byBucket.get('B4')?.pool_status).toBe('no_pool');
     expect(byBucket.get('B4')?.recall_rate).toBeNull();
+    expect(pool.data.pending_review_count).toBe(0);
+  });
+
+  it('Bugfix #52：历史月查询排除未来新客，并确保 sum(B0..B4) + pending_review_count === total_members', () => {
+    const snap = makeSnapshot({ coverage_min_month: '2024-01', coverage_max_month: '2026-11' });
+    // F01 在 2026-11 才首购且 <=2026-10 无消费 -> 查 2026-10 时不得计入
+    const cleanPool = buildDormantPool(
+      {
+        snapshot: snap,
+        stat_month: '2026-10',
+        members: [
+          { member_key: 'M_ACT', active_months: ['2026-10'], first_order_date: '2026-10-01', reachable: true },
+          { member_key: 'F01', active_months: ['2026-11'], first_order_date: '2026-11-05', reachable: true },
+        ],
+      },
+      { traceability: FIXED_TRACEABILITY },
+    );
+    expect(cleanPool.ok).toBe(true);
+    if (!cleanPool.ok) throw new Error('expected ok');
+    expect(cleanPool.data.assignments.map((a) => a.member_key)).toEqual(['M_ACT']);
+    expect(cleanPool.data.pending_review_count).toBe(0);
+    expect(cleanPool.data.data_readiness).toBe('full');
+
+    // 当同时存在真正无法分桶的待核会员（首单缺失且无活跃）与首单冲突会员（<=2026-10 有活跃但 fo_month > 2026-10）时：
+    const mixedPool = buildDormantPool(
+      {
+        snapshot: snap,
+        stat_month: '2026-10',
+        members: [
+          { member_key: 'M_ACT', active_months: ['2026-10'], first_order_date: '2026-10-01', reachable: true },
+          { member_key: 'F01', active_months: ['2026-11'], first_order_date: '2026-11-05', reachable: true },
+          { member_key: 'CONFLICT_OLD', active_months: ['2026-09', '2026-11'], first_order_date: '2026-11-05', reachable: true },
+          { member_key: 'PEND_NULL_FO', active_months: [], first_order_date: null, reachable: true },
+        ],
+      },
+      { traceability: FIXED_TRACEABILITY },
+    );
+    expect(mixedPool.ok).toBe(true);
+    if (!mixedPool.ok) throw new Error('expected ok');
+    expect(mixedPool.data.assignments.map((a) => a.member_key)).toEqual(['M_ACT', 'CONFLICT_OLD', 'PEND_NULL_FO']);
+    expect(mixedPool.data.pending_review_count).toBe(1);
+    expect(mixedPool.data.data_readiness).toBe('degraded');
+    const bucketSum = mixedPool.data.pools.reduce((acc, p) => acc + p.current_pool_count, 0);
+    expect(bucketSum + mixedPool.data.pending_review_count).toBe(mixedPool.data.assignments.length);
   });
 
   it('C07：高频高活（锚定 L 的 4 滚动 3 月段）、两档分层与 R∈{3,6,12} 临界预警', () => {

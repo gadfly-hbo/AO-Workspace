@@ -470,6 +470,7 @@ export function createRecallRuntimeTools(
           stat_month: envResult.data.stat_month,
           data_readiness: envResult.data.data_readiness,
           total_members: envResult.data.assignments.length,
+          pending_review_count: envResult.data.pending_review_count,
           tier_counts: tierCounts,
           pools: envResult.data.pools,
           critical_warning_summary: [...warningMap.values()],

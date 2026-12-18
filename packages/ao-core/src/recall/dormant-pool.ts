@@ -202,6 +202,7 @@ export function buildDormantPool(
   const assignments: DormantAssignment[] = [];
   const criticalWarnings: CriticalWarningItem[] = [];
   let hasInsufficientCoverage = false;
+  let pendingReviewCount = 0;
 
   for (const member of merged) {
     if (storeFilter !== null && (member.latest_store_code === null || !storeFilter.has(member.latest_store_code))) {
@@ -214,11 +215,21 @@ export function buildDormantPool(
       statMonth,
       input.snapshot.coverage_min_month,
     );
+    // 历史统计月（stat_month < coverage_max_month）时，仅在未来月首购入会的会员当期尚不存在，不计入存量池与覆盖不足
+    if (
+      cur.latestActive === undefined &&
+      member.first_order_date !== null &&
+      member.first_order_date.slice(0, 7) > statMonth
+    ) {
+      continue;
+    }
     if (cur.coverageStatus !== 'sufficient') {
       hasInsufficientCoverage = true;
     }
     if (cur.bucket !== null) {
       currentBucketCounts.set(cur.bucket, (currentBucketCounts.get(cur.bucket) ?? 0) + 1);
+    } else {
+      pendingReviewCount += 1;
     }
 
     const activityTier = classifyActivityTier(member.active_set, cur.latestActive);
@@ -282,6 +293,7 @@ export function buildDormantPool(
     declared_gaps: [...input.snapshot.declared_gaps],
     stat_month: statMonth,
     data_readiness: hasInsufficientCoverage ? 'degraded' : 'full',
+    pending_review_count: pendingReviewCount,
     assignments,
     pools,
     critical_warnings: criticalWarnings,

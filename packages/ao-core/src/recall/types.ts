@@ -137,6 +137,7 @@ export interface DormantPoolResult {
   readonly declared_gaps: readonly string[];
   readonly stat_month: YearMonth;
   readonly data_readiness: RecallDataReadiness;
+  readonly pending_review_count: number;
   readonly assignments: readonly DormantAssignment[];
   readonly pools: readonly DormantBucketSummary[];
   readonly critical_warnings: readonly CriticalWarningItem[];
