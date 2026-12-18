@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -706,6 +706,47 @@ describe('@ao/recall-decision 独立极薄终审页（RH-HL-02 / RH-UI-02 / I3 /
       expect(badHost.body).toContain('FORBIDDEN_HOST');
     } finally {
       await decisionSrv.close();
+    }
+  });
+
+  it('Issue #57：GET /reports/:filename 仅服务隔离交付目录内安全 .html 报告，拦截路径穿越、符号链接越界与 PII', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ao-decision-reports-'));
+    const deliveryDir = join(dir, 'delivery');
+    const outsideDir = join(dir, 'outside');
+    mkdirSync(deliveryDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+
+    const safeHtml = '<!DOCTYPE html><html lang="zh-CN"><body><h1>老客召回经营报告</h1></body></html>';
+    const piiHtml = '<!DOCTYPE html><html><body>联系 13800138000</body></html>';
+    const secretHtml = '<!DOCTYPE html><html><body>outside secret</body></html>';
+    writeFileSync(join(deliveryDir, 'RPT-SYN-01-diagnosis-report.html'), safeHtml, 'utf8');
+    writeFileSync(join(deliveryDir, 'BAD-PII-report.html'), piiHtml, 'utf8');
+    writeFileSync(join(deliveryDir, 'notes.md'), '# markdown', 'utf8');
+    writeFileSync(join(outsideDir, 'escape.html'), secretHtml, 'utf8');
+    symlinkSync(join(outsideDir, 'escape.html'), join(deliveryDir, 'escape-link.html'));
+
+    const srv = await createRecallDecisionServer({
+      env: { [RUNTIME_DB_PATH_ENV]: dbPath, AO_RECALL_DELIVERY_DIR: deliveryDir },
+      port: 0,
+      now: nowFn,
+      resolveApprover: () => 'huangbo-local',
+    });
+
+    try {
+      const okRes = await fetch(`${srv.baseUrl}/reports/RPT-SYN-01-diagnosis-report.html`);
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get('content-type')).toContain('text/html');
+      expect(okRes.headers.get('content-security-policy')).toContain("script-src 'none'");
+      expect(await okRes.text()).toContain('老客召回经营报告');
+
+      expect((await fetch(`${srv.baseUrl}/reports/MISSING.html`)).status).toBe(404);
+      expect((await fetch(`${srv.baseUrl}/reports/notes.md`)).status).toBe(400);
+      expect((await fetch(`${srv.baseUrl}/reports/..%2Fescape.html`)).status).toBe(400);
+      expect((await fetch(`${srv.baseUrl}/reports/escape-link.html`)).status).toBe(403);
+      expect((await fetch(`${srv.baseUrl}/reports/BAD-PII-report.html`)).status).toBe(500);
+    } finally {
+      await srv.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

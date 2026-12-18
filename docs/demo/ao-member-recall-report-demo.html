@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AO 老客召回经营报告原型（运营白话版 · 合成示范）</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #F8FAFC;
+    color: #0F172A;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+  }
+  .page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .topbar {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .page-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  .sub-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+    color: #475569;
+  }
+  .tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tab-btn {
+    appearance: none;
+    background: #F1F5F9;
+    color: #475569;
+    border: 1px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .tab-btn[aria-selected="true"] {
+    background: #6D28D9;
+    color: #FFFFFF;
+    border-color: #6D28D9;
+  }
+  .panel { display: none; flex-direction: column; gap: 12px; }
+  .panel.active { display: flex; }
+
+  .card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .call-card {
+    background: #F5F3FF;
+    border: 1px solid #DDD6FE;
+  }
+  .call-card-ok {
+    background: #F0FDF4;
+    border: 1px solid #BBF7D0;
+  }
+  .notice-warn {
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 6px;
+    padding: 12px;
+    font-size: 14px;
+    color: #0F172A;
+  }
+  .notice-info {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 12px;
+    font-size: 14px;
+    color: #475569;
+  }
+  .sec-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .sec-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  .badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .tone-brand { background: #F5F3FF; color: #6D28D9; border: 1px solid #DDD6FE; }
+  .tone-ok { background: #F0FDF4; color: #15803D; border: 1px solid #BBF7D0; }
+  .tone-neutral { background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; }
+  .tone-danger { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+
+  .lead-text {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: #0F172A;
+  }
+  .body-copy, .plain-list {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 400;
+    color: #0F172A;
+  }
+  .plain-list {
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .muted {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+    color: #475569;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
+  .kpi-box {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .k-label { font-size: 12px; font-weight: 500; color: #475569; }
+  .k-val { font-size: 18px; font-weight: 700; color: #0F172A; }
+  .k-sub { font-size: 12px; font-weight: 400; color: #475569; }
+
+  .chart-wrap {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 12px;
+    color: #475569;
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  th, td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #E2E8F0;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #F8FAFC;
+    font-size: 12px;
+    font-weight: 500;
+    color: #475569;
+    white-space: nowrap;
+  }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+
+  .store-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+  .store-card {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .store-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .store-name { font-size: 14px; font-weight: 700; color: #0F172A; }
+  .store-kpi {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .store-kpi > div {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 4px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .k-val-md { font-size: 16px; font-weight: 700; color: #0F172A; }
+
+  .tech-details {
+    border: 1px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #F8FAFC;
+  }
+  .tech-details summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    color: #475569;
+  }
+  .tech-grid {
+    margin-top: 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+  }
+  .mono {
+    margin: 4px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: #475569;
+    overflow-wrap: anywhere;
+  }
+
+  @media print {
+    body { background: #FFFFFF; }
+    .tab-bar { display: none; }
+    .panel { display: flex !important; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="topbar">
+    <div class="brand-head">
+      <h1 class="page-title">老客召回运营报告（原型预览）</h1>
+      <p class="sub-title">华东示范城市 · 12 家营业门店 · 统计月份 2026-10（合成示范数据）</p>
+    </div>
+    <nav class="tab-bar" role="tablist" aria-label="报告视图切换">
+      <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="diag">门店诊断</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="plan">派单方案</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="review">次月复盘</button>
+    </nav>
+  </header>
+
+  <!-- Tab 1: 门店诊断 (L1 + L2) -->
+  <section class="panel active" id="panel-diag" role="tabpanel">
+    <article class="card call-card">
+      <div class="sec-head">
+        <h2 class="sec-title">一句话结论与行动建议</h2>
+        <span class="badge tone-brand">老客占比较高 · 建议优先治理 7–24 个月沉睡池</span>
+      </div>
+      <p class="lead-text">本月 12 家营业门店共有 4,200 人到店消费，其中过半数为历史回流老客（58.0%）；累计沉睡存量中，超过六成集中在 7–24 个月未消费区间，且有 68 位常客正处于滑入下一沉睡档位的临界点。</p>
+      <ul class="plain-list">
+        <li><strong>优先动作 1（防流失拦截）</strong>：先针对临界预警人数最多的 2 家门店（示范中心店 26 人、示范奥莱店 18 人）发起「4–12 个月挽留」小范围触达试跑。</li>
+        <li><strong>优先动作 2（唤醒深沉睡）</strong>：对 13–24 个月深沉睡会员同步匹配专项召回券，并与「4–6 个月预警」分群对比次月回流效果。</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2 class="sec-title">本月客群概览（2026-10）</h2>
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <span class="k-label">本月消费活跃总人数</span>
+          <strong class="k-val">4,200 人</strong>
+          <span class="k-sub">12 家营业门店汇总</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">历史回流老客</span>
+          <strong class="k-val">2,436 人</strong>
+          <span class="k-sub">占当月消费 58.0%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">首次消费新客</span>
+          <strong class="k-val">1,764 人</strong>
+          <span class="k-sub">占当月消费 42.0%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">门店可分析总会员盘子</span>
+          <strong class="k-val">28,600 人</strong>
+          <span class="k-sub">高频核心客 640 人 · 普通会员 27,960 人</span>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <span class="k-label">本月消费来源构成</span>
+        <svg viewBox="0 0 600 44" width="100%" height="44" role="img" aria-label="历史回流老客与首次消费新客占比图">
+          <rect x="0" y="6" width="348" height="24" rx="4" fill="#6D28D9" />
+          <rect x="352" y="6" width="248" height="24" rx="4" fill="#CBD5E1" />
+          <text x="12" y="22" font-size="12" font-weight="500" fill="#FFFFFF">历史回流老客 58.0%（2,436 人）</text>
+          <text x="364" y="22" font-size="12" font-weight="500" fill="#0F172A">首次消费新客 42.0%（1,764 人）</text>
+        </svg>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="sec-head">
+        <h2 class="sec-title">沉睡存量结构与自然回流率</h2>
+        <span class="badge tone-neutral">按最近一次消费距今月数划分</span>
+      </div>
+      <div class="chart-wrap">
+        <svg viewBox="0 0 640 185" width="100%" height="185" role="img" aria-label="五个沉睡档位人数分布图">
+          <text x="0" y="22" font-size="12" fill="#0F172A">近 3 个月活跃</text>
+          <rect x="130" y="10" width="150" height="18" rx="3" fill="#94A3B8" />
+          <text x="290" y="23" font-size="12" fill="#475569">5,200 人 · 本月回流率 8.4%</text>
+
+          <text x="0" y="56" font-size="12" fill="#0F172A">4–6 个月预警</text>
+          <rect x="130" y="44" width="108" height="18" rx="3" fill="#6D28D9" />
+          <text x="248" y="57" font-size="12" fill="#475569">3,740 人 · 本月回流率 4.2%</text>
+
+          <text x="0" y="90" font-size="12" fill="#0F172A">7–12 个月浅沉睡</text>
+          <rect x="130" y="78" width="192" height="18" rx="3" fill="#6D28D9" />
+          <text x="332" y="91" font-size="12" fill="#475569">6,650 人 · 本月回流率 2.1%</text>
+
+          <text x="0" y="124" font-size="12" fill="#0F172A">13–24 个月深沉睡</text>
+          <rect x="130" y="112" width="265" height="18" rx="3" fill="#6D28D9" />
+          <text x="405" y="125" font-size="12" fill="#475569">9,180 人 · 本月回流率 1.1%</text>
+
+          <text x="0" y="158" font-size="12" fill="#0F172A">2 年以上超长沉默</text>
+          <rect x="130" y="146" width="110" height="18" rx="3" fill="#CBD5E1" />
+          <text x="250" y="159" font-size="12" fill="#475569">3,830 人 · 本月回流率 0.6%</text>
+        </svg>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="sec-head">
+        <h2 class="sec-title">重点防流失关注门店（高频核心客临近滑桶）</h2>
+        <span class="badge tone-neutral">共 68 人次需优先关注</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>门店名称</th>
+              <th class="num">门店总会员</th>
+              <th class="num">即将满 3/6/12 个月未购（临界预警）</th>
+              <th>建议操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>示范中心店（SHOP-SYN-01）</td>
+              <td class="num">6,420 人</td>
+              <td class="num">26 人</td>
+              <td>建议优先纳入本轮召回试跑</td>
+            </tr>
+            <tr>
+              <td>示范奥莱店（SHOP-SYN-02）</td>
+              <td class="num">5,180 人</td>
+              <td class="num">18 人</td>
+              <td>建议优先纳入本轮召回试跑</td>
+            </tr>
+            <tr>
+              <td>示范万象店（SHOP-SYN-03）</td>
+              <td class="num">4,050 人</td>
+              <td class="num">12 人</td>
+              <td>下轮按门店档期跟进</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notice-info">
+        <strong>口径与范围提醒</strong>：本城市已剔除 2 家已闭店门店；另有部分历史门店暂未匹配到标准省市标签，按城市筛选可能存在遗漏。如你手上有明确的门店清单，可在发起派单前提供核对。
+      </div>
+      <details class="tech-details">
+        <summary>查看技术溯源与校验口径（研发/审计用）</summary>
+        <div class="tech-grid">
+          <div><span class="k-label">数据快照</span><p class="mono">SNAP-SYN-RECALL-2026-11（覆盖 2024-01 ~ 2026-11）</p></div>
+          <div><span class="k-label">核对恒等式</span><p class="mono">五档合计 28,600 + 待核对 0 = 总会员 28,600（闭环通过）</p></div>
+          <div><span class="k-label">本体与安全门禁</span><p class="mono">DOA SHACL 通过（0.2.0-draft）· 零会员明细/零手机号外泄</p></div>
+          <div><span class="k-label">能力边界声明</span><p class="mono">当前不含逐笔金额、退款与核销流水，不估算销售金额或 ROI</p></div>
+        </div>
+      </details>
+    </article>
+  </section>
+
+  <!-- Tab 2: 派单方案 (L3) -->
+  <section class="panel" id="panel-plan" role="tabpanel">
+    <article class="card call-card">
+      <div class="sec-head">
+        <h2 class="sec-title">一句话方案结论与下一步</h2>
+        <span class="badge tone-brand">待您去终审页签核确认后即可导出</span>
+      </div>
+      <p class="lead-text">本次拟对「示范中心店」和「示范奥莱店」的 4–24 个月沉睡会员发起召回，共 4,950 人符合条件：已按规范留出 20.04%（992 人）作为对比观察组不触达，其余 3,958 人进入计划触达名单。</p>
+      <p class="body-copy">下一步：请打开本机终审页链接核对人数并点击「批准发单」，系统随后会自动生成仅包含触达名单的安全导出文件（不含对比观察组和手机号）。</p>
+    </article>
+
+    <article class="card">
+      <h2 class="sec-title">方案总览</h2>
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <span class="k-label">计划触达人数</span>
+          <strong class="k-val">3,958 人</strong>
+          <span class="k-sub">占合规总人数 79.96%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">对比观察组（不触达）</span>
+          <strong class="k-val">992 人</strong>
+          <span class="k-sub">占 20.04%（满足 ≥ 20% 要求）</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">生成门店工单</span>
+          <strong class="k-val">2 张</strong>
+          <span class="k-sub">覆盖 4–6个月 / 7–12个月 / 13–24个月</span>
+        </div>
+      </div>
+      <div class="notice-info">
+        <strong>为什么要留出 20% 对比观察组？</strong> 观察组名单不会进入任何外呼或发券导出文件，仅用于在次月对比“有触达 vs 无触达”的真实回流差异，判断活动是否真正有效。
+      </div>
+    </article>
+
+    <article class="card">
+      <h2 class="sec-title">各门店工单与名额明细</h2>
+      <div class="store-grid">
+        <div class="store-card">
+          <div class="store-head">
+            <span class="store-name">示范中心店（SHOP-SYN-01）</span>
+            <span class="badge tone-brand">RC-2610-SYN01</span>
+          </div>
+          <div class="store-kpi">
+            <div><span class="k-label">计划触达</span><strong class="k-val-md">2,260 人</strong></div>
+            <div><span class="k-label">对比观察组</span><strong class="k-val-md">566 人</strong></div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>沉睡档位</th><th class="num">计划触达</th><th class="num">对比观察</th></tr></thead>
+              <tbody>
+                <tr><td>4–6个月轻度预警</td><td class="num">512</td><td class="num">128</td></tr>
+                <tr><td>7–12个月浅沉睡</td><td class="num">720</td><td class="num">180</td></tr>
+                <tr><td>13–24个月深沉睡</td><td class="num">1,028</td><td class="num">258</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="store-card">
+          <div class="store-head">
+            <span class="store-name">示范奥莱店（SHOP-SYN-02）</span>
+            <span class="badge tone-brand">RC-2610-SYN02</span>
+          </div>
+          <div class="store-kpi">
+            <div><span class="k-label">计划触达</span><strong class="k-val-md">1,698 人</strong></div>
+            <div><span class="k-label">对比观察组</span><strong class="k-val-md">426 人</strong></div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>沉睡档位</th><th class="num">计划触达</th><th class="num">对比观察</th></tr></thead>
+              <tbody>
+                <tr><td>4–6个月轻度预警</td><td class="num">384</td><td class="num">96</td></tr>
+                <tr><td>7–12个月浅沉睡</td><td class="num">550</td><td class="num">138</td></tr>
+                <tr><td>13–24个月深沉睡</td><td class="num">764</td><td class="num">192</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <details class="tech-details">
+        <summary>查看技术溯源与校验口径（研发/审计用）</summary>
+        <div class="tech-grid">
+          <div><span class="k-label">批次编号</span><p class="mono">BATCH-202610-SYNTH01</p></div>
+          <div><span class="k-label">快照与规则锚点</span><p class="mono">SNAP-SYN-RECALL-2026-11 / DKA 12-01-05+v0.1</p></div>
+          <div><span class="k-label">安全交付隔离</span><p class="mono">导出请求（含签名会员标识）与运营交付目录已物理隔离；对话零 PII</p></div>
+          <div><span class="k-label">本机审批人</span><p class="mono">仅由本机登录账户在 127.0.0.1 终审页签核确认</p></div>
+        </div>
+      </details>
+    </article>
+  </section>
+
+  <!-- Tab 3: 次月复盘 (L4) -->
+  <section class="panel" id="panel-review" role="tabpanel">
+    <article class="card call-card-ok">
+      <div class="sec-head">
+        <h2 class="sec-title">一句话复盘结论与投入建议</h2>
+        <span class="badge tone-ok">部分分段效果明确 · 建议聚焦 13–24 个月深沉睡客</span>
+      </div>
+      <p class="lead-text">次月（2026-11）跟踪结果显示：2 家试点门店的「13–24 个月深沉睡」分群均跑出明确正提升（触达组回流率高于观察组 2.8%～3.5%）；而「4–6 个月预警」与「7–12 个月浅沉睡」两组目前尚未拉开显著差距。</p>
+      <ul class="plain-list">
+        <li><strong>建议继续投入</strong>：13–24 个月深沉睡分群转化效果明确，次月可保持或适度放大触达预算。</li>
+        <li><strong>建议暂缓加码</strong>：4–6 个月与 7–12 个月分群本轮自然回流本身较高，触达与不触达差异尚不明显，建议调整券面门槛后小步测试。</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <div class="sec-head">
+        <h2 class="sec-title">触达组 vs 对比观察组 回流率对比</h2>
+        <div class="legend-row">
+          <span class="legend-item"><span class="swatch" style="background:#6D28D9"></span>计划触达组</span>
+          <span class="legend-item"><span class="swatch" style="background:#94A3B8"></span>对比观察组（未触达）</span>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <svg viewBox="0 0 640 155" width="100%" height="155" role="img" aria-label="触达组与对比观察组回流率分组对比图">
+          <text x="0" y="20" font-size="12" fill="#0F172A">中心店 · 4–6个月</text>
+          <rect x="140" y="8" width="160" height="12" rx="2" fill="#6D28D9" />
+          <text x="308" y="18" font-size="12" fill="#475569">4.5%</text>
+          <rect x="140" y="23" width="153" height="12" rx="2" fill="#94A3B8" />
+          <text x="301" y="33" font-size="12" fill="#475569">4.3%（差异不明显）</text>
+
+          <text x="0" y="68" font-size="12" fill="#0F172A">中心店 · 13–24个月</text>
+          <rect x="140" y="56" width="210" height="12" rx="2" fill="#6D28D9" />
+          <text x="358" y="66" font-size="12" fill="#15803D" font-weight="500">5.9%（高出 3.5 个百分点）</text>
+          <rect x="140" y="71" width="85" height="12" rx="2" fill="#94A3B8" />
+          <text x="233" y="81" font-size="12" fill="#475569">2.4%</text>
+
+          <text x="0" y="116" font-size="12" fill="#0F172A">奥莱店 · 13–24个月</text>
+          <rect x="140" y="104" width="185" height="12" rx="2" fill="#6D28D9" />
+          <text x="333" y="114" font-size="12" fill="#15803D" font-weight="500">5.2%（高出 2.8 个百分点）</text>
+          <rect x="140" y="119" width="85" height="12" rx="2" fill="#94A3B8" />
+          <text x="233" y="129" font-size="12" fill="#475569">2.4%</text>
+        </svg>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="sec-head">
+        <h2 class="sec-title">各门店分群复盘明细</h2>
+        <span class="badge tone-ok">结论已锁定归档 · 不可篡改</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>门店</th>
+              <th>沉睡档位</th>
+              <th class="num">触达组回流（人 / 率）</th>
+              <th class="num">观察组回流（人 / 率）</th>
+              <th class="num">对比差值</th>
+              <th>效果判断</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>示范中心店</td>
+              <td>4–6个月预警</td>
+              <td class="num">23 人（4.5%）</td>
+              <td class="num">6 人（4.3%）</td>
+              <td class="num">+0.2%</td>
+              <td><span class="badge tone-neutral">差异尚不明显，暂不扩大</span></td>
+            </tr>
+            <tr>
+              <td>示范中心店</td>
+              <td>7–12个月浅沉睡</td>
+              <td class="num">18 人（2.5%）</td>
+              <td class="num">5 人（2.8%）</td>
+              <td class="num">-0.3%</td>
+              <td><span class="badge tone-neutral">差异尚不明显，暂不扩大</span></td>
+            </tr>
+            <tr>
+              <td>示范中心店</td>
+              <td>13–24个月深沉睡</td>
+              <td class="num">61 人（5.9%）</td>
+              <td class="num">6 人（2.4%）</td>
+              <td class="num">+3.5%</td>
+              <td><span class="badge tone-ok">样本充足且效果明确</span></td>
+            </tr>
+            <tr>
+              <td>示范奥莱店</td>
+              <td>13–24个月深沉睡</td>
+              <td class="num">40 人（5.2%）</td>
+              <td class="num">5 人（2.4%）</td>
+              <td class="num">+2.8%</td>
+              <td><span class="badge tone-ok">样本充足且效果明确</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notice-warn">
+        <strong>特别提示（真实投放 vs. 历史试算）</strong>：若本批次是基于历史快照做的无发券空跑回测，对比组间的微幅波动属于随机抽样误差，不作为真实营销投入收益依据。
+      </div>
+      <details class="tech-details">
+        <summary>查看技术溯源与校验口径（研发/审计用）</summary>
+        <div class="tech-grid">
+          <div><span class="k-label">复盘快照与观察月</span><p class="mono">SNAP-SYN-RECALL-2026-12 / 观察月 2026-11 / locked=true</p></div>
+          <div><span class="k-label">统计检验阈值</span><p class="mono">双侧双比例 z 检验 α=0.05；事前样本设计 5pp MDE / power=0.8</p></div>
+          <div><span class="k-label">受控指标白名单</span><p class="mono">member_count, recall_rate, incremental_recall_rate, returned_member_count, prior_pool_count</p></div>
+          <div><span class="k-label">能力缺口声明</span><p class="mono">不含金额、退款与核销流水；已屏蔽 ROI 估算</p></div>
+        </div>
+      </details>
+    </article>
+  </section>
+</main>
+
+<script>
+  (function () {
+    const buttons = document.querySelectorAll('.tab-btn');
+    const panels = document.querySelectorAll('.panel');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        buttons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+        panels.forEach((p) => p.classList.toggle('active', p.id === 'panel-' + target));
+      });
+    });
+  })();
+</script>
+</body>
+</html>

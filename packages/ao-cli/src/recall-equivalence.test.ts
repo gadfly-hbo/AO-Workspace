@@ -131,9 +131,9 @@ function envFor(side: 'cli' | 'mcp', caseName: string): Record<string, string | 
   };
 }
 
-describe('召回 CLI 命令表（8 工具等价单一真源）', () => {
-  it('恰好 8 条召回命令，覆盖 3 上游 + 5 运行态，旗标逐一对齐 Schema 且零审批动作', () => {
-    expect(RECALL_CLI_COMMANDS).toHaveLength(8);
+describe('召回 CLI 命令表（9 工具等价单一真源）', () => {
+  it('恰好 9 条召回命令，覆盖 3 上游 + 6 运行态，旗标逐一对齐 Schema 且零审批动作', () => {
+    expect(RECALL_CLI_COMMANDS).toHaveLength(9);
     expect(RECALL_CLI_COMMANDS.map((c) => c.tool).sort()).toEqual(
       [...RECALL_UPSTREAM_TOOL_NAMES, ...RECALL_RUNTIME_TOOL_NAMES].sort(),
     );
@@ -227,6 +227,22 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         cliArgv: ['recall', 'anomaly', '--action', 'list', '--snapshot-id', 'SNAP-SYN-RECALL-2026-11', '--stat-month', '2026-11'],
         mcpArgs: { action: 'list', snapshot_id: 'SNAP-SYN-RECALL-2026-11', stat_month: '2026-11' },
       },
+      {
+        tool: 'ao_recall_diagnosis_report',
+        server: 'runtime',
+        cliArgv: [
+          'recall', 'report', '--snapshot-id', 'SNAP-SYN-RECALL-2026-11',
+          '--stat-month', '2026-11', '--start-mode', 'fixed', '--start-month', '2026-08',
+          '--scope-label', '合成测试区',
+        ],
+        mcpArgs: {
+          snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+          stat_month: '2026-11',
+          start_mode: 'fixed',
+          start_month: '2026-08',
+          scope_label: '合成测试区',
+        },
+      },
     ];
 
     for (const c of cases) {
@@ -247,7 +263,15 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
       }
       expect(cliOut.code).toBe(CLI_EXIT_OK);
       expect(mcpOut.isError).toBe(false);
-      expect(cliOut.stdout.trim()).toBe(mcpOut.text);
+      if (c.tool === 'ao_recall_diagnosis_report') {
+        const cliData = JSON.parse(cliOut.stdout).data as Record<string, unknown>;
+        const mcpData = JSON.parse(mcpOut.text).data as Record<string, unknown>;
+        expect(cliData['headline_summary']).toBe(mcpData['headline_summary']);
+        expect(cliData['report_html_sha256']).toBe(mcpData['report_html_sha256']);
+        expect(cliData['doa_validation']).toEqual(mcpData['doa_validation']);
+      } else {
+        expect(cliOut.stdout.trim()).toBe(mcpOut.text);
+      }
     }
   });
 
@@ -446,6 +470,20 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         cliArgv: ['recall', 'review', '--batch-id', 'BATCH-MISSING', '--review-snapshot-id', 'SNAP-SYN-RECALL-2026-12'],
         mcpArgs: { batch_id: 'BATCH-MISSING', review_snapshot_id: 'SNAP-SYN-RECALL-2026-12' },
         code: 'RUNTIME_ENTITY_NOT_FOUND',
+      },
+      {
+        tool: 'ao_recall_diagnosis_report',
+        server: 'runtime',
+        cliArgv: [
+          'recall', 'report', '--snapshot-id', 'SNAP-SYN-RECALL-2026-11',
+          '--stat-month', '2026-11', '--requested-metrics', 'roi',
+        ],
+        mcpArgs: {
+          snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+          stat_month: '2026-11',
+          requested_metrics: ['roi'],
+        },
+        code: 'CAPABILITY_GAP_BLOCKED',
       },
     ];
 

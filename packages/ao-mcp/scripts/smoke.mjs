@@ -213,7 +213,7 @@ try {
     label: 'ao-runtime-mcp stdio',
     bin: RUNTIME_BIN,
     env: { AO_RUNTIME_DB_PATH: join(tempRoot, 'runtime', 'runtime.db') },
-    expectedToolCount: 13,
+    expectedToolCount: 14,
     call: {
       name: 'ao_check_audience_and_pls',
       arguments: { entity_type: 'shop', entity_id: 'SHOP-SYN-KM-01', persist_snapshot: false },

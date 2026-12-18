@@ -440,6 +440,23 @@ const RECALL_RUNTIME_COMMAND_SEEDS: readonly CommandSeed<RecallRuntimeToolName>[
       jsonFileFlag('upstream-ref-file', 'upstream_ref'),
     ],
   },
+  {
+    group: 'recall',
+    command: 'report',
+    tool: 'ao_recall_diagnosis_report',
+    summary: '已生成老客召回门店经营诊断 HTML 报告与白话结论。',
+    flags: [
+      stringFlag('snapshot-id', 'snapshot_id'),
+      stringFlag('stat-month', 'stat_month'),
+      stringFlag('start-mode', 'start_mode'),
+      stringFlag('start-month', 'start_month'),
+      numberFlag('rolling-months', 'rolling_months'),
+      listFlag('store-codes', 'store_codes'),
+      stringFlag('scope-label', 'scope_label'),
+      numberFlag('unmatched-geo-store-count', 'unmatched_geo_store_count'),
+      listFlag('requested-metrics', 'requested_metrics'),
+    ],
+  },
 ];
 
 /** 15 条命令的单一真源：上游 7 + 运行态 8，顺序与规格 §2.3 矩阵一致。 */
@@ -452,7 +469,7 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ),
 ]);
 
-/** 8 条召回试点 CLI 命令（上游 +3 / 运行态 +5，无审批动作）。 */
+/** 9 条召回试点 CLI 命令（上游 +3 / 运行态 +6，无审批动作）。 */
 export const RECALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ...RECALL_UPSTREAM_COMMAND_SEEDS.map((seed) =>
     buildCommand('upstream', seed, RECALL_UPSTREAM_SCHEMA_BY_NAME[seed.tool]!.inputSchema),
@@ -462,7 +479,7 @@ export const RECALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ),
 ]);
 
-/** 全量 23 条 CLI 命令（15 基础 + 8 召回试点）。 */
+/** 全量 24 条 CLI 命令（15 基础 + 9 召回试点）。 */
 export const ALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ...CLI_COMMANDS,
   ...RECALL_CLI_COMMANDS,

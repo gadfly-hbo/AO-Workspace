@@ -1,9 +1,11 @@
 /**
  * 独立极薄 RC 工单终审页 HTTP 服务（仅绑定 `127.0.0.1`，spec §5 / RH-HL-02 / RH-UI-01 / RH-UI-02）。
  */
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { userInfo } from 'node:os';
+import { join, sep } from 'node:path';
 import {
   RUNTIME_DB_PATH_ENV,
   RecallKernelError,
@@ -21,12 +23,16 @@ export const DEFAULT_TICKET_TTL_SECONDS = 1800;
 
 export const DECISION_PORT_ENV = 'AO_RECALL_DECISION_PORT';
 export const DECISION_TICKET_TTL_ENV = 'AO_RECALL_TICKET_TTL_SECONDS';
+export const DECISION_DELIVERY_DIR_ENV = 'AO_RECALL_DELIVERY_DIR';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const SPOOF_APPROVER_KEYS = ['approver_id', 'approver', 'actor', 'user'] as const;
+const REPORT_FILENAME_RE = /^[A-Za-z0-9._-]+\.html$/;
 
 const CSP_HEADER =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const REPORT_CSP_HEADER =
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 export class DecisionServerError extends Error {
   readonly code: string;
@@ -95,9 +101,13 @@ function parseTtlSeconds(
   return num;
 }
 
-function applySecurityHeaders(res: ServerResponse, contentType: string): void {
+function applySecurityHeaders(
+  res: ServerResponse,
+  contentType: string,
+  csp: string = CSP_HEADER,
+): void {
   res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Security-Policy', CSP_HEADER);
+  res.setHeader('Content-Security-Policy', csp);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
@@ -111,9 +121,9 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.end(serialized);
 }
 
-function sendHtml(res: ServerResponse, status: number, html: string): void {
+function sendHtml(res: ServerResponse, status: number, html: string, csp: string = CSP_HEADER): void {
   assertDecisionOutputSafe(html, 'decision_page_html');
-  applySecurityHeaders(res, 'text/html; charset=utf-8');
+  applySecurityHeaders(res, 'text/html; charset=utf-8', csp);
   res.statusCode = status;
   res.end(html);
 }
@@ -214,6 +224,39 @@ export async function createRecallDecisionServer(
 
       if (method === 'GET' && path === '/health') {
         sendJson(res, 200, { ok: true, service: 'ao-recall-decision', host: '127.0.0.1' });
+        return;
+      }
+
+      const reportMatch = /^\/reports\/([^/]+)$/.exec(path);
+      if (method === 'GET' && reportMatch !== null) {
+        const filename = safeDecodeTicket(reportMatch[1]!);
+        if (filename === null || filename.includes('..') || !REPORT_FILENAME_RE.test(filename)) {
+          sendApiError(res, 400, 'RECALL_INPUT_INVALID', '报告文件名非法');
+          return;
+        }
+        const configuredDir = options.deliveryDir ?? env[DECISION_DELIVERY_DIR_ENV];
+        const trimmedDir = configuredDir?.trim() ?? '';
+        if (trimmedDir === '' || !existsSync(trimmedDir)) {
+          sendApiError(res, 404, 'NOT_FOUND', '未配置或未找到交付报告目录');
+          return;
+        }
+        const realDir = realpathSync.native(trimmedDir);
+        const candidatePath = join(realDir, filename);
+        if (!existsSync(candidatePath)) {
+          sendApiError(res, 404, 'NOT_FOUND', '未找到请求的 HTML 报告');
+          return;
+        }
+        const realFile = realpathSync.native(candidatePath);
+        if (realFile !== realDir && !realFile.startsWith(`${realDir}${sep}`)) {
+          sendApiError(res, 403, 'FORBIDDEN_PATH', '拒绝读取交付目录之外的文件');
+          return;
+        }
+        if (!statSync(realFile).isFile()) {
+          sendApiError(res, 404, 'NOT_FOUND', '未找到请求的 HTML 报告');
+          return;
+        }
+        const htmlContent = readFileSync(realFile, 'utf8');
+        sendHtml(res, 200, htmlContent, REPORT_CSP_HEADER);
         return;
       }
 
