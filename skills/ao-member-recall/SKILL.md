@@ -15,19 +15,20 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 
 ## 工具链
 
-只允许编排以下 7 个老客召回专用 MCP 工具（以及配套的只读快照/规则入口），**并在需要显式复核时仅限针对召回 4 个专用 Shape 调用 `doa_validate_shacl`**（5 个 `ao_recall_*` 运行态工具与交付包导出已内置自动 DOA SHACL 门禁校验，正常返回时自动携带 `doa_validation` 留痕，含 `doa_shacl_validated`、`doa_shacl_source`: `'real' | 'synthetic'`、`doa_contract_version` 与 `doa_shapes_checked`）：
+只允许编排以下 8 个老客召回专用 MCP 工具（以及配套的只读快照/规则/门店检索入口），**并在需要显式复核时仅限针对召回 4 个专用 Shape 调用 `doa_validate_shacl`**（5 个 `ao_recall_*` 运行态工具与交付包导出已内置自动 DOA SHACL 门禁校验，正常返回时自动携带 `doa_validation` 留痕，含 `doa_shacl_validated`、`doa_shacl_source`: `'real' | 'synthetic'`、`doa_contract_version` 与 `doa_shapes_checked`）：
 
 1. `dda_get_member_snapshot_meta`（`upstream-readonly-mcp`）：只读获取锁定快照元数据、时间覆盖区间、质量开关与 `declared_gaps` 缺口列表。
-2. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`、R 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。**当需要解释口径定义或边界差异（如 `0–3M 活跃`、`R` 自然月差、`与既有 90 天购买沉睡的关系`、纯新客双条件、高频治理等）时，必须优先传入 `include_card_excerpt: true` 与 `section_query`（可选 `topic` / `max_chars`）经本工具只读检索原文章节摘录，不得绕过 MCP 直读宿主磁盘文件**。
-3. `ao_recall_origin_matrix`（`ao-runtime-mcp`）：L1 老客月活来源矩阵（纯新客 + 回流历史月分布；行合计与占比由内核计算）。
-4. `ao_recall_dormant_pool`（`ao-runtime-mcp`）：L2 沉睡存量池、两档分层（`high_freq_active` / `other_member`）、流失预警及月度召回率。
-5. `ao_recall_anomaly_review`（`ao-runtime-mcp`）：只读 `list` 高频异常候选号；一期采用保守默认（不剔除任何候选号），无任何审批或改阈值写动作。
-6. `ao_recall_issue_batch`（`ao-runtime-mcp`）：按顺序执行三步闭环：
+2. `dda_search_stores`（`upstream-readonly-mcp`）：只读按省/市/区/关键词或编码检索 DDA 快照门店清单（**当用户按城市/省份找店而未给出 `store_codes` 时必须优先调用本工具**；若快照包含公开 `dim_shop.parquet` 则标注 `geo_match_mode: "standard_geo"`，若尚未随包提供则降级聚合名称关键词检索并标注 `geo_match_mode: "name_keyword_fallback"` 与 `manual_review_required: true`，须先通过「参数回显确认」请用户确认候选门店后再传入 `ao_recall_*`）。
+3. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`、R 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。**当需要解释口径定义或边界差异（如 `0–3M 活跃`、`R` 自然月差、`与既有 90 天购买沉睡的关系`、纯新客双条件、高频治理等）时，必须优先传入 `include_card_excerpt: true` 与 `section_query`（可选 `topic` / `max_chars`）经本工具只读检索原文章节摘录，不得绕过 MCP 直读宿主磁盘文件**。
+4. `ao_recall_origin_matrix`（`ao-runtime-mcp`）：L1 老客月活来源矩阵（纯新客 + 回流历史月分布；行合计与占比由内核计算）。
+5. `ao_recall_dormant_pool`（`ao-runtime-mcp`）：L2 沉睡存量池、两档分层（`high_freq_active` / `other_member`）、流失预警及月度召回率。
+6. `ao_recall_anomaly_review`（`ao-runtime-mcp`）：只读 `list` 高频异常候选号；一期采用保守默认（不剔除任何候选号），无任何审批或改阈值写动作。
+7. `ao_recall_issue_batch`（`ao-runtime-mcp`）：按顺序执行三步闭环：
    - `preview`：预览圈选并留出 `20%` 对照组，签发绑定参数的 `run_id` 与一次性门禁凭证 `gate_token`；
    - `issue`：校验凭证并透传可选 `upstream_ref`，生成 `RC-` 草稿与本机终审链接 `decision_url`（`http://127.0.0.1:...`）；
    - `export`：仅在终审页批准后调用，生成仓库外仅含实验组（零手机号、零对照组）的导出请求文件及 `<batch_id>-report.md` / `<batch_id>-manifest.json` 交付包。
-7. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估（对比实验组与对照组回流率差值及 `p0`，锁定结果并输出复盘交付包；生成 T2 复盘交付包时传入 `include_delivery_pack: true` 与可选 `upstream_ref` 溯源至 T1）。
-8. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需对单个公开载荷显式调用 DOA SHACL 校验——**只允许传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`**，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**。
+8. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估（对比实验组与对照组回流率差值及 `p0`，锁定结果并输出复盘交付包；生成 T2 复盘交付包时传入 `include_delivery_pack: true` 与可选 `upstream_ref` 溯源至 T1）。
+9. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需对单个公开载荷显式调用 DOA SHACL 校验——**只允许传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`**，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**。
 
 ### 可选两行交接解析与参数回显确认规则
 
@@ -69,5 +70,6 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 - **严禁将审批写路径放入对话**：严禁编造或替人调用 `approve` / `confirm` / `keep` / `revoke` / `set_threshold`，也不得向终审页接口伪造提交。
 - **严禁改动上游或运行参数**：不得修改工具参数篡改后复用旧 `gate_token` 导出，不得取消或缩小对照组，不得将导出请求文件（含 `member_key`）误指认为交付包导入外部系统。
 - **严禁绕过 MCP 直读宿主磁盘 `DKA_ROOT` / `DOA_ROOT` 知识或本体文件**：解释口径定义、分桶边界与 90 天沉睡等口径差异时，一律经 `dka_get_recall_rules`（`include_card_excerpt: true`、`section_query`）只读检索受控摘录；不得动用宿主文件读取或命令行直接翻看磁盘卡片原文。
+- **严禁使用本地 Shell / Python / DuckDB 直接读取 DDA `.parquet` 或 `.duckdb` 文件**：按城市、省份、区县或门店名称找店一律经 `dda_search_stores` 只读检索，不得绕开 MCP 扫描本地快照数据目录或自行编写 DuckDB SQL（以免绕过零 PII 护栏与口径降级披露）。
 - **严禁会员明细与手机号进对话**：所有工具仅返回聚合人数与文件路径，严禁向大模型或对话框索取/回显会员清单与手机号。
 - **宿主与外部系统无关**：Skill 逻辑严格通过标准 MCP 工具与可选 `upstream_ref` 契约工作，不耦合任何具体宿主私有特性或外部任务系统内部数据库与接口。

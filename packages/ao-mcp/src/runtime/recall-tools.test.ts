@@ -159,7 +159,7 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       ...RECALL_RUNTIME_TOOL_NAMES,
     ]);
     const schemas = [...RECALL_UPSTREAM_TOOL_SCHEMAS, ...RECALL_RUNTIME_TOOL_SCHEMAS];
-    expect(schemas).toHaveLength(7);
+    expect(schemas).toHaveLength(8);
 
     for (const tool of [...upTools, ...rtTools].filter((t) => recallToolSet.has(t.name))) {
       const enums = collectEnumValues(tool.inputSchema);
@@ -207,12 +207,13 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     }
   });
 
-  it('I5：全部 7 个召回工具返回与失败载荷零 member_key、零手机号', async () => {
+  it('I5：全部 8 个召回工具返回与失败载荷零 member_key、零手机号', async () => {
     const up = await connect(createUpstreamReadonlyServer({ env: {}, includeRecall: true }));
     const rt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
     const rtClient = await connect(rt.server);
 
     const meta = await up.callTool({ name: 'dda_get_member_snapshot_meta', arguments: {} });
+    const stores = await up.callTool({ name: 'dda_search_stores', arguments: { city: '上海' } });
     const rules = await up.callTool({ name: 'dka_get_recall_rules', arguments: {} });
     const origin = await rtClient.callTool({
       name: 'ao_recall_origin_matrix',
@@ -247,13 +248,13 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       arguments: { snapshot_id: 'SNAP-SYN-RECALL-BAD', stat_month: '2026-11' },
     });
 
-    for (const res of [meta, rules, origin, pool, anomaly, preview]) {
+    for (const res of [meta, stores, rules, origin, pool, anomaly, preview]) {
       expect(res.isError, `正向工具不应失败：${firstText(res)}`).toBe(false);
     }
     expect(badQuality.isError).toBe(true);
     expect((parsedPayload(anomaly)['data'] as { total_candidates: number }).total_candidates).toBeGreaterThanOrEqual(1);
 
-    for (const res of [meta, rules, origin, pool, anomaly, preview, badQuality]) {
+    for (const res of [meta, stores, rules, origin, pool, anomaly, preview, badQuality]) {
       const text = firstText(res);
       expect(text, `输出疑似泄露真实 member_key`).not.toMatch(MEMBER_KEY_PATTERN);
       expect(text, `输出疑似泄露合成 member_key 列`).not.toContain('"member_key"');

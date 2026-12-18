@@ -1,5 +1,5 @@
 /**
- * 老客召回试点（R2 / Issue #36）7 个 MCP 工具的 JSON Schema 单一真源 + DOA 7 Shape 扩展。
+ * 老客召回试点（R2–R6.3）MCP 工具 JSON Schema 单一真源 + DOA 7 Shape 扩展。
  *
  * 硬锁约定：
  * - I1：严禁暴露 approve / confirm / keep / revoke / set_threshold；
@@ -12,6 +12,7 @@ import type { JsonSchema } from './upstream.js';
 
 export const RECALL_UPSTREAM_TOOL_NAMES = Object.freeze([
   'dda_get_member_snapshot_meta',
+  'dda_search_stores',
   'dka_get_recall_rules',
 ] as const);
 
@@ -89,6 +90,87 @@ export const DDA_GET_MEMBER_SNAPSHOT_META_OUTPUT_SCHEMA: JsonSchema = deepFreeze
     assets_present: { type: 'array', items: { type: 'string' } },
     source: { type: 'string', enum: ['real', 'synthetic'] },
     quality_detail: { type: 'object' },
+  },
+});
+
+export const DDA_SEARCH_STORES_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  properties: {
+    snapshot_id: { type: 'string', minLength: 1 },
+    keyword: { type: 'string', minLength: 1, maxLength: 80 },
+    province: { type: 'string', minLength: 1, maxLength: 40 },
+    city: { type: 'string', minLength: 1, maxLength: 40 },
+    region: { type: 'string', minLength: 1, maxLength: 40 },
+    store_codes: {
+      type: 'array',
+      items: { type: 'string', minLength: 1 },
+      maxItems: 200,
+    },
+    limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+  },
+  additionalProperties: false,
+});
+
+export const DDA_SEARCH_STORES_OUTPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: [
+    'contract_id',
+    'dda_contract_version',
+    'read_only',
+    'snapshot_id',
+    'source',
+    'geo_match_mode',
+    'dim_shop_present',
+    'geo_unmatched_store_count',
+    'manual_review_required',
+    'match_notice',
+    'total_matched',
+    'returned_count',
+    'truncated',
+    'stores',
+  ],
+  properties: {
+    contract_id: { type: 'string' },
+    dda_contract_version: { type: 'string' },
+    read_only: { type: 'boolean', const: true },
+    snapshot_id: { type: 'string' },
+    source: { type: 'string', enum: ['real', 'synthetic'] },
+    geo_match_mode: { type: 'string', enum: ['standard_geo', 'name_keyword_fallback'] },
+    dim_shop_present: { type: 'boolean' },
+    geo_unmatched_store_count: { type: 'integer', minimum: 0 },
+    manual_review_required: { type: 'boolean' },
+    match_notice: { type: 'string' },
+    total_matched: { type: 'integer' },
+    returned_count: { type: 'integer' },
+    truncated: { type: 'boolean' },
+    stores: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: [
+          'store_code',
+          'store_name',
+          'province',
+          'city',
+          'city_tier',
+          'region',
+          'store_status',
+          'business_status',
+          'member_count',
+        ],
+        properties: {
+          store_code: { type: 'string' },
+          store_name: { type: 'string' },
+          province: { type: ['string', 'null'] },
+          city: { type: ['string', 'null'] },
+          city_tier: { type: ['string', 'null'] },
+          region: { type: ['string', 'null'] },
+          store_status: { type: ['string', 'null'] },
+          business_status: { type: ['string', 'null'] },
+          member_count: { type: 'integer' },
+        },
+      },
+    },
   },
 });
 
@@ -292,6 +374,13 @@ export const RECALL_UPSTREAM_TOOL_SCHEMAS: readonly RecallToolSchema<RecallUpstr
       '只读获取 DDA 老客召回月度活跃与会员档案快照元数据、质量就绪态及 declared_gaps，严禁返回会员行数据或手机号。',
     inputSchema: DDA_GET_MEMBER_SNAPSHOT_META_INPUT_SCHEMA,
     outputSchema: DDA_GET_MEMBER_SNAPSHOT_META_OUTPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'dda_search_stores' as const,
+    description:
+      '只读检索 DDA 快照中的门店编码、名称及标准省市维度（有 dim_shop.parquet 时按 standard_geo 精确过滤；缺失时自动以 dim_member_profile 聚合降级检索并标注 name_keyword_fallback 与人工复核提示），严禁返回 member_key 或手机号，用于替代直接读取本地 Parquet/DuckDB。',
+    inputSchema: DDA_SEARCH_STORES_INPUT_SCHEMA,
+    outputSchema: DDA_SEARCH_STORES_OUTPUT_SCHEMA,
   }),
   Object.freeze({
     name: 'dka_get_recall_rules' as const,

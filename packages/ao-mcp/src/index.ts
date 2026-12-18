@@ -84,6 +84,8 @@ export type {
 
 // --- 召回试点（R2）Schema / DOA 4 Shape / DKA 取卡 / 交付包导出 ---
 export {
+  DDA_SEARCH_STORES_INPUT_SCHEMA,
+  DDA_SEARCH_STORES_OUTPUT_SCHEMA,
   RECALL_DOA_VALIDATE_SHACL_INPUT_SCHEMA,
   RECALL_RUNTIME_TOOL_NAMES,
   RECALL_RUNTIME_TOOL_SCHEMAS,
@@ -126,6 +128,22 @@ export type {
   DkaRecallRulesOutput,
   DkaRecallTopic,
 } from './upstream/dka-recall-loader.js';
+export {
+  DDA_STORE_SEARCH_DEFAULT_LIMIT,
+  DDA_STORE_SEARCH_MAX_CODES,
+  DDA_STORE_SEARCH_MAX_GEO_LENGTH,
+  DDA_STORE_SEARCH_MAX_LIMIT,
+  DDA_STORE_SEARCH_MAX_KEYWORD_LENGTH,
+  searchRecallStores,
+} from './upstream/dda-store-search.js';
+export type {
+  DdaStoreSearchOptions,
+  DdaStoreSearchOutput,
+  DdaStoreSearchQuery,
+  RecallStoreEntry,
+  StoreGeoMatchMode,
+  StoreSearchDuckDbRequest,
+} from './upstream/dda-store-search.js';
 export { createRecallUpstreamTools } from './upstream/recall-tools.js';
 export {
   buildStrataOutcomesForReview,

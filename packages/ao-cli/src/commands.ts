@@ -334,6 +334,21 @@ const RECALL_UPSTREAM_COMMAND_SEEDS: readonly CommandSeed<RecallUpstreamToolName
     ],
   },
   {
+    group: 'dda',
+    command: 'search-stores',
+    tool: 'dda_search_stores',
+    summary: '已只读检索 DDA 快照门店维度清单。',
+    flags: [
+      stringFlag('snapshot-id', 'snapshot_id'),
+      stringFlag('keyword', 'keyword'),
+      stringFlag('province', 'province'),
+      stringFlag('city', 'city'),
+      stringFlag('region', 'region'),
+      listFlag('store-codes', 'store_codes'),
+      numberFlag('limit', 'limit'),
+    ],
+  },
+  {
     group: 'dka',
     command: 'recall-rules',
     tool: 'dka_get_recall_rules',
@@ -436,7 +451,7 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ),
 ]);
 
-/** 7 条召回试点 CLI 命令（上游 +2 / 运行态 +5，无审批动作）。 */
+/** 8 条召回试点 CLI 命令（上游 +3 / 运行态 +5，无审批动作）。 */
 export const RECALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ...RECALL_UPSTREAM_COMMAND_SEEDS.map((seed) =>
     buildCommand('upstream', seed, RECALL_UPSTREAM_SCHEMA_BY_NAME[seed.tool]!.inputSchema),
@@ -446,7 +461,7 @@ export const RECALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ),
 ]);
 
-/** 全量 22 条 CLI 命令（15 基础 + 7 召回试点）。 */
+/** 全量 23 条 CLI 命令（15 基础 + 8 召回试点）。 */
 export const ALL_CLI_COMMANDS: readonly CliCommandSpec[] = Object.freeze([
   ...CLI_COMMANDS,
   ...RECALL_CLI_COMMANDS,
