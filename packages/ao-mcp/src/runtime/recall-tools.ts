@@ -52,6 +52,16 @@ import {
   resolveSnapshotsDir,
 } from './recall-parquet-adapter.js';
 import type { RecallParquetAdapter } from './recall-parquet-adapter.js';
+import {
+  RecallDoaGateError,
+  resolveDoaShaclContext,
+  validateAnomalyReviewWithDoa,
+  validateBatchActionWithDoa,
+  validateDormantPoolWithDoa,
+  validateOriginMatrixWithDoa,
+  validateReviewBatchWithDoa,
+} from './recall-doa-gate.js';
+import type { RecallDoaShaclContext } from './recall-doa-gate.js';
 import type { RuntimeToolContext } from './tools.js';
 
 export interface RecallRuntimeToolsContext {
@@ -165,6 +175,20 @@ function invokeRecall(fn: () => ToolInvocationResult): ToolInvocationResult {
         },
       };
     }
+    if (error instanceof RecallDoaGateError) {
+      return {
+        ok: false,
+        output: {
+          error: {
+            code: error.code,
+            message: sanitizeErrorMessage(error.message),
+            ...(error.violations
+              ? { diagnostics: { shape_id: error.shapeId, violations: error.violations } }
+              : {}),
+          },
+        },
+      };
+    }
     if (error instanceof RuntimeToolError || error instanceof RuntimeStoreError) {
       return { ok: false, output: { error: { code: error.code, message: sanitizeErrorMessage(error.message) } } };
     }
@@ -234,6 +258,12 @@ export function createRecallRuntimeTools(
   };
   const nowOpts = ctx.runtimeContext.now === undefined ? {} : { now: ctx.runtimeContext.now };
   const env = ctx.env ?? {};
+  const traceFor = (snapshotId: string, doaCtx: RecallDoaShaclContext) => ({
+    ...traceabilityInput,
+    doa_contract_version:
+      ctx.runtimeContext.traceability?.doa_contract_version ?? doaCtx.contractVersion,
+    dda_snapshot_id: snapshotId,
+  });
   let lazyAdapter: RecallParquetAdapter | null | undefined;
   const getParquetAdapter = (): RecallParquetAdapter | null => {
     if (ctx.recallAdapter !== undefined) return ctx.recallAdapter;
@@ -262,6 +292,7 @@ export function createRecallRuntimeTools(
   const handlers: Readonly<Record<RecallRuntimeToolName, ToolHandler>> = Object.freeze({
     ao_recall_origin_matrix: (args: ToolArgs) =>
       invokeRecall(() => {
+        const doaCtx = resolveDoaShaclContext(env);
         const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
         const startMode = args['start_mode'];
         if (startMode !== 'fixed' && startMode !== 'rolling') {
@@ -288,10 +319,12 @@ export function createRecallRuntimeTools(
             ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
             excludedMemberKeys: excluded,
           });
+          const payloadObj = data as unknown as Record<string, unknown>;
+          const doaValidation = validateOriginMatrixWithDoa(payloadObj, doaCtx);
           return envelopeOutput(
             buildEnvelopeFromAdapterData(
-              data,
-              { ...traceabilityInput, dda_snapshot_id: snapshotId },
+              { ...payloadObj, doa_validation: doaValidation },
+              traceFor(snapshotId, doaCtx),
               ctx.runtimeContext.now,
             ),
           );
@@ -311,7 +344,7 @@ export function createRecallRuntimeTools(
             ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
           },
           {
-            traceability: { ...traceabilityInput, dda_snapshot_id: snapshotId },
+            traceability: traceFor(snapshotId, doaCtx),
             ...nowOpts,
           },
         );
@@ -319,21 +352,26 @@ export function createRecallRuntimeTools(
           return { ok: false, output: envResult };
         }
         // I5：剥离逐会员 assignments，只输出聚合 rows（且 JSON 省略 count=0 来源列）
+        const publicData = {
+          dda_contract_version: envResult.data.dda_contract_version,
+          declared_gaps: envResult.data.declared_gaps,
+          data_readiness: envResult.data.data_readiness,
+          rows: envResult.data.rows.map((row) => ({
+            analysis_month: row.analysis_month,
+            start_month: row.start_month,
+            matrix_status: row.matrix_status,
+            total_members: row.total_members,
+            identity_check: row.identity_check,
+            sources: row.sources.filter((s) => s.count > 0),
+            pending_count: row.assignments.filter((a) => a.origin_type === 'pending_verification').length,
+            reserved_month_cells: row.reserved_month_cells,
+          })),
+        };
+        const doaValidation = validateOriginMatrixWithDoa(publicData, doaCtx, envResult.data.rows);
         const sanitized = successEnvelope(
           {
-            dda_contract_version: envResult.data.dda_contract_version,
-            declared_gaps: envResult.data.declared_gaps,
-            data_readiness: envResult.data.data_readiness,
-            rows: envResult.data.rows.map((row) => ({
-              analysis_month: row.analysis_month,
-              start_month: row.start_month,
-              matrix_status: row.matrix_status,
-              total_members: row.total_members,
-              identity_check: row.identity_check,
-              sources: row.sources.filter((s) => s.count > 0),
-              pending_count: row.assignments.filter((a) => a.origin_type === 'pending_verification').length,
-              reserved_month_cells: row.reserved_month_cells,
-            })),
+            ...publicData,
+            doa_validation: doaValidation,
           },
           envResult.traceability,
         );
@@ -342,6 +380,7 @@ export function createRecallRuntimeTools(
 
     ao_recall_dormant_pool: (args: ToolArgs) =>
       invokeRecall(() => {
+        const doaCtx = resolveDoaShaclContext(env);
         const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
         const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
@@ -367,10 +406,12 @@ export function createRecallRuntimeTools(
             anomalyThreshold: store.getAnomalyThreshold(),
             confirmedOrExcludedAnomalyKeys: confirmedOrExcluded,
           });
+          const payloadObj = data as unknown as Record<string, unknown>;
+          const doaValidation = validateDormantPoolWithDoa(payloadObj, doaCtx);
           return envelopeOutput(
             buildEnvelopeFromAdapterData(
-              data,
-              { ...traceabilityInput, dda_snapshot_id: snapshotId },
+              { ...payloadObj, doa_validation: doaValidation },
+              traceFor(snapshotId, doaCtx),
               ctx.runtimeContext.now,
             ),
           );
@@ -390,7 +431,7 @@ export function createRecallRuntimeTools(
             ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
           },
           {
-            traceability: { ...traceabilityInput, dda_snapshot_id: snapshotId },
+            traceability: traceFor(snapshotId, doaCtx),
             store,
             ...nowOpts,
           },
@@ -423,16 +464,21 @@ export function createRecallRuntimeTools(
           }
         }
 
+        const publicData = {
+          dda_contract_version: envResult.data.dda_contract_version,
+          declared_gaps: envResult.data.declared_gaps,
+          stat_month: envResult.data.stat_month,
+          data_readiness: envResult.data.data_readiness,
+          total_members: envResult.data.assignments.length,
+          tier_counts: tierCounts,
+          pools: envResult.data.pools,
+          critical_warning_summary: [...warningMap.values()],
+        };
+        const doaValidation = validateDormantPoolWithDoa(publicData, doaCtx);
         const sanitized = successEnvelope(
           {
-            dda_contract_version: envResult.data.dda_contract_version,
-            declared_gaps: envResult.data.declared_gaps,
-            stat_month: envResult.data.stat_month,
-            data_readiness: envResult.data.data_readiness,
-            total_members: envResult.data.assignments.length,
-            tier_counts: tierCounts,
-            pools: envResult.data.pools,
-            critical_warning_summary: [...warningMap.values()],
+            ...publicData,
+            doa_validation: doaValidation,
           },
           envResult.traceability,
         );
@@ -441,6 +487,7 @@ export function createRecallRuntimeTools(
 
     ao_recall_anomaly_review: (args: ToolArgs) =>
       invokeRecall(() => {
+        const doaCtx = resolveDoaShaclContext(env);
         const action = args['action'] === undefined ? 'list' : args['action'];
         if (action !== 'list') {
           invalid('ao_recall_anomaly_review 一期仅允许 action="list"（严禁确认/保留/撤销/修改阈值）');
@@ -461,19 +508,24 @@ export function createRecallRuntimeTools(
             anomalyThreshold: store.getAnomalyThreshold(),
             rulingStatuses: Object.fromEntries(store.getEffectiveAnomalyStatusMap()),
           });
+          const publicData = {
+            dda_contract_version: meta.snapshot.dda_contract_version,
+            declared_gaps: [...meta.snapshot.declared_gaps],
+            stat_month: data.stat_month,
+            ruling_mode: 'conservative_default_no_exclusion',
+            dka_default_threshold: data.dka_default_threshold,
+            active_threshold: data.active_threshold,
+            total_candidates: data.total_candidates,
+            candidates_by_store: data.candidates_by_store,
+            status_counts: data.status_counts,
+          };
+          const doaValidation = validateAnomalyReviewWithDoa(publicData, doaCtx);
           const sanitized = successEnvelope(
             {
-              dda_contract_version: meta.snapshot.dda_contract_version,
-              declared_gaps: [...meta.snapshot.declared_gaps],
-              stat_month: data.stat_month,
-              ruling_mode: 'conservative_default_no_exclusion',
-              dka_default_threshold: data.dka_default_threshold,
-              active_threshold: data.active_threshold,
-              total_candidates: data.total_candidates,
-              candidates_by_store: data.candidates_by_store,
-              status_counts: data.status_counts,
+              ...publicData,
+              doa_validation: doaValidation,
             },
-            createTraceability({ ...traceabilityInput, dda_snapshot_id: snapshotId }, nowOpts),
+            createTraceability(traceFor(snapshotId, doaCtx), nowOpts),
           );
           return envelopeOutput(sanitized);
         }
@@ -511,28 +563,34 @@ export function createRecallRuntimeTools(
           statusCounts[c.status] = (statusCounts[c.status] ?? 0) + 1;
         }
 
+        const publicData = {
+          dda_contract_version: bundle.snapshot.dda_contract_version,
+          declared_gaps: [...bundle.snapshot.declared_gaps],
+          stat_month: evalResult.stat_month,
+          ruling_mode: 'conservative_default_no_exclusion',
+          dka_default_threshold: evalResult.dka_default_threshold,
+          active_threshold: evalResult.threshold,
+          total_candidates: filteredCandidates.length,
+          candidates_by_store: [...byStore.entries()].map(([store_code, count]) => ({
+            store_code,
+            count,
+          })),
+          status_counts: statusCounts,
+        };
+        const doaValidation = validateAnomalyReviewWithDoa(publicData, doaCtx);
         const sanitized = successEnvelope(
           {
-            dda_contract_version: bundle.snapshot.dda_contract_version,
-            declared_gaps: [...bundle.snapshot.declared_gaps],
-            stat_month: evalResult.stat_month,
-            ruling_mode: 'conservative_default_no_exclusion',
-            dka_default_threshold: evalResult.dka_default_threshold,
-            active_threshold: evalResult.threshold,
-            total_candidates: filteredCandidates.length,
-            candidates_by_store: [...byStore.entries()].map(([store_code, count]) => ({
-              store_code,
-              count,
-            })),
-            status_counts: statusCounts,
+            ...publicData,
+            doa_validation: doaValidation,
           },
-          createTraceability({ ...traceabilityInput, dda_snapshot_id: snapshotId }, nowOpts),
+          createTraceability(traceFor(snapshotId, doaCtx), nowOpts),
         );
         return envelopeOutput(sanitized);
       }),
 
     ao_recall_issue_batch: (args: ToolArgs) =>
       invokeRecall(() => {
+        const doaCtx = resolveDoaShaclContext(env);
         const action = args['action'];
         if (action !== 'preview' && action !== 'issue' && action !== 'export') {
           invalid('action 必须是 preview / issue / export 之一（approve 已从 MCP 硬移除）');
@@ -575,12 +633,25 @@ export function createRecallRuntimeTools(
               ...(typeof args['ttl_seconds'] === 'number' ? { ttl_seconds: args['ttl_seconds'] } : {}),
             },
             {
-              traceability: { ...traceabilityInput, dda_snapshot_id: snapshotId },
+              traceability: traceFor(snapshotId, doaCtx),
               store,
               ...nowOpts,
             },
           );
-          return envelopeOutput(result);
+          if (!result.ok) {
+            return { ok: false, output: result };
+          }
+          const publicData = result.data as unknown as Record<string, unknown>;
+          const doaValidation = validateBatchActionWithDoa(publicData, doaCtx);
+          return envelopeOutput(
+            successEnvelope(
+              {
+                ...result.data,
+                doa_validation: doaValidation,
+              },
+              result.traceability,
+            ),
+          );
         }
 
         if (action === 'issue') {
@@ -622,7 +693,7 @@ export function createRecallRuntimeTools(
               ...(upstreamRef === undefined ? {} : { upstream_ref: upstreamRef }),
             },
             {
-              traceability: { ...traceabilityInput, dda_snapshot_id: snapshotId },
+              traceability: traceFor(snapshotId, doaCtx),
               store,
               ...nowOpts,
             },
@@ -630,10 +701,18 @@ export function createRecallRuntimeTools(
           if (!result.ok) {
             return { ok: false, output: result };
           }
+          const enrichedData = {
+            ...result.data,
+            decision_url: `${decisionBaseUrl}${result.data.decision_url_path}`,
+          };
+          const doaValidation = validateBatchActionWithDoa(
+            enrichedData as unknown as Record<string, unknown>,
+            doaCtx,
+          );
           const enriched = successEnvelope(
             {
-              ...result.data,
-              decision_url: `${decisionBaseUrl}${result.data.decision_url_path}`,
+              ...enrichedData,
+              doa_validation: doaValidation,
             },
             result.traceability,
           );
@@ -672,7 +751,7 @@ export function createRecallRuntimeTools(
             skill_version: skillVersion,
           },
           {
-            traceability: traceabilityInput,
+            traceability: traceFor(storedBatch?.snapshot_id ?? traceabilityInput.dda_snapshot_id, doaCtx),
             store,
             env,
             ...nowOpts,
@@ -697,7 +776,7 @@ export function createRecallRuntimeTools(
                   members: snapBundle.members,
                 },
                 {
-                  traceability: { ...traceabilityInput, dda_snapshot_id: storedBatch.snapshot_id },
+                  traceability: traceFor(storedBatch.snapshot_id, doaCtx),
                   ...nowOpts,
                 },
               );
@@ -723,20 +802,26 @@ export function createRecallRuntimeTools(
           });
         }
 
-        const outEnvelope = deliveryPack
-          ? successEnvelope(
-              {
-                ...result.data,
-                delivery_pack: deliveryPack,
-              },
-              result.traceability,
-            )
-          : result;
+        const exportPayload = deliveryPack
+          ? { ...result.data, delivery_pack: deliveryPack }
+          : { ...result.data };
+        const doaValidation = validateBatchActionWithDoa(
+          exportPayload as unknown as Record<string, unknown>,
+          doaCtx,
+        );
+        const outEnvelope = successEnvelope(
+          {
+            ...exportPayload,
+            doa_validation: doaValidation,
+          },
+          result.traceability,
+        );
         return envelopeOutput(outEnvelope);
       }),
 
     ao_recall_review_batch: (args: ToolArgs) =>
       invokeRecall(() => {
+        const doaCtx = resolveDoaShaclContext(env);
         const batchId = requireNonEmptyString(args['batch_id'], 'batch_id');
         const reviewSnapshotId = requireNonEmptyString(args['review_snapshot_id'], 'review_snapshot_id');
         const upstreamRef = parseUpstreamRef(args['upstream_ref']);
@@ -795,7 +880,7 @@ export function createRecallRuntimeTools(
             ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
           },
           {
-            traceability: { ...traceabilityInput, dda_snapshot_id: reviewSnapshotId },
+            traceability: traceFor(reviewSnapshotId, doaCtx),
             store,
             ...nowOpts,
           },
@@ -815,18 +900,20 @@ export function createRecallRuntimeTools(
           });
         }
 
-        const outEnvelope = deliveryPack
-          ? successEnvelope(
-              {
-                ...result.data,
-                delivery_pack: deliveryPack,
-              },
-              createTraceability(
-                { ...traceabilityInput, dda_snapshot_id: reviewSnapshotId },
-                nowOpts,
-              ),
-            )
-          : result;
+        const reviewPayload = deliveryPack
+          ? { ...result.data, delivery_pack: deliveryPack }
+          : { ...result.data };
+        const doaValidation = validateReviewBatchWithDoa(
+          reviewPayload as unknown as Record<string, unknown>,
+          doaCtx,
+        );
+        const outEnvelope = successEnvelope(
+          {
+            ...reviewPayload,
+            doa_validation: doaValidation,
+          },
+          createTraceability(traceFor(reviewSnapshotId, doaCtx), nowOpts),
+        );
         return envelopeOutput(outEnvelope);
       }),
   });
