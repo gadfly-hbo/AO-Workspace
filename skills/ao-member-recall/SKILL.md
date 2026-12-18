@@ -15,25 +15,26 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 
 ## 工具链
 
-只允许编排以下 8 个老客召回专用 MCP 工具（以及配套的只读快照/规则/门店检索入口），**并在需要显式复核时仅限针对召回 4 个专用 Shape 调用 `doa_validate_shacl`**（5 个 `ao_recall_*` 运行态工具与交付包导出已内置自动 DOA SHACL 门禁校验，正常返回时自动携带 `doa_validation` 留痕，含 `doa_shacl_validated`、`doa_shacl_source`: `'real' | 'synthetic'`、`doa_contract_version` 与 `doa_shapes_checked`）：
+只允许编排以下老客召回专用 MCP 工具（以及配套的只读快照/规则/门店检索入口），**并在需要显式复核时仅限针对召回 4 个专用 Shape 调用 `doa_validate_shacl`**（6 个 `ao_recall_*` 运行态工具与交付包导出已内置自动 DOA SHACL 门禁校验，默认由工具自动留痕于 HTML 报告折叠区）：
 
 1. `dda_get_member_snapshot_meta`（`upstream-readonly-mcp`）：只读获取锁定快照元数据、时间覆盖区间、质量开关与 `declared_gaps` 缺口列表。
-2. `dda_search_stores`（`upstream-readonly-mcp`）：只读按省/市/区/关键词或编码检索 DDA 快照门店清单（**当用户按城市/省份找店而未给出 `store_codes` 时必须优先调用本工具**；若快照包含公开 `dim_shop.parquet` 则标注 `geo_match_mode: "standard_geo"`，若尚未随包提供则降级聚合名称关键词检索并标注 `geo_match_mode: "name_keyword_fallback"` 与 `manual_review_required: true`，须先通过「参数回显确认」请用户确认候选门店后再传入 `ao_recall_*`）。
-3. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`、R 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。**当需要解释口径定义或边界差异（如 `0–3M 活跃`、`R` 自然月差、`与既有 90 天购买沉睡的关系`、纯新客双条件、高频治理等）时，必须优先传入 `include_card_excerpt: true` 与 `section_query`（可选 `topic` / `max_chars`）经本工具只读检索原文章节摘录，不得绕过 MCP 直读宿主磁盘文件**。
-4. `ao_recall_origin_matrix`（`ao-runtime-mcp`）：L1 老客月活来源矩阵（纯新客 + 回流历史月分布；行合计与占比由内核计算）。
-5. `ao_recall_dormant_pool`（`ao-runtime-mcp`）：L2 沉睡存量池、两档分层（`high_freq_active` / `other_member`）、流失预警及月度召回率。
-6. `ao_recall_anomaly_review`（`ao-runtime-mcp`）：只读 `list` 高频异常候选号；一期采用保守默认（不剔除任何候选号），无任何审批或改阈值写动作。
-7. `ao_recall_issue_batch`（`ao-runtime-mcp`）：按顺序执行三步闭环：
-   - `preview`：预览圈选并留出 `20%` 对照组，签发绑定参数的 `run_id` 与一次性门禁凭证 `gate_token`；
-   - `issue`：校验凭证并透传可选 `upstream_ref`，生成 `RC-` 草稿与本机终审链接 `decision_url`（`http://127.0.0.1:...`）；
-   - `export`：仅在终审页批准后调用，生成仓库外仅含实验组（零手机号、零对照组）的导出请求文件及 `<batch_id>-report.md` / `<batch_id>-manifest.json` 交付包。
-8. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估。**正式执行复盘（`action: "run"`，默认）时约定传入 `include_delivery_pack: true`**，对比实验组与对照组回流人数/回流率、增量 `lift_pp`、`p_value` / `statistically_significant` 与动态样本分级，锁定结果并生成复盘交付包（可选透传 `upstream_ref` 溯源至 T1）；**如需只读查看已锁定复盘或按需补出交付包，使用 `action: "get"`（绝不覆盖原结论）**。
-9. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需对单个公开载荷显式调用 DOA SHACL 校验——**只允许传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`**，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**。
+2. `dda_search_stores`（`upstream-readonly-mcp`）：只读按省/市/区/关键词或编码检索 DDA 快照门店清单（**当用户按城市/省份找店而未给出 `store_codes` 时必须优先调用本工具**；若快照包含公开 `dim_shop.parquet` 工具会标注 `geo_match_mode: "standard_geo"`，若尚未提供则降级名称检索并标注 `geo_match_mode: "name_keyword_fallback"` 与 `manual_review_required: true`；**向运营展示时须将这些状态翻译为白话确认，不可直接抛给运营英文标记**）。
+3. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本、D4 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。**当需要解释口径定义或边界差异（如「近 3 个月活跃」与「90 天无购买沉睡」差异等）时，必须优先传入 `include_card_excerpt: true` 与 `section_query` 只读检索原文章节摘录，再用通俗白话转述，不得绕过 MCP 直读宿主磁盘文件**。
+4. `ao_recall_origin_matrix`（`ao-runtime-mcp`）：L1 老客月活来源矩阵（新老客构成及历史回流月分布）。
+5. `ao_recall_dormant_pool`（`ao-runtime-mcp`）：L2 沉睡存量池、两档分层、临界流失预警及月度自然回流率。
+6. `ao_recall_diagnosis_report`（`ao-runtime-mcp`）：**生成 L1+L2 门店经营诊断自包含 HTML 报告（当用户查询门店某月会员诊断或需要可读经营报告时优先调用）**；仅接收查询参数，内部确定性计算新老客、沉睡结构与重点门店预警，返回白话结论与本机预览链接 `report_url`（以及隔离交付路径 `report_html_path`）。
+7. `ao_recall_anomaly_review`（`ao-runtime-mcp`）：只读 `list` 高频异常候选号；一期采用保守默认（不剔除任何候选号），无任何审批或改阈值写动作。
+8. `ao_recall_issue_batch`（`ao-runtime-mcp`）：按顺序执行三步闭环：
+   - `preview`：预览圈选并留出 `>= 20%` 对比观察组；
+   - `issue`：签发 `RC-` 草稿工单与本机终审链接 `decision_url`（`http://127.0.0.1:...`）；
+   - `export`：仅在终审页批准后调用，生成仓库外仅含计划触达名单的导出请求文件及隔离交付包（含 `-report.html`、`-report.md`、`-manifest.json` 与 `report_url`）。
+9. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估。**正式执行复盘（`action: "run"`，默认）时约定传入 `include_delivery_pack: true`**，生成 `-review-report.html` 经营报告与 `report_url`，并锁定结论；**如需只读查看已锁定复盘或按需补出交付包，使用 `action: "get"`（绝不覆盖原结论）**。
+10. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需显式复核时仅限传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**；5/6 个运行态工具会自动校验并携带 `doa_shacl_validated` / `doa_shacl_source` 内部留痕。
 
 ### 可选两行交接解析与参数回显确认规则
 
-- **两行交接解析（可选）**：当用户输入顶部包含 `# {taskCode} · {任务名}`（如 `# T-000001 · 召回分析与派单`）与 `交接 {handoffSequence} · 已保存说明书 v{briefVersion}`（如 `交接 1 · 已保存说明书 v2`）时，提取 `upstream_ref: { taskCode, handoffSequence, briefVersion }`（若正文约定写明 `handoffId`，一并带入）并在调用 `issue` 或 `review` 时透传；未提供上述头部时省略 `upstream_ref`（默认为 `null`），不得强行索要。
-- **参数回显确认（含糊必停）**：在执行 `preview` / `issue` 之前，若 Brief 存在缺失或含糊范围（例如未明确 `stat_month`、门店编码 `store_code`、沉睡桶 `B1–B4`、活跃度层级 `high_freq_active / other_member / all` 或使用了「最近/大概/部分门店」等模糊表述），**必须先用清单向用户回显已理解参数与待确认项并停顿等待确认**，严禁自行猜测或默填门店/周期直接下单。
+- **两行交接解析（可选）**：当用户输入顶部包含 `# {taskCode} · {任务名}` 与 `交接 {handoffSequence} · 已保存说明书 v{briefVersion}` 时，提取 `upstream_ref` 并在调用 `issue` 或 `review` 时透传；未提供上述头部时省略，不得强行索要。
+- **参数回显确认（白话清晰）**：在执行 `preview` / `issue` 之前，或查店发现闭店/未匹配省市风险时，**先用简短运营白话向用户确认业务参数**（门店范围、统计月份、目标沉睡档位、对比观察组比例），不在默认确认表里堆砌技术参数名。
 
 ## 人工必停审批
 
@@ -60,10 +61,25 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 
 ## 输出口径
 
-- **受控指标白名单（仅限 5 项）**：一切汇报与复盘仅使用 `member_count`、`recall_rate`、`incremental_recall_rate`、`returned_member_count`、`prior_pool_count`，严禁推算金额与 ROI。
-- **L4 样本设计级 vs. 统计显著性边界**：汇报复盘结果时必须直接引用 `treatment_returned`、`control_returned`、`p_value` 与 `statistically_significant`，并明确区分「事前样本量达标（`sample_tier: decision_grade`）」与「事后统计显著（`statistically_significant: true`）」；对 `p >= 0.05` 的微小波动严禁渲染为有效增量，对无实际发券/触达的历史月空跑回测须明示其为 A/A 随机对照组检验。
-- **`count=0` 序列化与报告展示约定**：底层工具与交付 JSON 载荷按契约省略 `count=0` 来源列（不塞入 `0/0%` 占位）；面向运营人员的 Markdown 汇总与对话呈现层按需补显示 `0`，同时保持行人数与占比分母一致。
-- **运营白话优先 + 溯源可核**：前台用门店白话呈现盘子人数、实验组/对照组安排、门禁状态与交付文件路径（告知批次交付包位于 `AO_RECALL_DELIVERY_DIR` 下的 `<batch_id>-report.md` 与 `<batch_id>-manifest.json`，T2 次月复盘交付包为 `<batch_id>-review-report.md` 与 `<batch_id>-review-manifest.json`，均与含密钥会员清单的 `AO_RECALL_EXPORT_DIR` 物理隔离）；快照 ID、`run_id`、`params_digest`、`summary_digest`、四锚点版本及 DOA SHACL 校验留痕（`doa_validation.doa_shacl_validated` / `doa_shacl_source` / `doa_contract_version`）保持清晰标注以便复核对照。
+1. **固定三段式回复结构（主对话禁止堆砌英文技术黑话）**：
+   - **第一段 · 一句话结论与行动建议**：用门店运营人话直接给出核心发现、重点门店与下一步可执行选择；
+   - **第二段 · 运营白话关键数字/清单**：全部使用中文业务术语展示（严格执行下表映射），省略英文协议键名；
+   - **第三段 · 经营报告预览入口**：当工具返回了 `report_url` / `report_html_path` 时，原样附上本机可点击预览链接（如 `http://127.0.0.1:18799/reports/...`）与简短引导（「可点击链接在右侧查看完整可视化经营报告，全部技术口径留痕已折叠收在报告底部」）。
+2. **中英文术语白话映射表（运营主屏强制遵循）**：
+   - `pure_new` → **首次消费新客**；`pre_start_history` → **历史回流老客**；
+   - `B0` / `B1` / `B2` / `B3` / `B4` → **近 3 个月活跃** / **4–6 个月预警** / **7–12 个月浅沉睡** / **13–24 个月深沉睡** / **2 年以上超长沉默**；
+   - `treatment` / `control` / `holdout_ratio` → **计划触达名单** / **对比观察组** / **观察组预留比例**；
+   - `high_freq_active` / `other_member` → **高频核心客** / **普通会员**；
+   - `decision_grade` + `statistically_significant === true` → **样本充足且效果明确**；
+   - `decision_grade` + `statistically_significant === false` → **样本充足但差异尚不明显，建议暂不扩大投入**；
+   - `exploratory` / `insufficient_sample` → **样本偏少，仅供试跑观察**；
+   - `manual_review_required` → 温和提示「另有部分历史门店暂未关联到省市标签，如有明确门店清单可发我核对」。
+3. **技术溯源默认退居二线**：
+   - 默认回复**不主动输出** `ao_recall_*` 工具名、`standard_geo`、`doa_shacl_validated`、`PublicPayloadNoPII`、`run_id`、`gate_token`、`summary_digest`、`params_digest`、`pending_review_count`、`data_readiness`、`decision_grade`、`lift_pp` 等技术字段——这些字段统一留在 HTML 报告底部默认折叠的 `<details>` 技术溯源区。
+   - 仅当用户**明确追问**“查看技术细节 / 溯源指纹 / 校验状态 / 口径原文”时，再在对话中展开相应技术留痕。
+4. **受控指标白名单与零值展示约定（内部约束，展示需转白话）**：
+   - 工具调用与统计仅限使用 5 项受控白名单指标：`member_count`、`recall_rate`、`incremental_recall_rate`、`returned_member_count`、`prior_pool_count`（向运营汇报时按上表转译为中文白话人数与回流率，严禁推算金额与 ROI）；
+   - JSON 载荷省略 `count=0` 来源列，报告与汇总呈现按需补显示 `0` 并保持分母一致；对无实际发券/触达的历史月空跑回测须用通俗语言说明其仅作试算验证、随机波动不代表真实投放效果。
 
 ## 边界与禁止
 

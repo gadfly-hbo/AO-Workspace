@@ -36,8 +36,16 @@ import {
   validateDeliveryManifestWithDoa,
 } from './recall-doa-gate.js';
 import type { RecallDoaValidationReceipt } from './recall-doa-gate.js';
+import {
+  renderBatchPlanReportHtml,
+  renderDiagnosisReportHtml,
+  renderReviewOutcomeReportHtml,
+} from './recall-report-html.js';
+import type { RenderDiagnosisReportInput } from './recall-report-html.js';
 
 export const AO_RECALL_DELIVERY_DIR_ENV = 'AO_RECALL_DELIVERY_DIR';
+export const AO_RECALL_DECISION_BASE_URL_ENV = 'AO_RECALL_DECISION_BASE_URL';
+const DEFAULT_DECISION_BASE_URL = 'http://127.0.0.1:18799';
 
 const MEMBER_KEY_RE = /mk_[0-9a-f]{64}/i;
 const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/;
@@ -70,9 +78,54 @@ export interface DeliveryPackResult {
   readonly batch_id: string;
   readonly delivery_dir: string;
   readonly report_path: string;
+  readonly report_html_path: string;
   readonly manifest_path: string;
   readonly report_sha256: string;
+  readonly report_html_sha256: string;
   readonly manifest_sha256: string;
+  readonly report_url: string;
+}
+
+export interface DiagnosisHtmlReportResult {
+  readonly report_id: string;
+  readonly delivery_dir: string;
+  readonly report_html_path: string;
+  readonly report_html_sha256: string;
+  readonly report_url: string;
+}
+
+/** 解析本机终审/报告预览服务的回环基址，严禁非 `127.0.0.1` 地址。 */
+export function resolveDecisionLoopbackOrigin(
+  env: Readonly<Record<string, string | undefined>> = {},
+): string {
+  const raw = env[AO_RECALL_DECISION_BASE_URL_ENV];
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_DECISION_BASE_URL;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    throw new RecallKernelError(
+      'RECALL_INPUT_INVALID',
+      `${AO_RECALL_DECISION_BASE_URL_ENV} 格式无效：必须是 http://127.0.0.1:<port>`,
+    );
+  }
+  if (
+    parsed.protocol !== 'http:' ||
+    parsed.hostname !== '127.0.0.1' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== '' ||
+    (parsed.pathname !== '/' && parsed.pathname !== '')
+  ) {
+    throw new RecallKernelError(
+      'RECALL_INPUT_INVALID',
+      `${AO_RECALL_DECISION_BASE_URL_ENV} 必须严格为本机回环 http://127.0.0.1[:port]`,
+    );
+  }
+  return parsed.origin;
 }
 
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -429,9 +482,40 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
 
   const prefix = input.reviewData ? `${batch.batch_id}-review` : batch.batch_id;
   const reportFilename = `${prefix}-report.md`;
+  const reportHtmlFilename = `${prefix}-report.html`;
   const manifestFilename = `${prefix}-manifest.json`;
   const reportSha256 = sha256Hex(reportText);
   const reportByteLength = new TextEncoder().encode(reportText).byteLength;
+
+  const upstreamLabel = effectiveUpstreamRef
+    ? `${effectiveUpstreamRef.taskCode} · 交接 #${String(effectiveUpstreamRef.handoffSequence)} · 说明书 v${String(effectiveUpstreamRef.briefVersion)}`
+    : '独立发单（未关联交接任务）';
+
+  const reportHtmlText = input.reviewData
+    ? renderReviewOutcomeReportHtml({
+        batch,
+        reviewData: input.reviewData,
+        dda_contract_version: batch.traceability.dda_contract_version,
+        doa_contract_version: doaCtx.contractVersion,
+        doa_shacl_validated: doaReceiptForReport.doa_shacl_validated,
+        doa_shacl_source: doaReceiptForReport.doa_shacl_source,
+      })
+    : renderBatchPlanReportHtml({
+        batch,
+        approver_id: approval.approver_id,
+        decided_at: approval.decided_at,
+        upstream_label: upstreamLabel,
+        dda_contract_version: batch.traceability.dda_contract_version,
+        doa_contract_version: doaCtx.contractVersion,
+        doa_shacl_validated: doaReceiptForReport.doa_shacl_validated,
+        doa_shacl_source: doaReceiptForReport.doa_shacl_source,
+        export_requests: exportRequests,
+      });
+  scanTextForI7Pii(reportHtmlText, 'delivery_report_html');
+  const reportHtmlSha256 = sha256Hex(reportHtmlText);
+  const reportHtmlByteLength = new TextEncoder().encode(reportHtmlText).byteLength;
+  const decisionOrigin = resolveDecisionLoopbackOrigin(env);
+  const reportUrl = `${decisionOrigin}/reports/${encodeURIComponent(reportHtmlFilename)}`;
 
   // JSON 载荷严格省略 count=0 来源列（依 DOA MemberOriginMatrix 约定）
   const jsonOriginSummary = originRows.map((row) => ({
@@ -480,6 +564,11 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
       byte_length: reportByteLength,
       sha256: reportSha256,
     },
+    report_html_file: {
+      filename: reportHtmlFilename,
+      byte_length: reportHtmlByteLength,
+      sha256: reportHtmlSha256,
+    },
   };
 
   const doaValidation = validateDeliveryManifestWithDoa(manifestObjectBase, doaCtx);
@@ -495,16 +584,47 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
 
   mkdirSync(deliveryDir, { recursive: true });
   const reportPath = join(deliveryDir, reportFilename);
+  const reportHtmlPath = join(deliveryDir, reportHtmlFilename);
   const manifestPath = join(deliveryDir, manifestFilename);
   writeFileSync(reportPath, reportText, 'utf8');
+  writeFileSync(reportHtmlPath, reportHtmlText, 'utf8');
   writeFileSync(manifestPath, manifestText, 'utf8');
 
   return {
     batch_id: batch.batch_id,
     delivery_dir: deliveryDir,
     report_path: reportPath,
+    report_html_path: reportHtmlPath,
     manifest_path: manifestPath,
     report_sha256: reportSha256,
+    report_html_sha256: reportHtmlSha256,
     manifest_sha256: manifestSha256,
+    report_url: reportUrl,
+  };
+}
+
+/** 导出 L1+L2 门店经营诊断 HTML 报告到隔离交付目录。 */
+export function exportRecallDiagnosisHtmlReport(
+  input: RenderDiagnosisReportInput & {
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly explicitDeliveryDir?: string;
+  },
+): DiagnosisHtmlReportResult {
+  const env = input.env ?? {};
+  const deliveryDir = resolveRecallDeliveryDir(env, input.explicitDeliveryDir);
+  const htmlText = renderDiagnosisReportHtml(input);
+  scanTextForI7Pii(htmlText, 'diagnosis_report_html');
+  const reportHtmlSha256 = sha256Hex(htmlText);
+  const filename = `${input.report_id}-diagnosis-report.html`;
+  mkdirSync(deliveryDir, { recursive: true });
+  const reportHtmlPath = join(deliveryDir, filename);
+  writeFileSync(reportHtmlPath, htmlText, 'utf8');
+  const decisionOrigin = resolveDecisionLoopbackOrigin(env);
+  return {
+    report_id: input.report_id,
+    delivery_dir: deliveryDir,
+    report_html_path: reportHtmlPath,
+    report_html_sha256: reportHtmlSha256,
+    report_url: `${decisionOrigin}/reports/${encodeURIComponent(filename)}`,
   };
 }

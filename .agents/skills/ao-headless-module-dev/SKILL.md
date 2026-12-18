@@ -52,7 +52,7 @@ Implement the **Anti-Bypass Triad** from `清单 A` in [Headless 模块开发手
 
 ## Stage 5 — Package Thin Skill & Poison-Pill Tests (R4)
 
-1. Write a host-agnostic `skills/<module>/SKILL.md` routing each natural-language task positively to the required read-only discovery tool first, defaulting formal review calls to `include_delivery_pack: true`, and pairing positive routing with explicit bans against direct disk/Parquet/DuckDB reads. (Keep `ao-host`'s 6-skill loader untouched unless product scope explicitly adds it.)
+1. Write a host-agnostic `skills/<module>/SKILL.md` routing each natural-language task positively to the required read-only discovery tool first, enforcing plain-language three-part chat replies (conclusion & actions first, plain Chinese metrics, HTML report preview URL), keeping technical traceability collapsed inside HTML `<details>` rather than exposed in default chat, and pairing positive routing with explicit bans against direct disk/Parquet/DuckDB reads. (Keep `ao-host`'s 6-skill loader untouched unless product scope explicitly adds it.)
 2. Run full gate checks: `pnpm typecheck && pnpm build && pnpm test`, `pnpm check:sdk-boundary`, `pnpm smoke`, `verify_repository_boundary.py`, `compileall`, and `.d.ts` path hygiene.
 
 **Completion criterion**: Independent read-only `SDD·TDD 独立复核者` returns `VERDICT: PASS` with zero real business data anywhere in the repository.
@@ -60,6 +60,6 @@ Implement the **Anti-Bypass Triad** from `清单 A` in [Headless 模块开发手
 ## Stage 6 — Run Real-Conversation Replay & Sync 3 Ends (R5)
 
 After PR merge, 3-end sync (`origin/main` / Mac mini / MacBook), target host build, and `SKILL.md` SHA-256 verification:
-- Execute all 6 real-language prompts (`RP-01` through `RP-06`) from `清单 D` in [Headless 模块开发手册](../../../docs/headless-module-playbook.md) on the live host (WorkBuddy) against a desensitized real snapshot and verify the host outputs match core invariants without bypassing MCP or misinterpreting noise.
+- Execute all replay prompts (`RP-01` through `RP-07`) from `清单 D` in [Headless 模块开发手册](../../../docs/headless-module-playbook.md) on the live host (WorkBuddy) against a desensitized real snapshot and verify plain-language chat replies, readable self-contained HTML reports, and zero MCP bypasses or noise misinterpretation.
 
 **Completion criterion**: All 6 replay prompts pass on live host hardware; only after live replay evidence is recorded may product acceptance advance beyond `NOT_PROVED`.

@@ -13,6 +13,7 @@ import {
   RuntimeStoreError,
   assertAllowlistedMetrics,
   assertNoPiiPayload,
+  assertNoPiiString,
   assertSnapshotQuality,
   buildDormantPool,
   buildOriginMatrix,
@@ -22,12 +23,16 @@ import {
   issueRecallBatch,
   previewRecallBatch,
   reviewRecallBatch,
+  sha256Hex,
   shiftMonth,
   successEnvelope,
 } from '@ao/core';
 import type {
   AoEnvelope,
   BatchSegmentSpec,
+  DormantBucketSummary,
+  OriginMatrixRow,
+  RecallBucket,
   RecallStore,
   ReviewBatchData,
   UpstreamRef,
@@ -39,9 +44,11 @@ import { RuntimeToolError } from './hydrate.js';
 import {
   AO_RECALL_DELIVERY_DIR_ENV,
   exportRecallDeliveryPack,
+  exportRecallDiagnosisHtmlReport,
   resolveRecallDeliveryDir,
 } from './recall-delivery.js';
 import type { DeliveryOriginRowSummary } from './recall-delivery.js';
+import { buildDiagnosisPlainConclusions } from './recall-report-html.js';
 import {
   buildStrataOutcomesForReview,
   createSyntheticRecallBundleSource,
@@ -49,7 +56,6 @@ import {
 import type { RecallBundleSource } from './recall-bundles.js';
 import {
   AO_DUCKDB_PYTHON_ENV,
-  buildEnvelopeFromAdapterData,
   createParquetRecallAdapter,
   resolveSnapshotsDir,
 } from './recall-parquet-adapter.js';
@@ -59,6 +65,7 @@ import {
   resolveDoaShaclContext,
   validateAnomalyReviewWithDoa,
   validateBatchActionWithDoa,
+  validateDeliveryManifestWithDoa,
   validateDormantPoolWithDoa,
   validateOriginMatrixWithDoa,
   validateReviewBatchWithDoa,
@@ -291,6 +298,317 @@ export function createRecallRuntimeTools(
     return adapter;
   };
 
+  interface OriginQueryResult {
+    readonly publicData: {
+      readonly dda_contract_version: string;
+      readonly declared_gaps: readonly string[];
+      readonly data_readiness: string;
+      readonly rows: readonly {
+        readonly analysis_month: string;
+        readonly start_month: string;
+        readonly matrix_status: string;
+        readonly total_members: number;
+        readonly identity_check: string;
+        readonly sources: readonly { readonly category: string; readonly count: number; readonly share: number }[];
+        readonly pending_count: number;
+        readonly reserved_month_cells: Readonly<Record<string, number | null>>;
+      }[];
+    };
+    readonly doaValidation: ReturnType<typeof validateOriginMatrixWithDoa>;
+    readonly traceability: ReturnType<typeof createTraceability>;
+  }
+
+  const executeOriginMatrixQuery = (params: {
+    readonly snapshotId: string;
+    readonly startMode: 'fixed' | 'rolling';
+    readonly startMonth?: string;
+    readonly rollingMonths?: number;
+    readonly analysisMonths: readonly string[];
+    readonly storeCodes?: readonly string[];
+    readonly requestedMetrics?: readonly string[];
+    readonly doaCtx: RecallDoaShaclContext;
+  }): { readonly ok: true; readonly value: OriginQueryResult } | { readonly ok: false; readonly output: AoEnvelope } => {
+    const adapter = shouldUseAdapterForSnapshot(params.snapshotId);
+    if (adapter !== null) {
+      if (!adapter.hasSnapshot(params.snapshotId)) notFound(`未找到召回快照：${params.snapshotId}`);
+      const excluded = [...ctx.getRecallStore().getExcludedMemberKeys()];
+      const data = adapter.queryOriginMatrix({
+        snapshotId: params.snapshotId,
+        startMode: params.startMode,
+        ...(params.startMonth === undefined ? {} : { startMonth: params.startMonth }),
+        ...(params.rollingMonths === undefined ? {} : { rollingMonths: params.rollingMonths }),
+        analysisMonths: params.analysisMonths,
+        ...(storeCodesOption(params.storeCodes)),
+        ...(params.requestedMetrics === undefined ? {} : { requestedMetrics: params.requestedMetrics }),
+        excludedMemberKeys: excluded,
+      });
+      const payloadObj = data as unknown as Record<string, unknown>;
+      const doaValidation = validateOriginMatrixWithDoa(payloadObj, params.doaCtx);
+      return {
+        ok: true,
+        value: {
+          publicData: data,
+          doaValidation,
+          traceability: createTraceability(traceFor(params.snapshotId, params.doaCtx), nowOpts),
+        },
+      };
+    }
+
+    const bundle = bundles.getSnapshotBundle(params.snapshotId);
+    if (bundle === null) notFound(`未找到召回快照：${params.snapshotId}`);
+    const envResult = buildOriginMatrix(
+      {
+        snapshot: bundle.snapshot,
+        start_mode: params.startMode,
+        ...(params.startMonth === undefined ? {} : { start_month: params.startMonth }),
+        ...(params.rollingMonths === undefined ? {} : { rolling_months: params.rollingMonths }),
+        analysis_months: params.analysisMonths,
+        ...(params.storeCodes === undefined ? {} : { store_codes: params.storeCodes }),
+        members: bundle.members,
+        ...(params.requestedMetrics === undefined ? {} : { requested_metrics: params.requestedMetrics }),
+      },
+      {
+        traceability: traceFor(params.snapshotId, params.doaCtx),
+        ...nowOpts,
+      },
+    );
+    if (!envResult.ok) {
+      return { ok: false, output: envResult };
+    }
+    const publicData = {
+      dda_contract_version: envResult.data.dda_contract_version,
+      declared_gaps: envResult.data.declared_gaps,
+      data_readiness: envResult.data.data_readiness,
+      rows: envResult.data.rows.map((row: OriginMatrixRow) => ({
+        analysis_month: row.analysis_month,
+        start_month: row.start_month,
+        matrix_status: row.matrix_status,
+        total_members: row.total_members,
+        identity_check: row.identity_check,
+        sources: row.sources.filter((s) => s.count > 0),
+        pending_count: row.assignments.filter((a) => a.origin_type === 'pending_verification').length,
+        reserved_month_cells: row.reserved_month_cells,
+      })),
+    };
+    const doaValidation = validateOriginMatrixWithDoa(publicData, params.doaCtx, envResult.data.rows);
+    return {
+      ok: true,
+      value: {
+        publicData,
+        doaValidation,
+        traceability: envResult.traceability,
+      },
+    };
+  };
+
+  const storeCodesOption = (storeCodes: readonly string[] | undefined) =>
+    storeCodes === undefined ? {} : { storeCodes };
+
+  interface DormantQueryResult {
+    readonly publicData: {
+      readonly dda_contract_version: string;
+      readonly declared_gaps: readonly string[];
+      readonly stat_month: string;
+      readonly data_readiness: string;
+      readonly total_members: number;
+      readonly pending_review_count: number;
+      readonly tier_counts: Readonly<{ readonly high_freq_active: number; readonly other_member: number }>;
+      readonly pools: readonly DormantBucketSummary[];
+      readonly critical_warning_summary: readonly {
+        readonly store_code: string | null;
+        readonly r_months: number;
+        readonly current_bucket: RecallBucket;
+        readonly next_bucket: RecallBucket;
+        readonly member_count: number;
+      }[];
+    };
+    readonly doaValidation: ReturnType<typeof validateDormantPoolWithDoa>;
+    readonly traceability: ReturnType<typeof createTraceability>;
+  }
+
+  const executeDormantPoolQuery = (params: {
+    readonly snapshotId: string;
+    readonly statMonth: string;
+    readonly storeCodes?: readonly string[];
+    readonly excludeUnconfirmedCandidates?: boolean;
+    readonly requestedMetrics?: readonly string[];
+    readonly doaCtx: RecallDoaShaclContext;
+  }): { readonly ok: true; readonly value: DormantQueryResult } | { readonly ok: false; readonly output: AoEnvelope } => {
+    const store = ctx.getRecallStore();
+    const adapter = shouldUseAdapterForSnapshot(params.snapshotId);
+    if (adapter !== null) {
+      if (!adapter.hasSnapshot(params.snapshotId)) notFound(`未找到召回快照：${params.snapshotId}`);
+      const rulingMap = store.getEffectiveAnomalyStatusMap();
+      const confirmedOrExcluded = [...rulingMap.entries()]
+        .filter(([, status]) => status !== 'revoked')
+        .map(([k]) => k);
+      const data = adapter.queryDormantPool({
+        snapshotId: params.snapshotId,
+        statMonth: params.statMonth,
+        ...(params.storeCodes === undefined ? {} : { storeCodes: params.storeCodes }),
+        ...(params.excludeUnconfirmedCandidates === undefined
+          ? {}
+          : { excludeUnconfirmedCandidates: params.excludeUnconfirmedCandidates }),
+        ...(params.requestedMetrics === undefined ? {} : { requestedMetrics: params.requestedMetrics }),
+        excludedMemberKeys: [...store.getExcludedMemberKeys()],
+        anomalyThreshold: store.getAnomalyThreshold(),
+        confirmedOrExcludedAnomalyKeys: confirmedOrExcluded,
+      });
+      const payloadObj = data as unknown as Record<string, unknown>;
+      const doaValidation = validateDormantPoolWithDoa(payloadObj, params.doaCtx);
+      return {
+        ok: true,
+        value: {
+          publicData: data,
+          doaValidation,
+          traceability: createTraceability(traceFor(params.snapshotId, params.doaCtx), nowOpts),
+        },
+      };
+    }
+
+    const bundle = bundles.getSnapshotBundle(params.snapshotId);
+    if (bundle === null) notFound(`未找到召回快照：${params.snapshotId}`);
+    const envResult = buildDormantPool(
+      {
+        snapshot: bundle.snapshot,
+        stat_month: params.statMonth,
+        ...(params.storeCodes === undefined ? {} : { store_codes: params.storeCodes }),
+        members: bundle.members,
+        ...(params.excludeUnconfirmedCandidates === undefined
+          ? {}
+          : { exclude_unconfirmed_candidates: params.excludeUnconfirmedCandidates }),
+        ...(params.requestedMetrics === undefined ? {} : { requested_metrics: params.requestedMetrics }),
+      },
+      {
+        traceability: traceFor(params.snapshotId, params.doaCtx),
+        store,
+        ...nowOpts,
+      },
+    );
+    if (!envResult.ok) {
+      return { ok: false, output: envResult };
+    }
+    const tierCounts = { high_freq_active: 0, other_member: 0 };
+    for (const a of envResult.data.assignments) {
+      tierCounts[a.activity_tier] += 1;
+    }
+    const warningMap = new Map<
+      string,
+      { store_code: string | null; r_months: number; current_bucket: RecallBucket; next_bucket: RecallBucket; member_count: number }
+    >();
+    for (const w of envResult.data.critical_warnings) {
+      const key = `${w.latest_store_code ?? 'UNKNOWN'}::${String(w.r_months)}::${w.current_bucket}`;
+      const prev = warningMap.get(key);
+      if (prev) {
+        prev.member_count += 1;
+      } else {
+        warningMap.set(key, {
+          store_code: w.latest_store_code,
+          r_months: w.r_months,
+          current_bucket: w.current_bucket,
+          next_bucket: w.next_bucket,
+          member_count: 1,
+        });
+      }
+    }
+    const publicData = {
+      dda_contract_version: envResult.data.dda_contract_version,
+      declared_gaps: envResult.data.declared_gaps,
+      stat_month: envResult.data.stat_month,
+      data_readiness: envResult.data.data_readiness,
+      total_members: envResult.data.assignments.length,
+      pending_review_count: envResult.data.pending_review_count,
+      tier_counts: tierCounts,
+      pools: envResult.data.pools,
+      critical_warning_summary: [...warningMap.values()],
+    };
+    const doaValidation = validateDormantPoolWithDoa(publicData, params.doaCtx);
+    return {
+      ok: true,
+      value: {
+        publicData,
+        doaValidation,
+        traceability: envResult.traceability,
+      },
+    };
+  };
+
+  const executeAnomalySummaryQuery = (params: {
+    readonly snapshotId: string;
+    readonly statMonth: string;
+    readonly storeCodes?: readonly string[];
+    readonly doaCtx: RecallDoaShaclContext;
+  }) => {
+    const store = ctx.getRecallStore();
+    const adapter = shouldUseAdapterForSnapshot(params.snapshotId);
+    if (adapter !== null) {
+      if (!adapter.hasSnapshot(params.snapshotId)) notFound(`未找到召回快照：${params.snapshotId}`);
+      const meta = adapter.readManifest(params.snapshotId);
+      const data = adapter.queryAnomalyCandidates({
+        snapshotId: params.snapshotId,
+        statMonth: params.statMonth,
+        ...(params.storeCodes === undefined ? {} : { storeCodes: params.storeCodes }),
+        anomalyThreshold: store.getAnomalyThreshold(),
+        rulingStatuses: Object.fromEntries(store.getEffectiveAnomalyStatusMap()),
+      });
+      return {
+        dda_contract_version: meta.snapshot.dda_contract_version,
+        declared_gaps: [...meta.snapshot.declared_gaps],
+        stat_month: data.stat_month,
+        ruling_mode: 'conservative_default_no_exclusion',
+        dka_default_threshold: data.dka_default_threshold,
+        active_threshold: data.active_threshold,
+        total_candidates: data.total_candidates,
+        candidates_by_store: data.candidates_by_store,
+        status_counts: data.status_counts,
+      };
+    }
+
+    const bundle = bundles.getSnapshotBundle(params.snapshotId);
+    if (bundle === null) notFound(`未找到召回快照：${params.snapshotId}`);
+    assertSnapshotQuality(bundle.snapshot);
+    const evalResult = evaluateAnomalyCandidates(
+      {
+        stat_month: params.statMonth,
+        members: bundle.members,
+      },
+      { store },
+    );
+    const allowedStores = params.storeCodes === undefined ? null : new Set(params.storeCodes);
+    const filteredCandidates =
+      allowedStores === null
+        ? evalResult.candidates
+        : evalResult.candidates.filter(
+            (c) => c.latest_store_code !== null && allowedStores.has(c.latest_store_code),
+          );
+    const byStore = new Map<string, number>();
+    const statusCounts: Record<string, number> = {
+      candidate: 0,
+      excluded: 0,
+      kept: 0,
+      revoked: 0,
+    };
+    for (const c of filteredCandidates) {
+      const code = c.latest_store_code ?? 'UNKNOWN';
+      byStore.set(code, (byStore.get(code) ?? 0) + 1);
+      statusCounts[c.status] = (statusCounts[c.status] ?? 0) + 1;
+    }
+    return {
+      dda_contract_version: bundle.snapshot.dda_contract_version,
+      declared_gaps: [...bundle.snapshot.declared_gaps],
+      stat_month: evalResult.stat_month,
+      ruling_mode: 'conservative_default_no_exclusion',
+      dka_default_threshold: evalResult.dka_default_threshold,
+      active_threshold: evalResult.threshold,
+      total_candidates: filteredCandidates.length,
+      candidates_by_store: [...byStore.entries()].map(([store_code, count]) => ({
+        store_code,
+        count,
+      })),
+      status_counts: statusCounts,
+    };
+  };
+
   const handlers: Readonly<Record<RecallRuntimeToolName, ToolHandler>> = Object.freeze({
     ao_recall_origin_matrix: (args: ToolArgs) =>
       invokeRecall(() => {
@@ -307,77 +625,26 @@ export function createRecallRuntimeTools(
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
         const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
 
-        const adapter = shouldUseAdapterForSnapshot(snapshotId);
-        if (adapter !== null) {
-          if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
-          const excluded = [...ctx.getRecallStore().getExcludedMemberKeys()];
-          const data = adapter.queryOriginMatrix({
-            snapshotId,
-            startMode,
-            ...(typeof args['start_month'] === 'string' ? { startMonth: args['start_month'].trim() } : {}),
-            ...(typeof args['rolling_months'] === 'number' ? { rollingMonths: args['rolling_months'] } : {}),
-            analysisMonths,
-            ...(storeCodes === undefined ? {} : { storeCodes }),
-            ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
-            excludedMemberKeys: excluded,
-          });
-          const payloadObj = data as unknown as Record<string, unknown>;
-          const doaValidation = validateOriginMatrixWithDoa(payloadObj, doaCtx);
-          return envelopeOutput(
-            buildEnvelopeFromAdapterData(
-              { ...payloadObj, doa_validation: doaValidation },
-              traceFor(snapshotId, doaCtx),
-              ctx.runtimeContext.now,
-            ),
-          );
-        }
-
-        const bundle = bundles.getSnapshotBundle(snapshotId);
-        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
-        const envResult = buildOriginMatrix(
-          {
-            snapshot: bundle.snapshot,
-            start_mode: startMode,
-            ...(typeof args['start_month'] === 'string' ? { start_month: args['start_month'].trim() } : {}),
-            ...(typeof args['rolling_months'] === 'number' ? { rolling_months: args['rolling_months'] } : {}),
-            analysis_months: analysisMonths,
-            ...(storeCodes === undefined ? {} : { store_codes: storeCodes }),
-            members: bundle.members,
-            ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
-          },
-          {
-            traceability: traceFor(snapshotId, doaCtx),
-            ...nowOpts,
-          },
+        const res = executeOriginMatrixQuery({
+          snapshotId,
+          startMode,
+          ...(typeof args['start_month'] === 'string' ? { startMonth: args['start_month'].trim() } : {}),
+          ...(typeof args['rolling_months'] === 'number' ? { rollingMonths: args['rolling_months'] } : {}),
+          analysisMonths,
+          ...(storeCodes === undefined ? {} : { storeCodes }),
+          ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
+          doaCtx,
+        });
+        if (!res.ok) return { ok: false, output: res.output };
+        return envelopeOutput(
+          successEnvelope(
+            {
+              ...res.value.publicData,
+              doa_validation: res.value.doaValidation,
+            },
+            res.value.traceability,
+          ),
         );
-        if (!envResult.ok) {
-          return { ok: false, output: envResult };
-        }
-        // I5：剥离逐会员 assignments，只输出聚合 rows（且 JSON 省略 count=0 来源列）
-        const publicData = {
-          dda_contract_version: envResult.data.dda_contract_version,
-          declared_gaps: envResult.data.declared_gaps,
-          data_readiness: envResult.data.data_readiness,
-          rows: envResult.data.rows.map((row) => ({
-            analysis_month: row.analysis_month,
-            start_month: row.start_month,
-            matrix_status: row.matrix_status,
-            total_members: row.total_members,
-            identity_check: row.identity_check,
-            sources: row.sources.filter((s) => s.count > 0),
-            pending_count: row.assignments.filter((a) => a.origin_type === 'pending_verification').length,
-            reserved_month_cells: row.reserved_month_cells,
-          })),
-        };
-        const doaValidation = validateOriginMatrixWithDoa(publicData, doaCtx, envResult.data.rows);
-        const sanitized = successEnvelope(
-          {
-            ...publicData,
-            doa_validation: doaValidation,
-          },
-          envResult.traceability,
-        );
-        return envelopeOutput(sanitized);
       }),
 
     ao_recall_dormant_pool: (args: ToolArgs) =>
@@ -387,105 +654,26 @@ export function createRecallRuntimeTools(
         const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
         const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
-        const store = ctx.getRecallStore();
-
-        const adapter = shouldUseAdapterForSnapshot(snapshotId);
-        if (adapter !== null) {
-          if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
-          const rulingMap = store.getEffectiveAnomalyStatusMap();
-          const confirmedOrExcluded = [...rulingMap.entries()]
-            .filter(([, status]) => status !== 'revoked')
-            .map(([k]) => k);
-          const data = adapter.queryDormantPool({
-            snapshotId,
-            statMonth,
-            ...(storeCodes === undefined ? {} : { storeCodes }),
-            ...(typeof args['exclude_unconfirmed_candidates'] === 'boolean'
-              ? { excludeUnconfirmedCandidates: args['exclude_unconfirmed_candidates'] }
-              : {}),
-            ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
-            excludedMemberKeys: [...store.getExcludedMemberKeys()],
-            anomalyThreshold: store.getAnomalyThreshold(),
-            confirmedOrExcludedAnomalyKeys: confirmedOrExcluded,
-          });
-          const payloadObj = data as unknown as Record<string, unknown>;
-          const doaValidation = validateDormantPoolWithDoa(payloadObj, doaCtx);
-          return envelopeOutput(
-            buildEnvelopeFromAdapterData(
-              { ...payloadObj, doa_validation: doaValidation },
-              traceFor(snapshotId, doaCtx),
-              ctx.runtimeContext.now,
-            ),
-          );
-        }
-
-        const bundle = bundles.getSnapshotBundle(snapshotId);
-        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
-        const envResult = buildDormantPool(
-          {
-            snapshot: bundle.snapshot,
-            stat_month: statMonth,
-            ...(storeCodes === undefined ? {} : { store_codes: storeCodes }),
-            members: bundle.members,
-            ...(typeof args['exclude_unconfirmed_candidates'] === 'boolean'
-              ? { exclude_unconfirmed_candidates: args['exclude_unconfirmed_candidates'] }
-              : {}),
-            ...(requestedMetrics === undefined ? {} : { requested_metrics: requestedMetrics }),
-          },
-          {
-            traceability: traceFor(snapshotId, doaCtx),
-            store,
-            ...nowOpts,
-          },
+        const res = executeDormantPoolQuery({
+          snapshotId,
+          statMonth,
+          ...(storeCodes === undefined ? {} : { storeCodes }),
+          ...(typeof args['exclude_unconfirmed_candidates'] === 'boolean'
+            ? { excludeUnconfirmedCandidates: args['exclude_unconfirmed_candidates'] }
+            : {}),
+          ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
+          doaCtx,
+        });
+        if (!res.ok) return { ok: false, output: res.output };
+        return envelopeOutput(
+          successEnvelope(
+            {
+              ...res.value.publicData,
+              doa_validation: res.value.doaValidation,
+            },
+            res.value.traceability,
+          ),
         );
-        if (!envResult.ok) {
-          return { ok: false, output: envResult };
-        }
-
-        const tierCounts = { high_freq_active: 0, other_member: 0 };
-        for (const a of envResult.data.assignments) {
-          tierCounts[a.activity_tier] += 1;
-        }
-        const warningMap = new Map<
-          string,
-          { store_code: string | null; r_months: number; current_bucket: string; next_bucket: string; member_count: number }
-        >();
-        for (const w of envResult.data.critical_warnings) {
-          const key = `${w.latest_store_code ?? 'UNKNOWN'}::${String(w.r_months)}::${w.current_bucket}`;
-          const prev = warningMap.get(key);
-          if (prev) {
-            prev.member_count += 1;
-          } else {
-            warningMap.set(key, {
-              store_code: w.latest_store_code,
-              r_months: w.r_months,
-              current_bucket: w.current_bucket,
-              next_bucket: w.next_bucket,
-              member_count: 1,
-            });
-          }
-        }
-
-        const publicData = {
-          dda_contract_version: envResult.data.dda_contract_version,
-          declared_gaps: envResult.data.declared_gaps,
-          stat_month: envResult.data.stat_month,
-          data_readiness: envResult.data.data_readiness,
-          total_members: envResult.data.assignments.length,
-          pending_review_count: envResult.data.pending_review_count,
-          tier_counts: tierCounts,
-          pools: envResult.data.pools,
-          critical_warning_summary: [...warningMap.values()],
-        };
-        const doaValidation = validateDormantPoolWithDoa(publicData, doaCtx);
-        const sanitized = successEnvelope(
-          {
-            ...publicData,
-            doa_validation: doaValidation,
-          },
-          envResult.traceability,
-        );
-        return envelopeOutput(sanitized);
       }),
 
     ao_recall_anomaly_review: (args: ToolArgs) =>
@@ -498,97 +686,22 @@ export function createRecallRuntimeTools(
         const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
         const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
         const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
-        const store = ctx.getRecallStore();
-
-        const adapter = shouldUseAdapterForSnapshot(snapshotId);
-        if (adapter !== null) {
-          if (!adapter.hasSnapshot(snapshotId)) notFound(`未找到召回快照：${snapshotId}`);
-          const meta = adapter.readManifest(snapshotId);
-          const data = adapter.queryAnomalyCandidates({
-            snapshotId,
-            statMonth,
-            ...(storeCodes === undefined ? {} : { storeCodes }),
-            anomalyThreshold: store.getAnomalyThreshold(),
-            rulingStatuses: Object.fromEntries(store.getEffectiveAnomalyStatusMap()),
-          });
-          const publicData = {
-            dda_contract_version: meta.snapshot.dda_contract_version,
-            declared_gaps: [...meta.snapshot.declared_gaps],
-            stat_month: data.stat_month,
-            ruling_mode: 'conservative_default_no_exclusion',
-            dka_default_threshold: data.dka_default_threshold,
-            active_threshold: data.active_threshold,
-            total_candidates: data.total_candidates,
-            candidates_by_store: data.candidates_by_store,
-            status_counts: data.status_counts,
-          };
-          const doaValidation = validateAnomalyReviewWithDoa(publicData, doaCtx);
-          const sanitized = successEnvelope(
+        const publicData = executeAnomalySummaryQuery({
+          snapshotId,
+          statMonth,
+          ...(storeCodes === undefined ? {} : { storeCodes }),
+          doaCtx,
+        });
+        const doaValidation = validateAnomalyReviewWithDoa(publicData, doaCtx);
+        return envelopeOutput(
+          successEnvelope(
             {
               ...publicData,
               doa_validation: doaValidation,
             },
             createTraceability(traceFor(snapshotId, doaCtx), nowOpts),
-          );
-          return envelopeOutput(sanitized);
-        }
-
-        const bundle = bundles.getSnapshotBundle(snapshotId);
-        if (bundle === null) notFound(`未找到召回快照：${snapshotId}`);
-        assertSnapshotQuality(bundle.snapshot);
-        const evalResult = evaluateAnomalyCandidates(
-          {
-            stat_month: statMonth,
-            members: bundle.members,
-          },
-          {
-            store,
-          },
+          ),
         );
-
-        const allowedStores = storeCodes === undefined ? null : new Set(storeCodes);
-        const filteredCandidates = allowedStores === null
-          ? evalResult.candidates
-          : evalResult.candidates.filter(
-              (c) => c.latest_store_code !== null && allowedStores.has(c.latest_store_code),
-            );
-
-        const byStore = new Map<string, number>();
-        const statusCounts: Record<string, number> = {
-          candidate: 0,
-          excluded: 0,
-          kept: 0,
-          revoked: 0,
-        };
-        for (const c of filteredCandidates) {
-          const code = c.latest_store_code ?? 'UNKNOWN';
-          byStore.set(code, (byStore.get(code) ?? 0) + 1);
-          statusCounts[c.status] = (statusCounts[c.status] ?? 0) + 1;
-        }
-
-        const publicData = {
-          dda_contract_version: bundle.snapshot.dda_contract_version,
-          declared_gaps: [...bundle.snapshot.declared_gaps],
-          stat_month: evalResult.stat_month,
-          ruling_mode: 'conservative_default_no_exclusion',
-          dka_default_threshold: evalResult.dka_default_threshold,
-          active_threshold: evalResult.threshold,
-          total_candidates: filteredCandidates.length,
-          candidates_by_store: [...byStore.entries()].map(([store_code, count]) => ({
-            store_code,
-            count,
-          })),
-          status_counts: statusCounts,
-        };
-        const doaValidation = validateAnomalyReviewWithDoa(publicData, doaCtx);
-        const sanitized = successEnvelope(
-          {
-            ...publicData,
-            doa_validation: doaValidation,
-          },
-          createTraceability(traceFor(snapshotId, doaCtx), nowOpts),
-        );
-        return envelopeOutput(sanitized);
       }),
 
     ao_recall_issue_batch: (args: ToolArgs) =>
@@ -956,6 +1069,183 @@ export function createRecallRuntimeTools(
           createTraceability(traceFor(reviewData.review_snapshot_id, doaCtx), nowOpts),
         );
         return envelopeOutput(outEnvelope);
+      }),
+
+    ao_recall_diagnosis_report: (args: ToolArgs) =>
+      invokeRecall(() => {
+        const allowedKeys = new Set([
+          'snapshot_id',
+          'stat_month',
+          'start_mode',
+          'start_month',
+          'rolling_months',
+          'store_codes',
+          'scope_label',
+          'unmatched_geo_store_count',
+          'requested_metrics',
+        ]);
+        for (const key of Object.keys(args)) {
+          if (!allowedKeys.has(key)) {
+            invalid(`ao_recall_diagnosis_report 不支持参数：${key}`);
+          }
+        }
+        const doaCtx = resolveDoaShaclContext(env);
+        const snapshotId = requireNonEmptyString(args['snapshot_id'], 'snapshot_id');
+        const statMonth = requireNonEmptyString(args['stat_month'], 'stat_month');
+        const startModeRaw = args['start_mode'] === undefined ? 'fixed' : args['start_mode'];
+        if (startModeRaw !== 'fixed' && startModeRaw !== 'rolling') {
+          invalid('start_mode 必须是 fixed 或 rolling');
+        }
+        const startMonth =
+          typeof args['start_month'] === 'string' && args['start_month'].trim() !== ''
+            ? args['start_month'].trim()
+            : startModeRaw === 'fixed'
+              ? statMonth
+              : undefined;
+        const rollingMonths =
+          typeof args['rolling_months'] === 'number' ? args['rolling_months'] : undefined;
+        const storeCodes = optionalStringArray(args['store_codes'], 'store_codes');
+        const requestedMetrics = optionalStringArray(args['requested_metrics'], 'requested_metrics');
+        const rawScopeLabel = args['scope_label'];
+        if (rawScopeLabel !== undefined && (typeof rawScopeLabel !== 'string' || rawScopeLabel.trim() === '')) {
+          invalid('scope_label 必须是非空字符串');
+        }
+        const scopeLabel =
+          typeof rawScopeLabel === 'string'
+            ? rawScopeLabel.trim()
+            : storeCodes !== undefined && storeCodes.length > 0
+              ? `已选 ${String(storeCodes.length)} 家门店`
+              : '全网门店';
+        assertNoPiiString(scopeLabel, 'scope_label');
+
+        const unmatchedRaw = args['unmatched_geo_store_count'];
+        if (
+          unmatchedRaw !== undefined &&
+          (typeof unmatchedRaw !== 'number' || !Number.isInteger(unmatchedRaw) || unmatchedRaw < 0)
+        ) {
+          invalid('unmatched_geo_store_count 必须是非负整数');
+        }
+        const unmatchedGeoStoreCount = typeof unmatchedRaw === 'number' ? unmatchedRaw : 0;
+
+        const originRes = executeOriginMatrixQuery({
+          snapshotId,
+          startMode: startModeRaw,
+          ...(startMonth === undefined ? {} : { startMonth }),
+          ...(rollingMonths === undefined ? {} : { rollingMonths }),
+          analysisMonths: [statMonth],
+          ...(storeCodes === undefined ? {} : { storeCodes }),
+          ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
+          doaCtx,
+        });
+        if (!originRes.ok) return { ok: false, output: originRes.output };
+
+        const dormantRes = executeDormantPoolQuery({
+          snapshotId,
+          statMonth,
+          ...(storeCodes === undefined ? {} : { storeCodes }),
+          ...(requestedMetrics === undefined ? {} : { requestedMetrics }),
+          doaCtx,
+        });
+        if (!dormantRes.ok) return { ok: false, output: dormantRes.output };
+
+        const anomalyData = executeAnomalySummaryQuery({
+          snapshotId,
+          statMonth,
+          ...(storeCodes === undefined ? {} : { storeCodes }),
+          doaCtx,
+        });
+
+        const row = originRes.value.publicData.rows[0];
+        const pureNew = row?.sources.find((s) => s.category === 'pure_new')?.count ?? 0;
+        const activeTotal = row?.total_members ?? 0;
+        const pendingOrigin = row?.pending_count ?? 0;
+        const returningOld = Math.max(0, activeTotal - pureNew - pendingOrigin);
+
+        const l2 = dormantRes.value.publicData;
+        const reportHash = sha256Hex(
+          JSON.stringify({
+            snapshotId,
+            statMonth,
+            startMode: startModeRaw,
+            startMonth: row?.start_month ?? startMonth ?? statMonth,
+            rollingMonths: rollingMonths ?? null,
+            storeCodes: storeCodes ?? null,
+            scopeLabel,
+            unmatchedGeoStoreCount,
+          }),
+        ).slice(0, 8);
+        const reportId = `RPT-${statMonth.replace('-', '')}-${reportHash}`;
+
+        const reportInput = {
+          report_id: reportId,
+          snapshot_id: snapshotId,
+          stat_month: statMonth,
+          start_month: row?.start_month ?? startMonth ?? statMonth,
+          scope_label: scopeLabel,
+          store_count: storeCodes !== undefined ? storeCodes.length : null,
+          unmatched_geo_store_count: unmatchedGeoStoreCount,
+          active_total_members: activeTotal,
+          pure_new_count: pureNew,
+          returning_old_count: returningOld,
+          pending_origin_count: pendingOrigin,
+          pool_total_members: l2.total_members,
+          pool_pending_review_count: l2.pending_review_count,
+          tier_counts: l2.tier_counts,
+          pools: l2.pools,
+          critical_warning_summary: l2.critical_warning_summary,
+          anomaly_total_candidates: anomalyData.total_candidates,
+          anomaly_threshold: anomalyData.active_threshold,
+          dda_contract_version: l2.dda_contract_version,
+          doa_contract_version: dormantRes.value.doaValidation.doa_contract_version,
+          doa_shacl_validated: dormantRes.value.doaValidation.doa_shacl_validated,
+          doa_shacl_source: dormantRes.value.doaValidation.doa_shacl_source,
+          data_readiness: l2.data_readiness,
+        };
+        const conclusions = buildDiagnosisPlainConclusions(reportInput);
+        const htmlResult = exportRecallDiagnosisHtmlReport({
+          ...reportInput,
+          env,
+        });
+
+        const basePayload = {
+          report_id: reportId,
+          stat_month: statMonth,
+          scope_label: scopeLabel,
+          headline_summary: conclusions.headline_summary,
+          action_suggestions: conclusions.action_suggestions,
+          active_total_members: activeTotal,
+          returning_old_count: returningOld,
+          pure_new_count: pureNew,
+          pool_total_members: l2.total_members,
+          pool_pending_review_count: l2.pending_review_count,
+          pools: l2.pools,
+          critical_warning_summary: l2.critical_warning_summary,
+          report_html_path: htmlResult.report_html_path,
+          report_html_sha256: htmlResult.report_html_sha256,
+          report_url: htmlResult.report_url,
+          dda_contract_version: l2.dda_contract_version,
+          declared_gaps: l2.declared_gaps,
+        };
+        const manifestDoa = validateDeliveryManifestWithDoa(basePayload, doaCtx);
+        const combinedDoa = {
+          ...dormantRes.value.doaValidation,
+          doa_shapes_checked: [
+            ...new Set([
+              ...originRes.value.doaValidation.doa_shapes_checked,
+              ...dormantRes.value.doaValidation.doa_shapes_checked,
+              ...manifestDoa.doa_shapes_checked,
+            ]),
+          ],
+        };
+        return envelopeOutput(
+          successEnvelope(
+            {
+              ...basePayload,
+              doa_validation: combinedDoa,
+            },
+            dormantRes.value.traceability,
+          ),
+        );
       }),
   });
 

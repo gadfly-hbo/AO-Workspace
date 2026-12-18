@@ -58,6 +58,7 @@ export interface DecisionServerOptions {
   readonly host?: string;
   readonly port?: number;
   readonly ticketTtlSeconds?: number;
+  readonly deliveryDir?: string;
   readonly now?: () => Date;
   readonly resolveApprover?: () => string;
 }

@@ -159,7 +159,7 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       ...RECALL_RUNTIME_TOOL_NAMES,
     ]);
     const schemas = [...RECALL_UPSTREAM_TOOL_SCHEMAS, ...RECALL_RUNTIME_TOOL_SCHEMAS];
-    expect(schemas).toHaveLength(8);
+    expect(schemas).toHaveLength(9);
 
     for (const tool of [...upTools, ...rtTools].filter((t) => recallToolSet.has(t.name))) {
       const enums = collectEnumValues(tool.inputSchema);
@@ -439,13 +439,28 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       export_files: { rc_code: string; path: string; sha256: string }[];
       delivery_pack: {
         report_path: string;
+        report_html_path: string;
         manifest_path: string;
         report_sha256: string;
+        report_html_sha256: string;
         manifest_sha256: string;
+        report_url: string;
       };
     };
 
     const reportText = readFileSync(exportData.delivery_pack.report_path, 'utf8');
+    const reportHtmlText = readFileSync(exportData.delivery_pack.report_html_path, 'utf8');
+    expect(exportData.delivery_pack.report_html_path.endsWith('.html')).toBe(true);
+    expect(exportData.delivery_pack.report_url).toMatch(/^http:\/\/127\.0\.0\.1:18799\/reports\/.+\.html$/);
+    expect(createHash('sha256').update(reportHtmlText, 'utf8').digest('hex')).toBe(
+      exportData.delivery_pack.report_html_sha256,
+    );
+    expect(reportHtmlText).toContain('一句话方案结论与下一步');
+    expect(reportHtmlText).toContain('<details class="tech-details">');
+    expect(reportHtmlText).not.toMatch(/<script/i);
+    expect(reportHtmlText).not.toMatch(/https?:\/\//i);
+    expect(reportHtmlText).not.toMatch(MEMBER_KEY_PATTERN);
+    expect(hasNonHashPhonePattern(reportHtmlText)).toBe(false);
     const manifestText = readFileSync(exportData.delivery_pack.manifest_path, 'utf8');
     const manifest = JSON.parse(manifestText) as {
       batch_id: string;
@@ -678,9 +693,22 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     });
     expect(revGetPack.isError, firstText(revGetPack)).toBe(false);
     const revGetPackData = parsedPayload(revGetPack)['data'] as {
-      delivery_pack: { report_path: string; manifest_path: string };
+      delivery_pack: {
+        report_path: string;
+        report_html_path: string;
+        manifest_path: string;
+        report_url: string;
+      };
     };
     expect(existsSync(revGetPackData.delivery_pack.report_path)).toBe(true);
+    expect(existsSync(revGetPackData.delivery_pack.report_html_path)).toBe(true);
+    expect(revGetPackData.delivery_pack.report_url).toMatch(
+      /^http:\/\/127\.0\.0\.1:18799\/reports\/.+-review-report\.html$/,
+    );
+    const revGetHtml = readFileSync(revGetPackData.delivery_pack.report_html_path, 'utf8');
+    expect(revGetHtml).toContain('一句话复盘结论与投入建议');
+    expect(revGetHtml).toContain('<svg ');
+    expect(revGetHtml).not.toMatch(/<script/i);
     expect(existsSync(revGetPackData.delivery_pack.manifest_path)).toBe(true);
     const revGetReport = readFileSync(revGetPackData.delivery_pack.report_path, 'utf8');
     expect(revGetReport).toContain('实验回流数');
@@ -721,6 +749,9 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     storeLegacy.close();
     const legacyReport = readFileSync(legacyPack.report_path, 'utf8');
     expect(legacyReport).toContain('| SHOP-SYN-KM-01 | B2 | — | — | 20.0% | 10.0% | 10.0pp | — | exploratory | 小样本，仅供观察 |');
+    const legacyHtml = readFileSync(legacyPack.report_html_path, 'utf8');
+    expect(legacyHtml).toContain('—');
+    expect(legacyHtml).not.toMatch(/<script/i);
 
     // Issue #54：action="get" 切快照被 RECALL_REVIEW_LOCKED 拦截；查 ["roi"] 被 CAPABILITY_GAP_BLOCKED 拦截；非法 action 被拒绝
     const revGetMismatchSnap = await client.callTool({
@@ -923,5 +954,89 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       expect(resInvalid.isError, `应拒绝非法 URL: ${badUrl}`).toBe(true);
       await rtInvalid.close();
     }
+  });
+
+  it('Issue #57：ao_recall_diagnosis_report 生成运营白话 HTML 诊断报告，防伪造入参、能力边界与 PII 阻断', async () => {
+    const rt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
+    const client = await connect(rt.server);
+
+    const res = await client.callTool({
+      name: 'ao_recall_diagnosis_report',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        start_mode: 'fixed',
+        start_month: '2026-08',
+        store_codes: ['SHOP-SYN-KM-01'],
+        scope_label: '华东示范单店',
+        unmatched_geo_store_count: 3,
+      },
+    });
+    expect(res.isError, firstText(res)).toBe(false);
+    const payload = parsedPayload(res)['data'] as {
+      report_id: string;
+      headline_summary: string;
+      action_suggestions: string[];
+      report_html_path: string;
+      report_html_sha256: string;
+      report_url: string;
+      doa_validation: { doa_shacl_validated: boolean };
+    };
+    expect(payload.report_html_path.endsWith('-diagnosis-report.html')).toBe(true);
+    expect(existsSync(payload.report_html_path)).toBe(true);
+    expect(payload.report_url).toMatch(/^http:\/\/127\.0\.0\.1:18799\/reports\/.+-diagnosis-report\.html$/);
+    expect(payload.headline_summary.length).toBeGreaterThan(10);
+    expect(payload.action_suggestions.length).toBeGreaterThan(0);
+    expect(payload.doa_validation.doa_shacl_validated).toBe(true);
+
+    const html = readFileSync(payload.report_html_path, 'utf8');
+    expect(createHash('sha256').update(html, 'utf8').digest('hex')).toBe(payload.report_html_sha256);
+    expect(html).toContain('一句话结论与行动建议');
+    expect(html).toContain('本月消费来源构成');
+    expect(html).toContain('沉睡存量结构与自然回流率');
+    expect(html).toContain('<details class="tech-details">');
+    expect(html).toContain('华东示范单店');
+    expect(html).toContain('<svg ');
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toMatch(/https?:\/\//i);
+    expect(html).not.toMatch(MEMBER_KEY_PATTERN);
+    expect(hasNonHashPhonePattern(html)).toBe(false);
+
+    // 能力缺口阻断（roi）
+    const roiBlocked = await client.callTool({
+      name: 'ao_recall_diagnosis_report',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        requested_metrics: ['roi'],
+      },
+    });
+    expect(roiBlocked.isError).toBe(true);
+    expect(firstText(roiBlocked)).toContain('CAPABILITY_GAP_BLOCKED');
+
+    // scope_label PII 注入阻断
+    const piiBlocked = await client.callTool({
+      name: 'ao_recall_diagnosis_report',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        scope_label: '紧急联系 13800138000',
+      },
+    });
+    expect(piiBlocked.isError).toBe(true);
+    expect(firstText(piiBlocked)).toContain('PII_LEAK_BLOCKED');
+
+    // 禁止大模型通过额外字段伪造报告数字
+    const forgedArg = await client.callTool({
+      name: 'ao_recall_diagnosis_report',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        total_members: 999999,
+      },
+    });
+    expect(forgedArg.isError).toBe(true);
+
+    await rt.close();
   });
 });

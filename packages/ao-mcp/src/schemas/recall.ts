@@ -24,6 +24,7 @@ export const RECALL_RUNTIME_TOOL_NAMES = Object.freeze([
   'ao_recall_anomaly_review',
   'ao_recall_issue_batch',
   'ao_recall_review_batch',
+  'ao_recall_diagnosis_report',
 ] as const);
 
 export type RecallRuntimeToolName = (typeof RECALL_RUNTIME_TOOL_NAMES)[number];
@@ -368,6 +369,23 @@ export const AO_RECALL_REVIEW_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
   additionalProperties: false,
 });
 
+export const AO_RECALL_DIAGNOSIS_REPORT_INPUT_SCHEMA: JsonSchema = deepFreeze({
+  type: 'object',
+  required: ['snapshot_id', 'stat_month'],
+  properties: {
+    snapshot_id: { type: 'string' },
+    stat_month: { type: 'string' },
+    start_mode: { type: 'string', enum: ['fixed', 'rolling'], default: 'fixed' },
+    start_month: { type: 'string' },
+    rolling_months: { type: 'integer', minimum: 1, maximum: 60 },
+    store_codes: { type: 'array', items: { type: 'string' } },
+    scope_label: { type: 'string' },
+    unmatched_geo_store_count: { type: 'integer', minimum: 0 },
+    requested_metrics: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: false,
+});
+
 export const RECALL_UPSTREAM_TOOL_SCHEMAS: readonly RecallToolSchema<RecallUpstreamToolName>[] = Object.freeze([
   Object.freeze({
     name: 'dda_get_member_snapshot_meta' as const,
@@ -422,5 +440,11 @@ export const RECALL_RUNTIME_TOOL_SCHEMAS: readonly RecallToolSchema<RecallRuntim
     description:
       'L4 次月复盘与实验组/对照组增量评估：action="run"（默认）执行并锁定复盘快照，返回回流人数、双比例检验显著性与动态样本分级；action="get" 只读查看已锁定结果并按需补出交付包。',
     inputSchema: AO_RECALL_REVIEW_BATCH_INPUT_SCHEMA,
+  }),
+  Object.freeze({
+    name: 'ao_recall_diagnosis_report' as const,
+    description:
+      'L1+L2 门店会员经营诊断报告生成（仅接收查询参数，内部确定性计算新老客来源、沉睡结构与临界预警，输出白话结论与仓库外自包含 HTML 经营报告及本机预览 URL，零 PII 泄出）。',
+    inputSchema: AO_RECALL_DIAGNOSIS_REPORT_INPUT_SCHEMA,
   }),
 ]);
