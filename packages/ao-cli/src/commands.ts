@@ -338,7 +338,12 @@ const RECALL_UPSTREAM_COMMAND_SEEDS: readonly CommandSeed<RecallUpstreamToolName
     command: 'recall-rules',
     tool: 'dka_get_recall_rules',
     summary: '已读取 DKA 老客召回规则卡片。',
-    flags: [stringFlag('topic', 'topic')],
+    flags: [
+      stringFlag('topic', 'topic'),
+      booleanFlag('include-card-excerpt', 'include_card_excerpt'),
+      stringFlag('section-query', 'section_query'),
+      numberFlag('max-chars', 'max_chars'),
+    ],
   },
 ];
 

@@ -100,6 +100,21 @@ export const DKA_GET_RECALL_RULES_INPUT_SCHEMA: JsonSchema = deepFreeze({
       enum: ['all', 'origin_matrix', 'dormant_pool', 'anomaly_governance', 'review_eval', 'acceptance_cases'],
       default: 'all',
     },
+    include_card_excerpt: {
+      type: 'boolean',
+      default: false,
+    },
+    section_query: {
+      type: 'string',
+      minLength: 1,
+      maxLength: 120,
+    },
+    max_chars: {
+      type: 'integer',
+      minimum: 200,
+      maximum: 16000,
+      default: 4000,
+    },
   },
   additionalProperties: false,
 });
@@ -124,6 +139,45 @@ export const DKA_GET_RECALL_RULES_OUTPUT_SCHEMA: JsonSchema = deepFreeze({
       },
     },
     rules: { type: 'object' },
+    card_excerpts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['entry_id', 'version', 'title', 'file', 'section_heading', 'content', 'truncated'],
+        properties: {
+          entry_id: { type: 'string' },
+          version: { type: 'string' },
+          title: { type: 'string' },
+          file: { type: 'string' },
+          section_heading: { type: 'string' },
+          content: { type: 'string' },
+          truncated: { type: 'boolean' },
+        },
+      },
+    },
+    excerpt_meta: {
+      type: 'object',
+      required: [
+        'source',
+        'topic',
+        'query',
+        'matched_section_count',
+        'returned_section_count',
+        'total_chars',
+        'max_chars',
+        'truncated',
+      ],
+      properties: {
+        source: { type: 'string', enum: ['real', 'synthetic'] },
+        topic: { type: 'string' },
+        query: { type: ['string', 'null'] },
+        matched_section_count: { type: 'integer' },
+        returned_section_count: { type: 'integer' },
+        total_chars: { type: 'integer' },
+        max_chars: { type: 'integer' },
+        truncated: { type: 'boolean' },
+      },
+    },
   },
 });
 
@@ -242,7 +296,7 @@ export const RECALL_UPSTREAM_TOOL_SCHEMAS: readonly RecallToolSchema<RecallUpstr
   Object.freeze({
     name: 'dka_get_recall_rules' as const,
     description:
-      '只读读取 DKA member-recall-2026.12.14 召回规则卡片（4 锚点版本、D4 边界 R=24/25、两档分层与动态样本量口径）。',
+      '只读读取 DKA member-recall-2026.12.14 召回规则卡片（4 锚点版本、D4 边界 R=24/25、两档分层与动态样本量口径；支持 include_card_excerpt 与 section_query 只读检索口径定义与边界说明原文摘录）。',
     inputSchema: DKA_GET_RECALL_RULES_INPUT_SCHEMA,
     outputSchema: DKA_GET_RECALL_RULES_OUTPUT_SCHEMA,
   }),

@@ -109,12 +109,18 @@ export type {
   ParsedDoaShapesDocument,
 } from './upstream/doa-recall-shacl.js';
 export {
+  DKA_EXCERPT_DEFAULT_MAX_CHARS,
+  DKA_EXCERPT_MAX_MAX_CHARS,
+  DKA_EXCERPT_MAX_QUERY_LENGTH,
+  DKA_EXCERPT_MIN_MAX_CHARS,
   DKA_RECALL_TAG,
   DKA_ROOT_ENV,
   loadDkaRecallRules,
 } from './upstream/dka-recall-loader.js';
 export type {
   DkaCardAnchor,
+  DkaCardExcerpt,
+  DkaCardExcerptMeta,
   DkaRecallLoaderFs,
   DkaRecallLoaderOptions,
   DkaRecallRulesOutput,
