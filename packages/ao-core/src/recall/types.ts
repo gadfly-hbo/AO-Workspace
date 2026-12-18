@@ -328,9 +328,13 @@ export interface StratumReviewResult {
   readonly bucket: Exclude<RecallBucket, 'B0'>;
   readonly treatment_count: number;
   readonly control_count: number;
+  readonly treatment_returned: number;
+  readonly control_returned: number;
   readonly treatment_rate: number | null;
   readonly control_rate: number | null;
   readonly lift_pp: number | null;
+  readonly p_value: number | null;
+  readonly statistically_significant: boolean | null;
   readonly required_treatment: number | null;
   readonly required_control: number | null;
   readonly sample_tier: SampleTier;

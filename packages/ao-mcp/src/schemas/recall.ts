@@ -356,8 +356,9 @@ export const AO_RECALL_ISSUE_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
 
 export const AO_RECALL_REVIEW_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
   type: 'object',
-  required: ['batch_id', 'review_snapshot_id'],
+  required: ['batch_id'],
   properties: {
+    action: { type: 'string', enum: ['run', 'get'], default: 'run' },
     batch_id: { type: 'string' },
     review_snapshot_id: { type: 'string' },
     requested_metrics: { type: 'array', items: { type: 'string' } },
@@ -419,7 +420,7 @@ export const RECALL_RUNTIME_TOOL_SCHEMAS: readonly RecallToolSchema<RecallRuntim
   Object.freeze({
     name: 'ao_recall_review_batch' as const,
     description:
-      'L4 次月复盘与实验组/对照组增量评估（锁定复盘快照、输出动态样本量分级，可选生成复盘交付包）。',
+      'L4 次月复盘与实验组/对照组增量评估：action="run"（默认）执行并锁定复盘快照，返回回流人数、双比例检验显著性与动态样本分级；action="get" 只读查看已锁定结果并按需补出交付包。',
     inputSchema: AO_RECALL_REVIEW_BATCH_INPUT_SCHEMA,
   }),
 ]);

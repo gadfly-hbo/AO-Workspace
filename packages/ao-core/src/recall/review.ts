@@ -22,6 +22,49 @@ const Z_80 = 0.8416212335729143;
 const DEFAULT_DELTA = 0.05;
 const DEFAULT_ALLOCATION_K = 0.25;
 
+/** Abramowitz & Stegun 7.1.26 逼近计算非负实数的互补误差函数 erfc(x)。 */
+function erfcApprox(x: number): number {
+  const ax = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * ax);
+  const poly =
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
+      0.254829592) *
+    t;
+  const res = poly * Math.exp(-ax * ax);
+  return Math.min(1, Math.max(0, res));
+}
+
+/**
+ * 双侧合并方差双比例 z 检验（α = 0.05）。
+ * 若两组率完全相同或合并标准误为 0（如均为 0% 或 100%），返回 p_value = 1 且不显著。
+ */
+export function computeTwoProportionZTest(
+  treatmentReturned: number,
+  treatmentCount: number,
+  controlReturned: number,
+  controlCount: number,
+): { readonly p_value: number; readonly statistically_significant: boolean } {
+  if (treatmentCount <= 0 || controlCount <= 0) {
+    return { p_value: 1, statistically_significant: false };
+  }
+  const p1 = treatmentReturned / treatmentCount;
+  const p2 = controlReturned / controlCount;
+  if (p1 === p2) {
+    return { p_value: 1, statistically_significant: false };
+  }
+  const pPooled = (treatmentReturned + controlReturned) / (treatmentCount + controlCount);
+  const se = Math.sqrt(pPooled * (1 - pPooled) * (1 / treatmentCount + 1 / controlCount));
+  if (se === 0) {
+    return { p_value: 1, statistically_significant: false };
+  }
+  const z = Math.abs(p1 - p2) / se;
+  const pValue = Math.min(1, Math.max(0, erfcApprox(z / Math.SQRT2)));
+  return {
+    p_value: pValue,
+    statistically_significant: z > Z_975,
+  };
+}
+
 /**
  * DKA 12-01-06 动态分层样本量公式（80/20 分配、双侧 95% 置信、80% 检验把握、Δ=+5pp）。
  */
@@ -102,9 +145,13 @@ export function reviewRecallBatch(
         bucket: s.bucket,
         treatment_count: s.treatment_count,
         control_count: s.control_count,
+        treatment_returned: s.treatment_returned,
+        control_returned: s.control_returned,
         treatment_rate: s.treatment_count > 0 ? s.treatment_returned / s.treatment_count : null,
         control_rate: null,
         lift_pp: null,
+        p_value: null,
+        statistically_significant: null,
         required_treatment: null,
         required_control: null,
         sample_tier: 'insufficient_sample',
@@ -117,9 +164,13 @@ export function reviewRecallBatch(
         bucket: s.bucket,
         treatment_count: s.treatment_count,
         control_count: s.control_count,
+        treatment_returned: s.treatment_returned,
+        control_returned: s.control_returned,
         treatment_rate: s.treatment_count > 0 ? s.treatment_returned / s.treatment_count : null,
         control_rate: s.control_count > 0 ? s.control_returned / s.control_count : null,
         lift_pp: null,
+        p_value: null,
+        statistically_significant: null,
         required_treatment: null,
         required_control: null,
         sample_tier: 'empty_arm',
@@ -130,6 +181,12 @@ export function reviewRecallBatch(
     const treatmentRate = s.treatment_returned / s.treatment_count;
     const controlRate = s.control_returned / s.control_count;
     const liftPp = (treatmentRate - controlRate) * 100;
+    const zTest = computeTwoProportionZTest(
+      s.treatment_returned,
+      s.treatment_count,
+      s.control_returned,
+      s.control_count,
+    );
 
     if (s.historical_p0 === null) {
       return {
@@ -137,9 +194,13 @@ export function reviewRecallBatch(
         bucket: s.bucket,
         treatment_count: s.treatment_count,
         control_count: s.control_count,
+        treatment_returned: s.treatment_returned,
+        control_returned: s.control_returned,
         treatment_rate: treatmentRate,
         control_rate: controlRate,
         lift_pp: liftPp,
+        p_value: zTest.p_value,
+        statistically_significant: zTest.statistically_significant,
         required_treatment: null,
         required_control: null,
         sample_tier: 'exploratory',
@@ -151,19 +212,28 @@ export function reviewRecallBatch(
     const isDecisionGrade =
       s.treatment_count >= req.required_treatment &&
       s.control_count >= req.required_control;
+    const disclosure = !isDecisionGrade
+      ? '小样本，仅供观察'
+      : zTest.statistically_significant
+        ? '满足事前决策级样本设计要求；事后双比例检验显著（p < 0.05）'
+        : '满足事前决策级样本设计要求，但事后双比例检验未达显著（p >= 0.05，微小波动不作为显著增量结论）';
 
     return {
       store_code: s.store_code,
       bucket: s.bucket,
       treatment_count: s.treatment_count,
       control_count: s.control_count,
+      treatment_returned: s.treatment_returned,
+      control_returned: s.control_returned,
       treatment_rate: treatmentRate,
       control_rate: controlRate,
       lift_pp: liftPp,
+      p_value: zTest.p_value,
+      statistically_significant: zTest.statistically_significant,
       required_treatment: req.required_treatment,
       required_control: req.required_control,
       sample_tier: isDecisionGrade ? 'decision_grade' : 'exploratory',
-      disclosure: isDecisionGrade ? '满足事前决策级样本设计要求' : '小样本，仅供观察',
+      disclosure,
     };
   });
 

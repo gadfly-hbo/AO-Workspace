@@ -141,7 +141,8 @@ function computeAllocation(
       );
 
     const n = hashed.length;
-    const controlCount = n < 5 ? 0 : Math.floor(n * input.holdout_ratio);
+    const controlCount =
+      n < 5 ? 0 : Math.min(n - 1, Math.ceil(n * input.holdout_ratio - 1e-12));
     const controlKeys = hashed.slice(0, controlCount).map((h) => h.memberKey);
     const treatmentKeys = hashed.slice(controlCount).map((h) => h.memberKey);
 

@@ -350,6 +350,22 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
     expect(cliReview.code).toBe(CLI_EXIT_OK);
     expect(mcpReview.isError).toBe(false);
     expect(JSON.parse(cliReview.stdout).data.strata).toEqual(JSON.parse(mcpReview.text).data.strata);
+
+    // action=get 只读读取已锁定复盘 CLI ≡ MCP 等价（Issue #54）
+    const cliReviewGet = await runCliJson(
+      ['recall', 'review', '--action', 'get', '--batch-id', cliI.data.batch_id],
+      cliEnv,
+    );
+    const rt3Get = createAoRuntimeServer({ env: mcpEnv, includeRecall: true, now: NOW });
+    const mcpReviewGet = await callMcp(rt3Get.server, 'ao_recall_review_batch', {
+      action: 'get',
+      batch_id: mcpI.data.batch_id,
+    });
+    expect(cliReviewGet.code).toBe(CLI_EXIT_OK);
+    expect(mcpReviewGet.isError).toBe(false);
+    expect(JSON.parse(cliReviewGet.stdout).data.strata).toEqual(
+      JSON.parse(mcpReviewGet.text).data.strata,
+    );
   });
 
   it('错误路径等价：8 个召回工具均有 Fail-Closed 错误字节等价', async () => {

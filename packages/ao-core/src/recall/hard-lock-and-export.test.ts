@@ -435,7 +435,7 @@ print('HMAC_OK')`,
       if (!pMix.ok) throw new Error('expected ok');
       expect(pMix.data.strata).toEqual([
         { store_code: '上海旗舰店', bucket: 'B2', eligible_count: 4, treatment_count: 4, control_count: 0, no_lift: true },
-        { store_code: '杭州西湖店', bucket: 'B2', eligible_count: 6, treatment_count: 5, control_count: 1, no_lift: false },
+        { store_code: '杭州西湖店', bucket: 'B2', eligible_count: 6, treatment_count: 4, control_count: 2, no_lift: false },
       ]);
       const iMix = issueRecallBatch(
         {
@@ -464,7 +464,7 @@ print('HMAC_OK')`,
       );
 
       const stored = store.getBatch(iMix.data.batch_id)!;
-      expect(stored.control_member_keys).toHaveLength(1);
+      expect(stored.control_member_keys).toHaveLength(2);
 
       // P1-2：若库内 payload_json.treatment_by_store 被篡改（替换为对照组成员），导出必须被 APPROVAL_FINGERPRINT_MISMATCH 拦截
       const rawDb = new DatabaseSync(store.dbPath);
@@ -552,6 +552,58 @@ print('HMAC_OK')`,
           { encoding: 'utf8' },
         );
         expect(pyCheck.trim()).toBe('HMAC_OK');
+      }
+    } finally {
+      store.close();
+    }
+  });
+
+  it('Issue #54：分段对照组人数使用 ceil 取整并含浮点误差与非空实验组守卫', () => {
+    const dbPath = join(makeTempDir('ao-ceil-'), 'ceil-holdout.sqlite');
+    const store = openRecallStore(dbPath);
+    const now = () => new Date('2026-12-10T12:00:00.000Z');
+    const makeMembers = (count: number, storeCode: string): RecallMemberRecord[] =>
+      Array.from({ length: count }, (_, idx) => ({
+        member_key: `mk_${String(idx + 1).padStart(64, '0')}`,
+        active_months: ['2026-04'],
+        first_order_date: '2026-04-01',
+        latest_store_code: storeCode,
+        reachable: true,
+      }));
+    try {
+      const cases = [
+        { eligible: 5, ratio: 0.2, expControl: 1, expTreatment: 4 },
+        { eligible: 6, ratio: 0.2, expControl: 2, expTreatment: 4 },
+        { eligible: 25, ratio: 0.28, expControl: 7, expTreatment: 18 }, // 25 * 0.28 IEEE-754 = 7.000000000000001
+        { eligible: 5, ratio: 0.9, expControl: 4, expTreatment: 1 }, // Math.min(n - 1, ...) 保实验组非空
+      ];
+      for (const [idx, c] of cases.entries()) {
+        const sc = `CEIL-STORE-${String(idx)}`;
+        const p = previewRecallBatch(
+          {
+            snapshot: FIXED_SNAPSHOT,
+            stat_month: '2026-12',
+            seed: `seed-ceil-${String(idx)}`,
+            holdout_ratio: c.ratio,
+            segments: [{ store_code: sc, bucket: 'B2', activity_tier: 'all' }],
+            members: makeMembers(c.eligible, sc),
+          },
+          { store, traceability: FIXED_TRACEABILITY, now },
+        );
+        if (!p.ok) throw new Error('expected ok');
+        expect(p.data.strata[0]).toEqual({
+          store_code: sc,
+          bucket: 'B2',
+          eligible_count: c.eligible,
+          treatment_count: c.expTreatment,
+          control_count: c.expControl,
+          no_lift: false,
+        });
+        if (Math.ceil(c.eligible * c.ratio - 1e-12) <= c.eligible - 1) {
+          expect(p.data.strata[0]!.control_count / p.data.strata[0]!.eligible_count).toBeGreaterThanOrEqual(
+            c.ratio - 1e-12,
+          );
+        }
       }
     } finally {
       store.close();

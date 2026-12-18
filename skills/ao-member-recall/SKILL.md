@@ -27,7 +27,7 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
    - `preview`：预览圈选并留出 `20%` 对照组，签发绑定参数的 `run_id` 与一次性门禁凭证 `gate_token`；
    - `issue`：校验凭证并透传可选 `upstream_ref`，生成 `RC-` 草稿与本机终审链接 `decision_url`（`http://127.0.0.1:...`）；
    - `export`：仅在终审页批准后调用，生成仓库外仅含实验组（零手机号、零对照组）的导出请求文件及 `<batch_id>-report.md` / `<batch_id>-manifest.json` 交付包。
-8. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估（对比实验组与对照组回流率差值及 `p0`，锁定结果并输出复盘交付包；生成 T2 复盘交付包时传入 `include_delivery_pack: true` 与可选 `upstream_ref` 溯源至 T1）。
+8. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估。**正式执行复盘（`action: "run"`，默认）时约定传入 `include_delivery_pack: true`**，对比实验组与对照组回流人数/回流率、增量 `lift_pp`、`p_value` / `statistically_significant` 与动态样本分级，锁定结果并生成复盘交付包（可选透传 `upstream_ref` 溯源至 T1）；**如需只读查看已锁定复盘或按需补出交付包，使用 `action: "get"`（绝不覆盖原结论）**。
 9. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需对单个公开载荷显式调用 DOA SHACL 校验——**只允许传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`**，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**。
 
 ### 可选两行交接解析与参数回显确认规则
@@ -61,6 +61,7 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 ## 输出口径
 
 - **受控指标白名单（仅限 5 项）**：一切汇报与复盘仅使用 `member_count`、`recall_rate`、`incremental_recall_rate`、`returned_member_count`、`prior_pool_count`，严禁推算金额与 ROI。
+- **L4 样本设计级 vs. 统计显著性边界**：汇报复盘结果时必须直接引用 `treatment_returned`、`control_returned`、`p_value` 与 `statistically_significant`，并明确区分「事前样本量达标（`sample_tier: decision_grade`）」与「事后统计显著（`statistically_significant: true`）」；对 `p >= 0.05` 的微小波动严禁渲染为有效增量，对无实际发券/触达的历史月空跑回测须明示其为 A/A 随机对照组检验。
 - **`count=0` 序列化与报告展示约定**：底层工具与交付 JSON 载荷按契约省略 `count=0` 来源列（不塞入 `0/0%` 占位）；面向运营人员的 Markdown 汇总与对话呈现层按需补显示 `0`，同时保持行人数与占比分母一致。
 - **运营白话优先 + 溯源可核**：前台用门店白话呈现盘子人数、实验组/对照组安排、门禁状态与交付文件路径（告知批次交付包位于 `AO_RECALL_DELIVERY_DIR` 下的 `<batch_id>-report.md` 与 `<batch_id>-manifest.json`，T2 次月复盘交付包为 `<batch_id>-review-report.md` 与 `<batch_id>-review-manifest.json`，均与含密钥会员清单的 `AO_RECALL_EXPORT_DIR` 物理隔离）；快照 ID、`run_id`、`params_digest`、`summary_digest`、四锚点版本及 DOA SHACL 校验留痕（`doa_validation.doa_shacl_validated` / `doa_shacl_source` / `doa_contract_version`）保持清晰标注以便复核对照。
 

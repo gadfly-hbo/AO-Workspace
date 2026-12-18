@@ -432,6 +432,7 @@ const RECALL_RUNTIME_COMMAND_SEEDS: readonly CommandSeed<RecallRuntimeToolName>[
     tool: 'ao_recall_review_batch',
     summary: '已完成老客召回次月复盘与增量评估。',
     flags: [
+      stringFlag('action', 'action'),
       stringFlag('batch-id', 'batch_id'),
       stringFlag('review-snapshot-id', 'review_snapshot_id'),
       listFlag('requested-metrics', 'requested_metrics'),

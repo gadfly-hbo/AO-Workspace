@@ -601,6 +601,10 @@ describe('DKA 14-03 老客复购召回验收用例库（C01–C13 合成对账�
       expect(rSmall4.ok).toBe(true);
       if (rSmall4.ok) {
         expect(rSmall4.data.strata[0]!.sample_tier).toBe('insufficient_sample');
+        expect(rSmall4.data.strata[0]!.treatment_returned).toBe(2);
+        expect(rSmall4.data.strata[0]!.control_returned).toBe(0);
+        expect(rSmall4.data.strata[0]!.p_value).toBeNull();
+        expect(rSmall4.data.strata[0]!.statistically_significant).toBeNull();
         expect(rSmall4.data.strata[0]!.lift_pp).toBeNull();
       }
 
@@ -617,6 +621,10 @@ describe('DKA 14-03 老客复购召回验收用例库（C01–C13 合成对账�
       expect(rEmptyArm.ok).toBe(true);
       if (rEmptyArm.ok) {
         expect(rEmptyArm.data.strata[0]!.sample_tier).toBe('empty_arm');
+        expect(rEmptyArm.data.strata[0]!.treatment_returned).toBe(2);
+        expect(rEmptyArm.data.strata[0]!.control_returned).toBe(0);
+        expect(rEmptyArm.data.strata[0]!.p_value).toBeNull();
+        expect(rEmptyArm.data.strata[0]!.statistically_significant).toBeNull();
         expect(rEmptyArm.data.strata[0]!.control_rate).toBeNull();
         expect(rEmptyArm.data.strata[0]!.lift_pp).toBeNull();
       }
@@ -640,9 +648,50 @@ describe('DKA 14-03 老客复购召回验收用例库（C01–C13 合成对账�
         expect(rDecision.data.strata[0]!.required_treatment).toBe(1779);
         expect(rDecision.data.strata[0]!.required_control).toBe(445);
         expect(rDecision.data.strata[0]!.sample_tier).toBe('decision_grade');
+        expect(rDecision.data.strata[0]!.treatment_returned).toBe(270);
+        expect(rDecision.data.strata[0]!.control_returned).toBe(45);
+        expect(rDecision.data.strata[0]!.statistically_significant).toBe(true);
+        expect(rDecision.data.strata[0]!.p_value).not.toBeNull();
+        expect(rDecision.data.strata[0]!.p_value!).toBeLessThan(0.05);
+        expect(rDecision.data.strata[0]!.disclosure).toContain('事后双比例检验显著');
         expect(rDecision.data.strata[0]!.lift_pp).toBeCloseTo(5, 6);
         // S2 对照组 430 < 445，不得标决策级
         expect(rDecision.data.strata[1]!.sample_tier).toBe('exploratory');
+        expect(rDecision.data.strata[1]!.treatment_returned).toBe(270);
+        expect(rDecision.data.strata[1]!.control_returned).toBe(43);
+      }
+
+      // Issue #54：满足事前决策级样本量但事后不显著 & 双侧 0% 零标准误退化
+      const rNonSig = reviewRecallBatch(
+        {
+          batch_id: 'BATCH-NON-SIG',
+          issue_snapshot_id: 'SNAP-202612-001',
+          review_snapshot: makeSnapshot({ coverage_max_month: '2027-01', snapshot_id: 'SNAP-202701-001' }),
+          stat_month: '2026-12',
+          strata_outcomes: [
+            { store_code: 'S_NONSIG', bucket: 'B2', treatment_count: 1800, control_count: 450, treatment_returned: 182, control_returned: 45, historical_p0: 0.1 },
+            { store_code: 'S_ZERO', bucket: 'B2', treatment_count: 100, control_count: 25, treatment_returned: 0, control_returned: 0, historical_p0: null },
+          ],
+        },
+        { store, traceability: FIXED_TRACEABILITY },
+      );
+      expect(rNonSig.ok).toBe(true);
+      if (rNonSig.ok) {
+        const sNonSig = rNonSig.data.strata[0]!;
+        expect(sNonSig.sample_tier).toBe('decision_grade');
+        expect(sNonSig.treatment_returned).toBe(182);
+        expect(sNonSig.control_returned).toBe(45);
+        expect(sNonSig.statistically_significant).toBe(false);
+        expect(sNonSig.p_value).not.toBeNull();
+        expect(sNonSig.p_value!).toBeGreaterThanOrEqual(0.05);
+        expect(sNonSig.disclosure).toContain('事后双比例检验未达显著');
+
+        const sZero = rNonSig.data.strata[1]!;
+        expect(sZero.sample_tier).toBe('exploratory');
+        expect(sZero.treatment_returned).toBe(0);
+        expect(sZero.control_returned).toBe(0);
+        expect(sZero.p_value).toBe(1);
+        expect(sZero.statistically_significant).toBe(false);
       }
 
       // C11 不可变快照与迟到数据
