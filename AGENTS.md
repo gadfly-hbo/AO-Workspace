@@ -12,7 +12,7 @@ AO（Audience Operation Workbench，人群运营工作台）是人群运营方�
 
 ## 当前状态（2026-12-18）
 
-- **已完成**：v1/v2 规格与原型冻结；Phase 1–4 M1–M7 合成基线（`ao-core`、`ao-cli`、`ao-mcp`、`ao-host`、`apps/ao-workbench`）已实施；**AO-Headless 老客召回一期**（WorkBuddy + DDA/DKA/DOA 三仓真实联动、本机 `127.0.0.1` 带外终审与 L1–L4 全链路闭环）已完成验收并收口，沉淀为 [工程规范 §5.3](docs/engineering-workflow.md) 与 [Headless 开发手册](docs/headless-module-playbook.md)。
+- **已完成**：v1/v2 规格与原型冻结；Phase 1–4 M1–M7 合成基线（`ao-core`、`ao-cli`、`ao-mcp`、`ao-host`、`apps/ao-workbench`）已实施；**AO-Headless 老客召回一期**（WorkBuddy + DDA/DKA/DOA 三仓真实联动、本机 `127.0.0.1` 带外终审、L1–L4 全链路闭环、运营白话输出与自包含离线 HTML 经营报告预览 `#57`）已完成验收并收口，沉淀为 [工程规范 §5.3](docs/engineering-workflow.md) 与 [Headless 开发手册](docs/headless-module-playbook.md)。
 - **后置 / 待开启**：M1–M7 主线真实上游对接（`#14`–`#16`）；`OptraCall-Aurora` 邮件任务联调与后续新 Headless 模块。
 
 ## 工作方式

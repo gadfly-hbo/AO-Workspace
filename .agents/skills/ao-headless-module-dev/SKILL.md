@@ -7,7 +7,7 @@ description: Build, review, or verify an AO Headless module integrated into gene
 
 Carry an AO Headless module cleanly from host capability probing through real-conversation replay on a general agent host while enforcing [工程规范 §5.3](../../../docs/engineering-workflow.md).
 
-Consult the detailed checklists in [Headless 模块开发手册 §3](../../../docs/headless-module-playbook.md) when verifying guardrails, and review the four real-world failure chains in [老客召回试点复盘 §3](../../../docs/retrospectives/2026-12-18-recall-headless-pilot-retrospective.md) whenever designing MCP tool surfaces or historical queries.
+Consult the detailed checklists in [Headless 模块开发手册 §3](../../../docs/headless-module-playbook.md) when verifying guardrails, and review the five real-world failure chains in [老客召回试点复盘 §3](../../../docs/retrospectives/2026-12-18-recall-headless-pilot-retrospective.md) whenever designing MCP tool surfaces or historical queries.
 
 ## Stage 0 — Probe the Target Host (R0)
 
@@ -62,4 +62,4 @@ Implement the **Anti-Bypass Triad** from `清单 A` in [Headless 模块开发手
 After PR merge, 3-end sync (`origin/main` / Mac mini / MacBook), target host build, and `SKILL.md` SHA-256 verification:
 - Execute all replay prompts (`RP-01` through `RP-07`) from `清单 D` in [Headless 模块开发手册](../../../docs/headless-module-playbook.md) on the live host (WorkBuddy) against a desensitized real snapshot and verify plain-language chat replies, readable self-contained HTML reports, and zero MCP bypasses or noise misinterpretation.
 
-**Completion criterion**: All 6 replay prompts pass on live host hardware; only after live replay evidence is recorded may product acceptance advance beyond `NOT_PROVED`.
+**Completion criterion**: All 7 replay prompts (RP-01 through RP-07) pass on live host hardware; only after live replay evidence is recorded may product acceptance advance beyond `NOT_PROVED`.
