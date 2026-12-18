@@ -175,6 +175,27 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         mcpArgs: { topic: 'dormant_pool' },
       },
       {
+        tool: 'dka_get_recall_rules',
+        server: 'upstream',
+        cliArgv: [
+          'dka',
+          'recall-rules',
+          '--topic',
+          'dormant_pool',
+          '--include-card-excerpt',
+          '--section-query',
+          '90天',
+          '--max-chars',
+          '1500',
+        ],
+        mcpArgs: {
+          topic: 'dormant_pool',
+          include_card_excerpt: true,
+          section_query: '90天',
+          max_chars: 1500,
+        },
+      },
+      {
         tool: 'ao_recall_origin_matrix',
         server: 'runtime',
         cliArgv: [
@@ -345,6 +366,13 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         server: 'upstream',
         cliArgv: ['dka', 'recall-rules', '--topic', 'invalid_topic'],
         mcpArgs: { topic: 'invalid_topic' },
+        code: 'UPSTREAM_INPUT_INVALID',
+      },
+      {
+        tool: 'dka_get_recall_rules',
+        server: 'upstream',
+        cliArgv: ['dka', 'recall-rules', '--max-chars', '50'],
+        mcpArgs: { max_chars: 50 },
         code: 'UPSTREAM_INPUT_INVALID',
       },
       {

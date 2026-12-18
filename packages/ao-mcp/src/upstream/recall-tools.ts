@@ -163,11 +163,23 @@ function getMemberSnapshotMeta(
   });
 }
 
+const ALLOWED_DKA_RULE_ARGS = new Set([
+  'topic',
+  'include_card_excerpt',
+  'section_query',
+  'max_chars',
+]);
+
 function getDkaRecallRules(
   args: Readonly<Record<string, unknown>>,
   env: Readonly<Record<string, string | undefined>>,
 ): ReturnType<typeof loadDkaRecallRules> {
   assertReadOnly(args as UpstreamAccessIntent);
+  for (const key of Object.keys(args)) {
+    if (!ALLOWED_DKA_RULE_ARGS.has(key)) {
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', `dka_get_recall_rules 不支持参数：${key}`);
+    }
+  }
   const topic = args['topic'] === undefined ? 'all' : args['topic'];
   if (typeof topic !== 'string') {
     throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', 'topic 必须是字符串');
@@ -176,6 +188,13 @@ function getDkaRecallRules(
   return loadDkaRecallRules({
     ...(hasDka ? { env } : {}),
     topic: topic as DkaRecallTopic,
+    ...(args['include_card_excerpt'] === undefined
+      ? {}
+      : { includeCardExcerpt: args['include_card_excerpt'] as boolean }),
+    ...(args['section_query'] === undefined
+      ? {}
+      : { sectionQuery: args['section_query'] as string }),
+    ...(args['max_chars'] === undefined ? {} : { maxChars: args['max_chars'] as number }),
   });
 }
 

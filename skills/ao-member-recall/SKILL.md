@@ -18,7 +18,7 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 只允许编排以下 7 个老客召回专用 MCP 工具（以及配套的只读快照/规则入口），**并在需要显式复核时仅限针对召回 4 个专用 Shape 调用 `doa_validate_shacl`**（5 个 `ao_recall_*` 运行态工具与交付包导出已内置自动 DOA SHACL 门禁校验，正常返回时自动携带 `doa_validation` 留痕，含 `doa_shacl_validated`、`doa_shacl_source`: `'real' | 'synthetic'`、`doa_contract_version` 与 `doa_shapes_checked`）：
 
 1. `dda_get_member_snapshot_meta`（`upstream-readonly-mcp`）：只读获取锁定快照元数据、时间覆盖区间、质量开关与 `declared_gaps` 缺口列表。
-2. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`、R 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。
+2. `dka_get_recall_rules`（`upstream-readonly-mcp`）：只读获取 DKA 召回口径卡（四锚点版本 `12-01-04+v0.2` / `12-01-05+v0.1` / `12-01-06+v0.1` / `14-03+v0.2`、R 边界 `R=24→13-24M` / `R>=25→24M+`、默认异常阈值 `11`、动态样本量阈值）。**当需要解释口径定义或边界差异（如 `0–3M 活跃`、`R` 自然月差、`与既有 90 天购买沉睡的关系`、纯新客双条件、高频治理等）时，必须优先传入 `include_card_excerpt: true` 与 `section_query`（可选 `topic` / `max_chars`）经本工具只读检索原文章节摘录，不得绕过 MCP 直读宿主磁盘文件**。
 3. `ao_recall_origin_matrix`（`ao-runtime-mcp`）：L1 老客月活来源矩阵（纯新客 + 回流历史月分布；行合计与占比由内核计算）。
 4. `ao_recall_dormant_pool`（`ao-runtime-mcp`）：L2 沉睡存量池、两档分层（`high_freq_active` / `other_member`）、流失预警及月度召回率。
 5. `ao_recall_anomaly_review`（`ao-runtime-mcp`）：只读 `list` 高频异常候选号；一期采用保守默认（不剔除任何候选号），无任何审批或改阈值写动作。
@@ -68,5 +68,6 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 - **严禁调用任何 M1–M7 业务工具与 M1–M7 旧 Shape**：不得调用画像、FABE、排品、内容工单、口碑审计或准确度校准等 M1–M7 工具；`doa_validate_shacl` 在本 Skill 下仅限召回 4 个专用 Shape（`MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`），严禁传入 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）。
 - **严禁将审批写路径放入对话**：严禁编造或替人调用 `approve` / `confirm` / `keep` / `revoke` / `set_threshold`，也不得向终审页接口伪造提交。
 - **严禁改动上游或运行参数**：不得修改工具参数篡改后复用旧 `gate_token` 导出，不得取消或缩小对照组，不得将导出请求文件（含 `member_key`）误指认为交付包导入外部系统。
+- **严禁绕过 MCP 直读宿主磁盘 `DKA_ROOT` / `DOA_ROOT` 知识或本体文件**：解释口径定义、分桶边界与 90 天沉睡等口径差异时，一律经 `dka_get_recall_rules`（`include_card_excerpt: true`、`section_query`）只读检索受控摘录；不得动用宿主文件读取或命令行直接翻看磁盘卡片原文。
 - **严禁会员明细与手机号进对话**：所有工具仅返回聚合人数与文件路径，严禁向大模型或对话框索取/回显会员清单与手机号。
 - **宿主与外部系统无关**：Skill 逻辑严格通过标准 MCP 工具与可选 `upstream_ref` 契约工作，不耦合任何具体宿主私有特性或外部任务系统内部数据库与接口。

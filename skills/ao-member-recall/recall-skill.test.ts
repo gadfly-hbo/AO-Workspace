@@ -183,6 +183,8 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
     expect(raw).toContain(DOA_SHACL_GATE_ERROR_CODE);
     expect(raw).toContain('doa_shacl_validated');
     expect(raw).toContain('doa_shacl_source');
+    expect(toolChain).toContain('include_card_excerpt');
+    expect(toolChain).toContain('section_query');
   });
 
   it('明确覆盖 8 类 Fail-Closed、禁止审批动作、终审页引导、参数回显与两行交接解析', () => {
@@ -228,9 +230,11 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
       );
     }
 
-    // 校验边界与禁止小节明确不调用 M1-M7
+    // 校验边界与禁止小节明确不调用 M1-M7，且禁止绕过 MCP 直读宿主磁盘 DKA/DOA 文件
     const boundarySec = parsed.sections.get('边界与禁止') ?? '';
     expect(boundarySec).toMatch(/M1[–-]M7/);
+    expect(boundarySec).toContain('dka_get_recall_rules');
+    expect(boundarySec).toContain('DKA_ROOT');
   });
 
   it('可准确从 Aurora manual 导出 Markdown 首两行解析可选 upstream_ref（含 omit 时返回 null）', () => {
@@ -361,6 +365,20 @@ describe('R4（§7）+ R4b（§12.5）12 条毒丸与 T1/T2 全链路协议实�
       // 先取元信息、规则卡与来源矩阵，校验 count=0 列省略约定
       const meta = await upstreamTools.get('dda_get_member_snapshot_meta')!.handler({});
       const rules = await upstreamTools.get('dka_get_recall_rules')!.handler({});
+      const excerptRes = await upstreamTools.get('dka_get_recall_rules')!.handler({
+        topic: 'dormant_pool',
+        include_card_excerpt: true,
+        section_query: '90 天',
+      });
+      expect(excerptRes.ok).toBe(true);
+      const excerptData = unwrapToolOk<{
+        card_excerpts: { entry_id: string; content: string }[];
+        excerpt_meta: { matched_section_count: number };
+      }>(excerptRes);
+      expect(excerptData.excerpt_meta.matched_section_count).toBeGreaterThanOrEqual(1);
+      expect(excerptData.card_excerpts.some((c) => c.entry_id === '12-01-05' && c.content.includes('90 天'))).toBe(
+        true,
+      );
       const origin = await runtimeTools.get('ao_recall_origin_matrix')!.handler({
         snapshot_id: 'SNAP-SYN-RECALL-2026-11',
         start_mode: 'fixed',
