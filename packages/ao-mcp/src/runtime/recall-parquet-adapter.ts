@@ -91,6 +91,7 @@ export interface AdapterDormantPoolData {
   readonly stat_month: YearMonth;
   readonly data_readiness: RecallDataReadiness;
   readonly total_members: number;
+  readonly pending_review_count: number;
   readonly tier_counts: Readonly<{ readonly high_freq_active: number; readonly other_member: number }>;
   readonly pools: readonly DormantBucketSummary[];
   readonly critical_warning_summary: readonly {
@@ -540,14 +541,16 @@ elif op == "dormant_pool":
         {bucket_expr('r_cur', 'fo_month', sm, cov_min, stat_idx, min_idx)} AS bucket_cur,
         {bucket_expr('r_prev', 'fo_month', pm, cov_min, prev_idx, min_idx) if has_prev else 'NULL'} AS bucket_prev
       FROM mem_full
-    """, [sm, pm, sm, stat_idx - 11, stat_idx, sm, sm, stat_idx, prev_idx])
+      WHERE NOT (latest_cur_idx IS NULL AND fo_month IS NOT NULL AND fo_month > ?)
+    """, [sm, pm, sm, stat_idx - 11, stat_idx, sm, sm, stat_idx, prev_idx, sm])
 
     summary = con.execute("""
       SELECT
         COUNT(*) AS total_members,
         COUNT(*) FILTER (WHERE bucket_cur IS NULL OR (latest_cur_idx IS NULL AND fo_month IS NOT NULL AND fo_month < ? AND ? < '2026-01')) AS insuf_cov,
         COUNT(*) FILTER (WHERE activity_tier = 'high_freq_active') AS hi_cnt,
-        COUNT(*) FILTER (WHERE activity_tier = 'other_member') AS ot_cnt
+        COUNT(*) FILTER (WHERE activity_tier = 'other_member') AS ot_cnt,
+        COUNT(*) FILTER (WHERE bucket_cur IS NULL) AS pending_cnt
       FROM mem_eval
     """, [cov_min, sm]).fetchone()
 
@@ -605,6 +608,7 @@ elif op == "dormant_pool":
         "total_members": int(summary[0]),
         "has_insufficient_coverage": int(summary[1]) > 0,
         "unconfirmed_anomaly_count": int(unconfirmed_cnt),
+        "pending_review_count": int(summary[4]),
         "tier_counts": {"high_freq_active": int(summary[2]), "other_member": int(summary[3])},
         "pools": pools,
         "critical_warning_summary": warnings,
@@ -1129,6 +1133,7 @@ export function createParquetRecallAdapter(options: {
         total_members: number;
         has_insufficient_coverage: boolean;
         unconfirmed_anomaly_count: number;
+        pending_review_count: number;
         tier_counts: { high_freq_active: number; other_member: number };
         pools: {
           bucket: RecallBucket;
@@ -1174,6 +1179,7 @@ export function createParquetRecallAdapter(options: {
         stat_month: statMonth,
         data_readiness: raw.has_insufficient_coverage ? 'degraded' : 'full',
         total_members: raw.total_members,
+        pending_review_count: raw.pending_review_count,
         tier_counts: raw.tier_counts,
         pools,
         critical_warning_summary: raw.critical_warning_summary,

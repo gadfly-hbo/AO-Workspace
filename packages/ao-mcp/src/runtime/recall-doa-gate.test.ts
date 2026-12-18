@@ -540,6 +540,7 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
         stat_month: '2026-11',
         data_readiness: 'full',
         total_members: 10,
+        pending_review_count: 0,
         tier_counts: { high_freq_active: 2, other_member: 8 },
         pools: [
           {

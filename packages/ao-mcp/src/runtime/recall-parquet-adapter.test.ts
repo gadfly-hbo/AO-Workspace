@@ -288,6 +288,7 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
             total_members: 30,
             has_insufficient_coverage: false,
             unconfirmed_anomaly_count: 2,
+            pending_review_count: 0,
             tier_counts: { high_freq_active: 5, other_member: 25 },
             pools: [
               { bucket: 'B0', current_pool_count: 10, prior_pool_count: 10, returned_count: 3 },
@@ -401,6 +402,7 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
       arguments: { snapshot_id: 'SNAP-202611-001', stat_month: '2026-11' },
     });
     expect(pool.isError).toBe(false);
+    expect((parseJson(pool)['data'] as { pending_review_count: number }).pending_review_count).toBe(0);
     const poolBlocked = await client.callTool({
       name: 'ao_recall_dormant_pool',
       arguments: {
@@ -524,6 +526,7 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
       const reviewId = 'SNAP-PARQUET-REVIEW-2026-12';
       const conflictId = 'SNAP-PARQUET-FO-CONFLICT';
       const badColId = 'SNAP-PARQUET-BAD-SCHEMA';
+      const histMixId = 'SNAP-PARQUET-HIST-MIX';
       writeSnapshotFixture(snapshotsDir, cleanId, {
         coverage_min_month: '2024-09',
         coverage_max_month: '2026-11',
@@ -537,6 +540,10 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
         coverage_max_month: '2026-11',
       });
       writeSnapshotFixture(snapshotsDir, badColId, {
+        coverage_min_month: '2024-09',
+        coverage_max_month: '2026-11',
+      });
+      writeSnapshotFixture(snapshotsDir, histMixId, {
         coverage_min_month: '2024-09',
         coverage_max_month: '2026-11',
       });
@@ -634,15 +641,48 @@ conflict_members = list(req["clean_members"]) + [{
     "latest_store_code": "SHOP-PQ-01"
 }]
 write_snap(req["conflict_dir"], conflict_members)
+write_snap(req["hist_mix_dir"], req["hist_members"])
 write_snap(req["bad_col_dir"], req["clean_members"], bad_schema=True)
 `;
+      const histMembers: RecallMemberRecord[] = [
+        {
+          member_key: 'mk_' + 'a'.repeat(64),
+          active_months: ['2026-10'],
+          first_order_date: '2026-10-01',
+          latest_store_code: 'SHOP-PQ-01',
+          reachable: true,
+        },
+        {
+          member_key: 'mk_' + 'b'.repeat(64),
+          active_months: ['2026-11'],
+          first_order_date: '2026-11-05',
+          latest_store_code: 'SHOP-PQ-01',
+          reachable: true,
+        },
+        {
+          member_key: 'mk_' + 'c'.repeat(64),
+          active_months: ['2026-09', '2026-11'],
+          first_order_date: '2026-11-05',
+          latest_store_code: 'SHOP-PQ-01',
+          reachable: true,
+        },
+        {
+          member_key: 'mk_' + 'd'.repeat(64),
+          active_months: [],
+          first_order_date: null,
+          latest_store_code: 'SHOP-PQ-01',
+          reachable: true,
+        },
+      ];
       execFileSync(pyBin, ['-c', genScript], {
         input: JSON.stringify({
           clean_dir: join(snapshotsDir, cleanId),
           review_dir: join(snapshotsDir, reviewId),
           conflict_dir: join(snapshotsDir, conflictId),
+          hist_mix_dir: join(snapshotsDir, histMixId),
           bad_col_dir: join(snapshotsDir, badColId),
           clean_members: cleanMembers,
+          hist_members: histMembers,
         }),
         encoding: 'utf8',
       });
@@ -728,6 +768,81 @@ write_snap(req["bad_col_dir"], req["clean_members"], bad_schema=True)
       });
       expect(pqL2.pools).toEqual(memL2.data.pools);
       expect(pqL2.total_members).toBe(memL2.data.assignments.length);
+      expect(pqL2.pending_review_count).toBe(memL2.data.pending_review_count);
+      expect(
+        pqL2.pools.reduce((acc, p) => acc + p.current_pool_count, 0) + pqL2.pending_review_count,
+      ).toBe(pqL2.total_members);
+
+      // Bugfix #52：历史月 stat_month='2026-10' 查询（cleanSnap max='2026-11'），验证排除 2026-11 未来新客并与内存内核 1:1 零差异
+      const memL2Hist = buildDormantPool(
+        { snapshot: cleanSnap, stat_month: '2026-10', members: cleanMembers },
+        {
+          traceability: {
+            dda_contract_version: '1.1.0',
+            dda_snapshot_id: cleanId,
+            doa_contract_version: '0.2.0-draft',
+            ao_rule_version: '1.0.0',
+            external_model_version: 'N/A',
+          },
+          store,
+          now: NOW,
+        },
+      );
+      expect(memL2Hist.ok).toBe(true);
+      if (!memL2Hist.ok) throw new Error('expected memL2Hist ok');
+      const pqL2Hist = adapter.queryDormantPool({
+        snapshotId: cleanId,
+        statMonth: '2026-10',
+        excludedMemberKeys: [],
+        anomalyThreshold: 11,
+        confirmedOrExcludedAnomalyKeys: [],
+      });
+      expect(pqL2Hist.pools).toEqual(memL2Hist.data.pools);
+      expect(pqL2Hist.total_members).toBe(memL2Hist.data.assignments.length);
+      expect(pqL2Hist.pending_review_count).toBe(memL2Hist.data.pending_review_count);
+      expect(pqL2Hist.data_readiness).toBe(memL2Hist.data.data_readiness);
+      expect(
+        pqL2Hist.pools.reduce((acc, p) => acc + p.current_pool_count, 0) + pqL2Hist.pending_review_count,
+      ).toBe(pqL2Hist.total_members);
+
+      // Bugfix #52 混合边界真 DuckDB 对照：未来新客排除 + 早于首单冲突保留 + 首单缺失待核（pending_review_count=1）
+      const histMixSnap: RecallSnapshotMeta = {
+        ...cleanSnap,
+        snapshot_id: histMixId,
+      };
+      const memMix = buildDormantPool(
+        { snapshot: histMixSnap, stat_month: '2026-10', members: histMembers },
+        {
+          traceability: {
+            dda_contract_version: '1.1.0',
+            dda_snapshot_id: histMixId,
+            doa_contract_version: '0.2.0-draft',
+            ao_rule_version: '1.0.0',
+            external_model_version: 'N/A',
+          },
+          store,
+          now: NOW,
+        },
+      );
+      expect(memMix.ok).toBe(true);
+      if (!memMix.ok) throw new Error('expected memMix ok');
+      const pqMix = adapter.queryDormantPool({
+        snapshotId: histMixId,
+        statMonth: '2026-10',
+        excludedMemberKeys: [],
+        anomalyThreshold: 11,
+        confirmedOrExcludedAnomalyKeys: [],
+      });
+      expect(pqMix.total_members).toBe(3);
+      expect(pqMix.pending_review_count).toBe(1);
+      expect(pqMix.data_readiness).toBe('degraded');
+      expect(pqMix.pools).toEqual(memMix.data.pools);
+      expect(pqMix.total_members).toBe(memMix.data.assignments.length);
+      expect(pqMix.pending_review_count).toBe(memMix.data.pending_review_count);
+      expect(pqMix.data_readiness).toBe(memMix.data.data_readiness);
+      expect(
+        pqMix.pools.reduce((acc, p) => acc + p.current_pool_count, 0) + pqMix.pending_review_count,
+      ).toBe(pqMix.total_members);
 
       const memAnom = evaluateAnomalyCandidates(
         { stat_month: '2026-11', members: cleanMembers },
