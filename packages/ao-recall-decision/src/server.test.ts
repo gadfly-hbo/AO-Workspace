@@ -468,7 +468,20 @@ describe('@ao/recall-decision 独立极薄终审页（RH-HL-02 / RH-UI-02 / I3 /
     try {
       const health = await fetch(`${decisionSrv.baseUrl}/health`);
       expect(health.status).toBe(200);
-      expect(((await health.json()) as { host: string }).host).toBe('127.0.0.1');
+      const healthBody = (await health.json()) as {
+        ok: boolean;
+        service: string;
+        host: string;
+        delivery_dir_configured: boolean;
+        reports_enabled: boolean;
+      };
+      expect(healthBody).toEqual({
+        ok: true,
+        service: 'ao-recall-decision',
+        host: '127.0.0.1',
+        delivery_dir_configured: false,
+        reports_enabled: false,
+      });
 
       const notFoundApi = await fetch(`${decisionSrv.baseUrl}/unknown-route`);
       expect(notFoundApi.status).toBe(404);
@@ -746,6 +759,54 @@ describe('@ao/recall-decision 独立极薄终审页（RH-HL-02 / RH-UI-02 / I3 /
       expect((await fetch(`${srv.baseUrl}/reports/BAD-PII-report.html`)).status).toBe(500);
     } finally {
       await srv.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('C1：GET /health 向后兼容返回 delivery_dir_configured 与 reports_enabled（不暴露路径或 PII）', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ao-decision-health-'));
+    const existingDir = join(dir, 'delivery');
+    const missingDir = join(dir, 'missing');
+    const fileAsDir = join(dir, 'not-a-dir.txt');
+    mkdirSync(existingDir, { recursive: true });
+    writeFileSync(fileAsDir, 'plain file', 'utf8');
+
+    const cases = [
+      { deliveryDir: undefined, configured: false, enabled: false },
+      { deliveryDir: '   ', configured: false, enabled: false },
+      { deliveryDir: missingDir, configured: true, enabled: false },
+      { deliveryDir: fileAsDir, configured: true, enabled: false },
+      { deliveryDir: existingDir, configured: true, enabled: true },
+    ];
+
+    try {
+      for (const item of cases) {
+        const srv = await createRecallDecisionServer({
+          env: {
+            [RUNTIME_DB_PATH_ENV]: dbPath,
+            ...(item.deliveryDir === undefined ? {} : { AO_RECALL_DELIVERY_DIR: item.deliveryDir }),
+          },
+          port: 0,
+          now: nowFn,
+          resolveApprover: () => 'local-operator',
+        });
+        try {
+          const res = await fetch(`${srv.baseUrl}/health`);
+          expect(res.status).toBe(200);
+          const raw = await res.text();
+          expect(raw).not.toContain(dir);
+          expect(JSON.parse(raw)).toEqual({
+            ok: true,
+            service: 'ao-recall-decision',
+            host: '127.0.0.1',
+            delivery_dir_configured: item.configured,
+            reports_enabled: item.enabled,
+          });
+        } finally {
+          await srv.close();
+        }
+      }
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -22,6 +22,7 @@ export default defineConfig({
       'packages/*/src/**/*.test.ts',
       'skills/**/*.test.ts',
       'scripts/macos/**/*.test.mjs',
+      'scripts/headless/**/*.test.mjs',
       // Issue #12 前端：逐文件 `@vitest-environment jsdom` 覆盖 DOM 用例，其余保持 node。
       'apps/ao-workbench/src/**/*.test.ts',
       'apps/ao-workbench/src/**/*.test.tsx',
