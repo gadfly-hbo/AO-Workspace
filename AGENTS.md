@@ -6,6 +6,7 @@ AO（Audience Operation Workbench，人群运营工作台）是人群运营方�
 
 - **开工、改代码、写测试、发版或改规范前**：读 [工程规范](docs/engineering-workflow.md)
 - **新开、改造或验收 Headless / 通用 Agent 模块（WorkBuddy 等 MCP + Skill）前**：读 [Headless 模块开发手册](docs/headless-module-playbook.md)（经验依据见 [老客召回试点复盘](docs/retrospectives/2026-12-18-recall-headless-pilot-retrospective.md)）
+- **部署、运维或日常使用老客召回（WorkBuddy / 离线 HTML 报告 / 一键验机脚本）时**：读 [老客召回操作说明书](docs/guides/ao-headless-member-recall-manual.md)
 - **做模块设计、拆 Phase 1–4、定工具/Skill 或前端界面前**：读 [产品架构](docs/product-architecture.md) 与 [v2 双模规格书](docs/prd/ao-workbench-v2-agent-spec.md)
 - **涉及上游资产、契约字段或跨仓接口前**：读 [与 DDA 及上游三仓的契约与协作](docs/collaboration/dda-collaboration.md)
 - **修改前端页面或验收交互原型前**：对照最新冻结基线 [v2.3 双模交互原型](docs/demo/ao-workbench-v2-dual-mode-demo.html)
