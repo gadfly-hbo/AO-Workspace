@@ -1,6 +1,6 @@
 # AO 工程入口
 
-AO（Audience Operation Workbench，人群运营工作台）是人群运营方向的**双模一体数据与 Agent 产品仓库**：通过只读消费上游三仓（DDA 领域数据 / DKA 领域知识 / DOA 领域本体），以 **TypeScript 优先内核（`ao-core`）+ Pi SDK + 6 Skills + 2 MCP Servers（15 Tools）** 提供货渠匹配、运营决策、执行工单与效果校准能力，支持「智能助手模式（默认）↔ 传统模式（M1–M7）」实时同步切换，也可作为独立 Skill + MCP 产品包供通用 Agent 安装使用。
+AO（Audience Operation，人群运营能力底座）是人群运营方向的**纯 Headless（MCP + Skill + CLI）数据与决策产品仓库**：通过只读消费上游三仓（DDA 领域数据 / DKA 领域知识 / DOA 领域本体），以 **TypeScript 确定性内核（`ao-core`）+ 双层 MCP（`ao-upstream-readonly` / `ao-runtime`）+ `ao-cli` + 通用 Agent Skills + 本机 `127.0.0.1` 极薄终审与离线 HTML 经营报告** 全面融入 WorkBuddy、千问办公、Codex、Gemini 等通用 Agent 宿主。旧独立双模重 UI（`apps/ao-workbench`）与自建 Pi Host（`packages/ao-host`）已永久归档至 Git 标签 `archive/workbench-and-pi-host-2026-12` 并从活代码树移除。
 
 ## 必读入口（按场景查阅）
 
@@ -11,10 +11,10 @@ AO（Audience Operation Workbench，人群运营工作台）是人群运营方�
 - **涉及上游资产、契约字段或跨仓接口前**：读 [与 DDA 及上游三仓的契约与协作](docs/collaboration/dda-collaboration.md)
 - **修改前端页面或验收交互原型前**：对照最新冻结基线 [v2.3 双模交互原型](docs/demo/ao-workbench-v2-dual-mode-demo.html)
 
-## 当前状态（2026-12-18）
+## 当前状态（2026-12-19）
 
-- **已完成**：v1/v2 规格与原型冻结；Phase 1–4 M1–M7 合成基线（`ao-core`、`ao-cli`、`ao-mcp`、`ao-host`、`apps/ao-workbench`）已实施；**AO-Headless 老客召回一期**（WorkBuddy + DDA/DKA/DOA 三仓真实联动、本机 `127.0.0.1` 带外终审、L1–L4 全链路闭环、运营白话输出与自包含离线 HTML 经营报告预览 `#57`）已完成验收并收口，沉淀为 [工程规范 §5.3](docs/engineering-workflow.md) 与 [Headless 开发手册](docs/headless-module-playbook.md)。
-- **后置 / 待开启**：M1–M7 主线真实上游对接（`#14`–`#16`）；`OptraCall-Aurora` 邮件任务联调与后续新 Headless 模块。
+- **已完成**：**纯 Headless 架构收敛（`#68`）**（旧重 UI 与 Pi Host 归档至 `archive/workbench-and-pi-host-2026-12`）；`ao-core`（M1–M7 + 老客召回确定性内核）、`ao-cli`、`ao-mcp`（上游 10 工具 / 运行态 14 工具）、`ao-recall-decision`（本机 `127.0.0.1:18799` 带外终审与 HTML 报告预览）与 `skills/` 通用模板就绪；**AO-Headless 老客召回一期**（WorkBuddy + 三仓真实联动、L1–L4 闭环、离线 HTML 报告 `#57`）及**方向 C 运维自动化（`#60`–`#63`）**已验收收口。
+- **后置 / 待开启**：待 DDA 补齐真实数据后解除 `#14`–`#16` 并启动下一个 AO-Headless 模块；`OptraCall-Aurora` 邮件任务联调。
 
 ## 工作方式
 

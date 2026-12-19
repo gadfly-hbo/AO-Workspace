@@ -15,9 +15,9 @@ const screenshotDir = process.env.AO_UI_SCREENSHOT_DIR
   ? resolve(process.env.AO_UI_SCREENSHOT_DIR)
   : resolve(repoRoot, '.local/recall-pilot-r3/screenshots');
 
-const workbenchRequire = createRequire(resolve(repoRoot, 'apps/ao-workbench/package.json'));
+const decisionRequire = createRequire(resolve(repoRoot, 'packages/ao-recall-decision/package.json'));
 const mcpRequire = createRequire(resolve(repoRoot, 'packages/ao-mcp/package.json'));
-const { chromium } = workbenchRequire('@playwright/test');
+const { chromium } = decisionRequire('@playwright/test');
 const { Client } = mcpRequire('@modelcontextprotocol/sdk/client/index.js');
 const { InMemoryTransport } = mcpRequire('@modelcontextprotocol/sdk/inMemory.js');
 
