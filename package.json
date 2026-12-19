@@ -17,6 +17,7 @@
     "headless:service": "node scripts/headless/decision-service.mjs",
     "headless:sync-skill": "node scripts/headless/host-sync-doctor.mjs sync-skill",
     "headless:doctor": "node scripts/headless/host-sync-doctor.mjs doctor",
+    "headless:verify-fleet": "node scripts/headless/verify-fleet.mjs",
     "check": "pnpm typecheck && pnpm build && pnpm test:coverage && pnpm check:sdk-boundary && pnpm smoke && pnpm --dir apps/ao-workbench test"
   },
   "devDependencies": {
