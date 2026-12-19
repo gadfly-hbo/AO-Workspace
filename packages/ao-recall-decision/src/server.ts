@@ -188,6 +188,25 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
+function resolveDeliveryDirStatus(
+  options: DecisionServerOptions,
+  env: Readonly<Record<string, string | undefined>>,
+): { readonly delivery_dir_configured: boolean; readonly reports_enabled: boolean } {
+  const configuredDir = options.deliveryDir ?? env[DECISION_DELIVERY_DIR_ENV];
+  const trimmedDir = configuredDir?.trim() ?? '';
+  if (trimmedDir === '') {
+    return { delivery_dir_configured: false, reports_enabled: false };
+  }
+  if (!existsSync(trimmedDir)) {
+    return { delivery_dir_configured: true, reports_enabled: false };
+  }
+  try {
+    return { delivery_dir_configured: true, reports_enabled: statSync(trimmedDir).isDirectory() };
+  } catch {
+    return { delivery_dir_configured: true, reports_enabled: false };
+  }
+}
+
 export async function createRecallDecisionServer(
   options: DecisionServerOptions = {},
 ): Promise<DecisionServerHandle> {
@@ -223,7 +242,13 @@ export async function createRecallDecisionServer(
       const method = req.method ?? 'GET';
 
       if (method === 'GET' && path === '/health') {
-        sendJson(res, 200, { ok: true, service: 'ao-recall-decision', host: '127.0.0.1' });
+        const deliveryStatus = resolveDeliveryDirStatus(options, env);
+        sendJson(res, 200, {
+          ok: true,
+          service: 'ao-recall-decision',
+          host: '127.0.0.1',
+          ...deliveryStatus,
+        });
         return;
       }
 
