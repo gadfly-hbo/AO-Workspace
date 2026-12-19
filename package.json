@@ -15,6 +15,8 @@
     "check:sdk-boundary": "node packages/ao-host/scripts/check-sdk-boundary.mjs",
     "smoke": "node packages/ao-core/scripts/smoke.mjs && node packages/ao-mcp/scripts/smoke.mjs && node packages/ao-cli/scripts/smoke.mjs && node packages/ao-host/scripts/smoke.mjs && node packages/ao-recall-decision/scripts/smoke.mjs && pnpm --dir apps/ao-workbench smoke",
     "headless:service": "node scripts/headless/decision-service.mjs",
+    "headless:sync-skill": "node scripts/headless/host-sync-doctor.mjs sync-skill",
+    "headless:doctor": "node scripts/headless/host-sync-doctor.mjs doctor",
     "check": "pnpm typecheck && pnpm build && pnpm test:coverage && pnpm check:sdk-boundary && pnpm smoke && pnpm --dir apps/ao-workbench test"
   },
   "devDependencies": {
