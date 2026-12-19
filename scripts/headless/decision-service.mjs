@@ -113,7 +113,7 @@ function readJsonIfExists(filePath) {
   return JSON.parse(raw);
 }
 
-function parseLoopbackBaseUrl(rawUrl, fallbackPort) {
+export function parseLoopbackBaseUrl(rawUrl, fallbackPort) {
   if (rawUrl === undefined || rawUrl.trim() === '') {
     return { host: DEFAULT_DECISION_HOST, port: fallbackPort };
   }
