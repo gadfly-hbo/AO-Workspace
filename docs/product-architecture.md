@@ -1,38 +1,37 @@
-# AO 产品架构 · 人群运营工作台
+# AO 产品架构 · 纯 Headless 人群运营能力底座
 
-版本 v3.0 · 2026-12-08
+版本 v4.0 · 2026-12-19
 
 ## 1. 产品定位
 
-人群运营工作台（Audience Operation Workbench，AO）是面向商品企划与渠道运营的**双模一体数据与 Agent 产品**：回答「门店/账号的核心客群是谁、哪款货适合投到哪个渠道与人群、卖点与背书怎么打、推荐后人怎么决策与执行、上线后实际口碑和效果如何」，并让匹配规则与模型从真实反馈中持续校准。
+人群运营能力底座（Audience Operation，AO）是面向商品企划与渠道/会员运营的**纯 Headless（MCP + Skill + CLI）数据与决策产品**：不自建通用 Agent 宿主（全面拥抱 WorkBuddy、千问办公、Codex、Gemini 等通用 Agent），不建设独立重 UI 工作台后台（旧 `apps/ao-workbench` 与 `packages/ao-host` 已永久归档至 Git 标签 `archive/workbench-and-pi-host-2026-12`）。
 
-AO 以 **TypeScript 优先内核（`ao-core`）+ Pi SDK + Skill + MCP** 构建，同时满足两类使用形态：
+AO 以 **TypeScript 确定性内核（`ao-core`）+ 双层 MCP（`ao-upstream-readonly` / `ao-runtime`）+ `ao-cli` + 通用 Agent Skills + 本机 `127.0.0.1` 极薄终审与离线 HTML 经营报告** 交付能力，并坚持：
+- 单向只读消费上游三仓（DDA / DKA / DOA），不保存原始业务数据；
+- 业务规则、门禁、整数统计、显著性校验与可溯源指纹均内聚在确定性内核；
+- 高风险写操作/导出通过 `127.0.0.1` 带外终审页由本机 OS 账户人工签核。
 
-1. **通用 Agent 产品包**：遵循开放 Skill + MCP 标准，首批验收认证官方 Pi 宿主（独立 Pi / 内置 `AoPiHost`）与 `ao` CLI，通过对话驱动全链路运营决策。
-2. **双模一体工作台 UI**：首页顶栏一键切换 **「智能助手（默认）」↔「传统模式（M1–M7）」**，两种模式共享同一套 `ao-core` 引擎与运行态存储，任意一侧的审批、选品、工单与校准操作在另一侧实时同步。
-
-AO 不建设领域数据库，也不保存原始业务数据。领域底表、知识库与本体定义由上游三仓（DDA / DKA / DOA）独立建设与发布。
-
-## 2. 上游三仓与双模系统拓扑
+## 2. 上游三仓与纯 Headless 系统拓扑
 
 ```text
 上游三仓（只读消费，固定契约与快照版本）
-  ├── DDA（Domain-Data-Assets）     ：商品、渠道、人群画像底表与公共数据契约
-  ├── DKA（Domain-Knowledge-Assets）：行业零售方法论、品类卖点知识与规则参考
-  └── DOA（Domain-Ontology-Assets） ：领域本体、实体关系与受控词表契约
-                ↓ 只读协议封装（upstream-readonly-mcp · 7 Tools）
-┌─────────────────────────────────────────────────────────────────┐
-│ AO 产品内核（TypeScript `ao-core`）+ 运行态存储（AO Runtime DB） │
-│   ├── ao-runtime-mcp（8 Tools）：背书审批、匹配、试推、工单、复盘、校准 │
-│   ├── 6 个 Pi Skills：`ao-copilot` / `ao-audience-pls` / `ao-product-fabe` / `ao-merchandise-plan`（M3+M4+M7）/ `ao-content-workorder` / `ao-reputation-governance` │
-│   └── 7 类 Fail-Closed 硬门禁：异常人群、未批背书、不建议推特批、样本不足等 │
-└───────────────────────────────┬─────────────────────────────────┘
-                                ↓ 同一引擎、实时状态同步
+  ├── DDA（Domain-Data-Assets）     ：商品、渠道、会员/门店与人群画像底表与公共数据契约
+  ├── DKA（Domain-Knowledge-Assets）：行业零售方法论、口径规则卡与品类卖点知识
+  └── DOA（Domain-Ontology-Assets） ：领域本体、SHACL 校验约束与受控词表契约
+                ↓ 只读协议封装（upstream-readonly-mcp · 10 Tools）
+┌─────────────────────────────────────────────────────────────────────┐
+│ AO 确定性内核（TypeScript `ao-core`）+ 仓库外 SQLite 运行态存储      │
+│   ├── ao-runtime-mcp（14 Tools）：M1–M7 + 老客召回 L1–L4 + 诊断报告 │
+│   ├── ao-cli：与 MCP 1:1 契约等价的命令行入口                        │
+│   ├── 通用 Skills（skills/ + skills/mcp-template.json）              │
+│   └── 7 类 Fail-Closed 硬门禁 + 协议级审批硬锁                       │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ↓
         ┌───────────────────────┴───────────────────────┐
         ▼                                               ▼
-  智能助手模式（默认）                             传统模式（M1–M7）
-  · 对话式任务编排 + 多选项权衡卡                 · 客群画像 / 商品卖点 / 货品匹配
-  · 双侧栏默认 0px 收起 + 轨迹抽屉                · 上新试推 / 执行工单 / 效果复盘 / 准确校准
+  通用 Agent 宿主层                              本机 127.0.0.1 极薄服务
+  · WorkBuddy / 千问办公 / Codex / Gemini        · /decisions/:ticket 带外终审签核
+  · 运营白话对话 + 工具编排 + 报告导览           · /reports/:filename 只读离线 HTML 报告
 ```
 
 依赖方向严格单向：**AO → DDA / DKA / DOA**。AO 不导入上游源码，不执行上游 DDL，不读写上游领域库；上游三仓不读取 AO 运行态存储。完整协议与接口定义见 [v2 双模规格书](prd/ao-workbench-v2-agent-spec.md)。

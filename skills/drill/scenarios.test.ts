@@ -33,7 +33,7 @@ const REPO_ROOT = resolve(SKILLS_ROOT, '..');
 
 const SCENARIOS_PATH = join(DRILL_ROOT, 'scenarios.json');
 const RUNNER_PATH = join(DRILL_ROOT, 'run-drill.mjs');
-const MCP_CONFIG_PATH = join(REPO_ROOT, '.pi', 'mcp.json');
+const MCP_CONFIG_PATH = join(REPO_ROOT, 'skills', 'mcp-template.json');
 
 const ALL_TOOL_NAMES: readonly string[] = [...UPSTREAM_TOOL_NAMES, ...RUNTIME_TOOL_NAMES];
 const UPSTREAM_TOOL_SET: ReadonlySet<string> = new Set<string>(UPSTREAM_TOOL_NAMES);
@@ -441,8 +441,8 @@ describe('合成数据与安全边界', () => {
     expect(raw.includes('mcp__'), 'scenarios.json 不得出现 mcp__ 前缀字面量').toBe(false);
   });
 
-  it('.pi/mcp.json 仍是运行器唯一启动来源：两个 server / command=node / env 为 ${VAR}', () => {
-    if (!existsSync(MCP_CONFIG_PATH)) failMissing('.pi/mcp.json');
+  it('skills/mcp-template.json 仍是运行器唯一启动来源：两个 server / command=node / env 为 ${VAR}', () => {
+    if (!existsSync(MCP_CONFIG_PATH)) failMissing('skills/mcp-template.json');
     const config = JSON.parse(readFileSync(MCP_CONFIG_PATH, 'utf8')) as {
       mcpServers?: Record<string, { command?: string; args?: string[]; env?: Record<string, string> }>;
     };
@@ -464,11 +464,10 @@ describe('stdio 回放运行器存在且守住边界', () => {
     expect(existsSync(RUNNER_PATH), '缺少 skills/drill/run-drill.mjs').toBe(true);
   });
 
-  it('运行器读 .pi/mcp.json、原样使用 command、不引三方 SDK、无本机路径', () => {
+  it('运行器读 skills/mcp-template.json、原样使用 command、不引三方 SDK、无本机路径', () => {
     if (!existsSync(RUNNER_PATH)) failMissing('skills/drill/run-drill.mjs');
     const source = readFileSync(RUNNER_PATH, 'utf8');
-    expect(source.includes('.pi'), '运行器必须读取 .pi/mcp.json').toBe(true);
-    expect(source.includes('mcp.json')).toBe(true);
+    expect(source.includes('mcp-template.json'), '运行器必须读取 skills/mcp-template.json').toBe(true);
     expect(source.includes('@modelcontextprotocol/sdk'), '运行器不得引入三方 MCP SDK').toBe(false);
     expect(source.includes('process.execPath'), '运行器必须原样使用配置里的 command').toBe(false);
     expect(source.includes("spawn(entry.command"), '运行器必须按配置 command 启动').toBe(true);

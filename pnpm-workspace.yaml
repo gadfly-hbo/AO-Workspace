@@ -1,29 +1,13 @@
 packages:
   - 'packages/*'
-  - 'apps/*'
 
 # pnpm 12 起，pnpm 自有设置从 .npmrc 迁移到本文件（.npmrc 只读 auth/registry/TLS/proxy）；
-# 见 https://pnpm.io/settings 。.npmrc 中同名 npm 兼容键保留作兜底。
+# 见 https://pnpm.io/settings 。
 saveExact: true
 updateNotifier: false
 
-# Issue #11：pnpm 12 默认对发布不足 24h 的版本执行隔离，且把未裁决的依赖构建脚本视为安装失败。
-# 锁定 Pi SDK 1.9.1（用户已授权）所需的最小裁决：
-# - minimumReleaseAgeExclude：放行官方 1.9.1 八个同批发布的包，不放宽其它依赖。
-# - allowBuilds.protobufjs=false：protobufjs 仅打印版本信息，拒绝其 postinstall，不执行三方构建脚本。
+# 仅放行极薄终审页 UI 门禁已授权锁定的 Playwright 1.66.0 依赖（旧 Pi SDK / jsdom / testing-library 已随归档移除）。
 minimumReleaseAgeExclude:
-  - '@earendil-works/pi-agent-core@1.9.1'
-  - '@earendil-works/pi-ai@1.9.1'
-  - '@earendil-works/pi-codemode@1.9.1'
-  - '@earendil-works/pi-coding-agent@1.9.1'
-  - '@earendil-works/pi-mcp@1.9.1'
-  - '@earendil-works/pi-schema@1.9.1'
-  - '@earendil-works/pi-telemetry@1.9.1'
-  - '@earendil-works/pi-tui@1.9.1'
   - '@playwright/test@1.66.0'
-  - '@testing-library/user-event@14.6.15'
-  - jsdom@31.2.0
   - playwright-core@1.66.0
   - playwright@1.66.0
-allowBuilds:
-  protobufjs: false

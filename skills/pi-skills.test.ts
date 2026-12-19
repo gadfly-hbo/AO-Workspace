@@ -1,5 +1,5 @@
 /**
- * AO Pi Skill 包与 `.pi/mcp.json` 静态校验（Issue #10 · AO-P3-01 / AO-P3-02）。
+ * AO Skill 包与 `skills/mcp-template.json` 静态校验（Issue #10 / #68）。
  *
  * 单一真源纪律：15 个工具名、两个 server 名、两个环境变量名、7 类 Fail-Closed
  * 错误码与标准恢复动作全部从 `@ao/core` / `@ao/mcp` 导入比对，测试内不保留副本。
@@ -229,9 +229,9 @@ describe('Skill 包目录与 Progressive Disclosure（AO-P3-01）', () => {
     expect(dirs).toEqual([...SKILL_NAMES].sort());
   });
 
-  it(`仓库根存在 skills/README.md 与 .pi/mcp.json`, () => {
+  it(`仓库根存在 skills/README.md 与 skills/mcp-template.json`, () => {
     expect(existsSync(join(SKILLS_ROOT, 'README.md')), '缺少 skills/README.md').toBe(true);
-    expect(existsSync(join(REPO_ROOT, '.pi', 'mcp.json')), '缺少 .pi/mcp.json').toBe(true);
+    expect(existsSync(join(SKILLS_ROOT, 'mcp-template.json')), '缺少 skills/mcp-template.json').toBe(true);
   });
 
   for (const dirName of SKILL_NAMES) {
@@ -481,7 +481,7 @@ describe('4 类人工必停审批节点归属（AO-P3-02）', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3. `.pi/mcp.json` 结构（AO-P3-01 / spec §5.5）
+// 3. `skills/mcp-template.json` 结构（通用 Agent 模板）
 // ---------------------------------------------------------------------------
 
 interface McpServerEntry {
@@ -498,7 +498,7 @@ interface McpConfigFile {
   readonly mcpServers?: Readonly<Record<string, McpServerEntry>>;
 }
 
-const MCP_CONFIG_PATH = join(REPO_ROOT, '.pi', 'mcp.json');
+const MCP_CONFIG_PATH = join(SKILLS_ROOT, 'mcp-template.json');
 const AO_MCP_PACKAGE_ROOT = join(REPO_ROOT, 'packages', 'ao-mcp');
 
 /** 当前实现真正读取的环境变量：上游 DDA_CONTRACT_PATH、运行态 AO_RUNTIME_DB_PATH。 */
@@ -524,13 +524,13 @@ const NON_EFFECTIVE_ENV_NAMES = [
 ];
 
 async function readMcpConfig(): Promise<{ raw: string; config: McpConfigFile }> {
-  expect(existsSync(MCP_CONFIG_PATH), '缺少 .pi/mcp.json').toBe(true);
+  expect(existsSync(MCP_CONFIG_PATH), '缺少 skills/mcp-template.json').toBe(true);
   const raw = await readFile(MCP_CONFIG_PATH, 'utf8');
   let config: McpConfigFile;
   try {
     config = JSON.parse(raw) as McpConfigFile;
   } catch (error) {
-    throw new Error(`.pi/mcp.json 不是合法 JSON：${(error as Error).message}`);
+    throw new Error(`skills/mcp-template.json 不是合法 JSON：${(error as Error).message}`);
   }
   return { raw, config };
 }
@@ -542,11 +542,11 @@ async function readAoMcpBin(): Promise<Record<string, string>> {
   return pkg.bin ?? {};
 }
 
-describe('.pi/mcp.json 双层 MCP 模板（AO-P3-01 / spec §5.5）', () => {
-  it('合法 JSON，顶层仅 $schema 与 mcpServers，$schema 指向官方 mcp schema', async () => {
+describe('skills/mcp-template.json 双层 MCP 模板（通用 Agent）', () => {
+  it('合法 JSON，顶层仅 $schema 与 mcpServers，$schema 指向通用 mcp schema', async () => {
     const { config } = await readMcpConfig();
     expect(Object.keys(config).sort()).toEqual(['$schema', 'mcpServers']);
-    expect(config.$schema).toBe('https://pi.dev/schemas/mcp.schema.json');
+    expect(config.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
   });
 
   it('mcpServers 恰好两个 server，键名等于 @ao/mcp 导出的 server 名常量', async () => {
@@ -597,10 +597,10 @@ describe('.pi/mcp.json 双层 MCP 模板（AO-P3-01 / spec §5.5）', () => {
   it('模板不含当前实现不读取的 4 个环境变量，也不含本机绝对路径', async () => {
     const { raw } = await readMcpConfig();
     for (const name of NON_EFFECTIVE_ENV_NAMES) {
-      expect(raw.includes(name), `.pi/mcp.json 不得包含未生效变量 ${name}`).toBe(false);
+      expect(raw.includes(name), `skills/mcp-template.json 不得包含未生效变量 ${name}`).toBe(false);
     }
     for (const prefix of ['/Users/', '/private/', '/home/']) {
-      expect(raw.includes(prefix), `.pi/mcp.json 不得包含本机路径 ${prefix}`).toBe(false);
+      expect(raw.includes(prefix), `skills/mcp-template.json 不得包含本机路径 ${prefix}`).toBe(false);
     }
   });
 });
@@ -695,9 +695,7 @@ describe('skills/README.md 安装与演练说明（Issue #10 交付物）', () =
     expect(existsSync(path), '缺少 skills/README.md').toBe(true);
     const text = await readFile(path, 'utf8');
 
-    expect(text).toContain('.pi/skills/');
-    expect(text).toContain('.pi/mcp.json');
-    expect(text).toContain('project trust');
+    expect(text).toContain('skills/mcp-template.json');
     expect(text).toContain('pnpm build');
     expect(text).toContain(DDA_CONTRACT_PATH_ENV);
     expect(text).toContain(RUNTIME_DB_PATH_ENV);

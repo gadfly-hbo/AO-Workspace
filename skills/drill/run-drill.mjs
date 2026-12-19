@@ -2,7 +2,7 @@
 /**
  * AO 6 场景「一句话闭环」stdio 回放运行器（Issue #10 · 分段 B / AO-P3-03）。
  *
- * 启动来源：只解析仓库根 `.pi/mcp.json`，按其 `command` / `args` / `cwd` / `env`
+ * 启动来源：只解析仓库内 `skills/mcp-template.json`，按其 `command` / `args` / `cwd` / `env`
  * 原样拉起两个本地 stdio MCP Server（`command` 不做任何替换），env 值做 `${VAR}` 插值。
  *
  * 每个场景独立一对子进程 + 独立临时运行态库（仓库工作树之外）：
@@ -25,7 +25,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const DRILL_ROOT = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(DRILL_ROOT, '..', '..');
-const CONFIG_PATH = join(REPO_ROOT, '.pi', 'mcp.json');
+const CONFIG_PATH = join(REPO_ROOT, 'skills', 'mcp-template.json');
 const SCENARIOS_PATH = join(DRILL_ROOT, 'scenarios.json');
 const MCP_DIST = join(REPO_ROOT, 'packages', 'ao-mcp', 'dist', 'index.js');
 const CORE_DIST = join(REPO_ROOT, 'packages', 'ao-core', 'dist', 'index.js');
@@ -247,12 +247,12 @@ function loadConfig() {
   try {
     config = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
   } catch (error) {
-    fail(`.pi/mcp.json 不是合法 JSON：${error.message}`);
+    fail(`skills/mcp-template.json 不是合法 JSON：${error.message}`);
   }
   const servers = config.mcpServers ?? {};
   const names = Object.keys(servers).sort();
   if (!isDeepStrictEqual(names, [...SERVER_NAMES].sort())) {
-    fail(`.pi/mcp.json 的 server 名必须恰为 ${SERVER_NAMES.join(' / ')}，实际 ${names.join(' / ')}`);
+    fail(`skills/mcp-template.json 的 server 名必须恰为 ${SERVER_NAMES.join(' / ')}，实际 ${names.join(' / ')}`);
   }
   for (const serverName of SERVER_NAMES) {
     const entry = servers[serverName];
@@ -778,7 +778,7 @@ let servers;
 try {
   servers = loadConfig();
 } catch (error) {
-  console.error(`[drill] FAIL: .pi/mcp.json 不可用于启动：${error.message}`);
+  console.error(`[drill] FAIL: skills/mcp-template.json 不可用于启动：${error.message}`);
   process.exit(1);
 }
 
