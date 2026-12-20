@@ -18,7 +18,9 @@ AO（Audience Operation，人群运营能力底座）是人群运营方向的**�
 
 ## 工作方式
 
-主会话作为 **PM-Agent** 承接项目管理：起草规格与 UI Demo，经用户确认后拆解为垂直切片任务发布至 GitHub Issues（可由当前会话或其他 Agent 领取推进），领取后由执行方主会话（工程-Agent）直接实现（不设「实现者」子 agent）、再派发 `SDD·TDD 独立复核者` 子 agent 复核；**Issue 开发完成后不得由执行方自行关闭，须返回 PM-Agent 提交回执核验（首轮有问题返回工程 Agent 修正，二轮交回仍有问题由 PM-Agent 直接接手修正），通过后由 PM-Agent 开 PR 合入 `main`、自动拉齐三端、清理该 Issue 临时工作树与已合入分支并统一关闭 Issue**；满足小改动条件时由主会话直做。流程、Issue 领取与收执关单规则、复核分档与前端门禁见 [工程规范](docs/engineering-workflow.md)。
+**`PM-Agent`（跨仓协作语境下亦称 `AO-PMA`）是角色而非固定单一 Agent**：不同场景下可由 `agy agent`、`qoder-cn agent` 等不同 Agent 工具担任。所有承接该角色的 Agent 均须遵守本仓库规范，在行动前以 **GitHub 最新远端（`origin/main`、Issues、PRs）** 为统一真相源了解仓库最新状态，并将关键裁决、回执与交接留痕至 GitHub 或 `openspec/`（严守零真实业务数据入 Git），保持跨 Agent 必要的互通与防冲突。
+
+主会话作为 **PM-Agent** 承接项目管理：起草规格与 UI Demo，经用户确认后拆解为垂直切片任务发布至 GitHub Issues（可由当前会话或其他 Agent 领取推进），领取后由执行方主会话（工程-Agent）直接实现（不设「实现者」子 agent）、再派发 `SDD·TDD 独立复核者` 子 agent 复核；**Issue 开发完成后不得由执行方自行关闭，须返回 PM-Agent 提交回执核验（首轮有问题返回工程 Agent 修正，二轮交回仍有问题由 PM-Agent 直接接手修正），通过后由 PM-Agent 开 PR 合入 `main`、自动拉齐三端、清理该 Issue 临时工作树与已合入分支并统一关闭 Issue**；满足小改动条件时由主会话直做。流程、角色与多 Agent 互通、Issue 领取与收执关单规则、复核分档与前端门禁见 [工程规范](docs/engineering-workflow.md)。
 
 ## 硬约束
 
