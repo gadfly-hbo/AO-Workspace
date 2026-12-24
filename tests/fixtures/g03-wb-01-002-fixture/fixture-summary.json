@@ -1,0 +1,78 @@
+{
+  "root": ".",
+  "snapshot_dir": "snapshots",
+  "snapshot_id": "SNAP-202611-002",
+  "manifest_sha256": "e9a22a2b9d51000b591d4b3126b86204c5a6a83b499d51a988f33a8df5184bc7",
+  "sha256sums_sha256": "a862217e80c13161058b5c9b6b69a0d757e6000b2a00aec9d63d88c5a3146605",
+  "tables": {
+    "dim_shop": {
+      "file": "dim_shop.parquet",
+      "bytes": 1213,
+      "sha256": "4e9432b61d5829d75e0351c385c461448c2bc8ff6afaf3ae809309190547d95e"
+    },
+    "dim_member_profile": {
+      "file": "dim_member_profile.parquet",
+      "bytes": 1084,
+      "sha256": "65df87e702f2f7f91121ce1192690b6bbb6dbf02d4fbe4723c6321ced43f59c6"
+    },
+    "fact_member_monthly_active": {
+      "file": "fact_member_monthly_active.parquet",
+      "bytes": 586,
+      "sha256": "b90c83c72c8bcf202a68e57069ed008464c8ae96c012344184a968da6e35fabb"
+    }
+  },
+  "seed": "SYN002-FULL-SEED-20261222",
+  "store": "SYN002-STORE-01",
+  "stat_month": "2026-10",
+  "observation_month": "2026-11",
+  "qualified": [
+    "SYN002-Q01",
+    "SYN002-Q02",
+    "SYN002-Q03",
+    "SYN002-Q04",
+    "SYN002-Q05",
+    "SYN002-Q06",
+    "SYN002-Q07",
+    "SYN002-Q08",
+    "SYN002-Q09",
+    "SYN002-Q10"
+  ],
+  "excluded": "SYN002-EXCL",
+  "no_permission": "SYN002-NOPERM",
+  "anomaly_candidate": "SYN002-ANOM",
+  "expected_control": [
+    "SYN002-Q01",
+    "SYN002-Q04"
+  ],
+  "expected_treatment": [
+    "SYN002-Q06",
+    "SYN002-Q07",
+    "SYN002-Q08",
+    "SYN002-Q03",
+    "SYN002-Q10",
+    "SYN002-Q02",
+    "SYN002-Q09",
+    "SYN002-Q05"
+  ],
+  "expected_returned": [
+    "SYN002-Q06",
+    "SYN002-Q07",
+    "SYN002-Q08",
+    "SYN002-Q03"
+  ],
+  "expected_counts": {
+    "qualified": 10,
+    "treatment": 8,
+    "control": 2,
+    "treatment_returned": 4,
+    "control_returned": 0
+  },
+  "dka_tag": "member-recall-2026.12.14",
+  "dka_commit": "e67960461e39c32a46ec37e7266a20c35f7d97cc",
+  "sources": {
+    "root": "sources",
+    "dda_contract": "sources/dda/domain-data-contract-v1.json",
+    "doa_root": "sources/doa",
+    "dka_root": "sources/dka"
+  }
+}

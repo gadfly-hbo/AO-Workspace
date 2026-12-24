@@ -10,7 +10,7 @@
  * - 导出前校验已批准与摘要指纹可复算（I8）；
  * - 写盘前执行 PII / 真实 `member_key` / 敏感字段全量扫描，任何命中立即 `PII_LEAK_BLOCKED` 且绝不写盘（I7）。
  */
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +19,14 @@ import {
   RecallKernelError,
   assertNoPiiPayload,
   assertNoPiiString,
+  isRecall002Binding,
+  isHistoricalDailyBatchSourceCompatible,
+  isRecall002DailyBinding,
+  assertDailyStoreScope,
+  DAILY_002_DECLARED_GAPS,
   canonicalJson,
   sha256Hex,
+  shiftMonth,
 } from '@ao/core';
 import type {
   ExportedRequestFile,
@@ -31,11 +37,14 @@ import type {
   UpstreamRef,
 } from '@ao/core';
 
+import { equalGaps, MONTHLY_PACKAGE, monthlyAllowsAction, monthlyAllowsSyntheticAction, monthlyAllowsTool } from '../upstream/recall-monthly.js';
+import { isSyntheticProfileEvidenceValid } from '../upstream/synthetic-evidence.js';
+import { MONTHLY_UNSUPPORTED } from '../upstream/contract.js';
 import {
   resolveDoaShaclContext,
   validateDeliveryManifestWithDoa,
 } from './recall-doa-gate.js';
-import type { RecallDoaValidationReceipt } from './recall-doa-gate.js';
+import type { RecallDoaShaclContext, RecallDoaValidationReceipt } from './recall-doa-gate.js';
 import {
   renderBatchPlanReportHtml,
   renderDiagnosisReportHtml,
@@ -61,6 +70,7 @@ export interface DeliveryOriginRowSummary {
 }
 
 export interface ExportDeliveryPackInput {
+  readonly snapshot?: import('@ao/core').RecallSnapshotMeta;
   readonly batch_id: string;
   readonly store: RecallStore;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -72,6 +82,9 @@ export interface ExportDeliveryPackInput {
   readonly reviewData?: ReviewBatchData;
   readonly upstreamRefOverride?: UpstreamRef;
   readonly extraNotesForReport?: string;
+  readonly validateOnly?: boolean;
+  readonly now?: Date;
+  readonly doaContext?: RecallDoaShaclContext;
 }
 
 export interface DeliveryPackResult {
@@ -97,9 +110,16 @@ export interface DiagnosisHtmlReportResult {
 /** 解析本机终审/报告预览服务的回环基址，严禁非 `127.0.0.1` 地址。 */
 export function resolveDecisionLoopbackOrigin(
   env: Readonly<Record<string, string | undefined>> = {},
+  options: { readonly requireExplicit?: boolean; readonly forbidFormalPort?: boolean } = {},
 ): string {
   const raw = env[AO_RECALL_DECISION_BASE_URL_ENV];
   if (raw === undefined || raw.trim() === '') {
+    if (options.requireExplicit === true) {
+      throw new RecallKernelError(
+        'RECALL_INPUT_INVALID',
+        `${AO_RECALL_DECISION_BASE_URL_ENV} 未显式配置，禁止回退默认正式服务`,
+      );
+    }
     return DEFAULT_DECISION_BASE_URL;
   }
   let parsed: URL;
@@ -123,6 +143,18 @@ export function resolveDecisionLoopbackOrigin(
     throw new RecallKernelError(
       'RECALL_INPUT_INVALID',
       `${AO_RECALL_DECISION_BASE_URL_ENV} 必须严格为本机回环 http://127.0.0.1[:port]`,
+    );
+  }
+  if (options.requireExplicit === true && parsed.port === '') {
+    throw new RecallKernelError(
+      'RECALL_INPUT_INVALID',
+      `${AO_RECALL_DECISION_BASE_URL_ENV} 必须显式指定非正式回环端口`,
+    );
+  }
+  if (options.forbidFormalPort === true && parsed.port === '18799') {
+    throw new RecallKernelError(
+      'RECALL_INPUT_INVALID',
+      `${AO_RECALL_DECISION_BASE_URL_ENV} 禁止指向正式 18799 服务`,
     );
   }
   return parsed.origin;
@@ -241,10 +273,14 @@ function normalizeByStore(byStore: Readonly<Record<string, readonly string[]>>):
   return out;
 }
 
-function recomputeSummaryDigest(batch: StoredBatchRecord): string {
+export function recomputeSummaryDigest(batch: StoredBatchRecord): string {
   return sha256Hex(
     canonicalJson({
       params_digest: batch.params_digest,
+      snapshot_id: batch.snapshot_id,
+      stat_month: batch.stat_month,
+      dda_contract_version: batch.traceability.dda_contract_version,
+      doa_contract_version: batch.traceability.doa_contract_version,
       strata: batch.strata,
       total_treatment_count: batch.treatment_member_keys.length,
       total_control_count: batch.control_member_keys.length,
@@ -339,6 +375,7 @@ function buildReportMarkdown(params: {
     ? `# 老客召回次月复盘交付报告（${batch.batch_id}）`
     : `# 老客召回批次交付报告（${batch.batch_id}）`;
 
+  const isDailyOperationalList = batch.traceability.daily_binding !== undefined;
   const lines: string[] = [
     headerTitle,
     '',
@@ -348,11 +385,14 @@ function buildReportMarkdown(params: {
     `- 运行编号：\`${batch.run_id}\``,
     `- 锁定快照：\`${batch.snapshot_id}\`（统计月 \`${batch.stat_month}\`）`,
     `- 对照组比例：${(batch.holdout_ratio * 100).toFixed(0)}%（实验组 ${String(totalTreatment)} 人 / 对照组 ${String(totalControl)} 人，对照组严格未进导出名单）`,
+    ...(isDailyOperationalList
+      ? ['- 名单性质：实验组运营候选名单（仅依据业务入选条件与已生效历史排除生成；未核验会员触达许可，不能据此声称已核准触达，导出人数不等同于实际触达人数；AO 与 Agent 不具备触达能力，是否及如何触达由运营人员自行决定）。']
+      : []),
     `- 外部交接来源：${params.effectiveUpstreamRef ? `${params.effectiveUpstreamRef.taskCode} · 交接 #${String(params.effectiveUpstreamRef.handoffSequence)} · 说明书 v${String(params.effectiveUpstreamRef.briefVersion)}` : '独立调用（无 Aurora 交接）'}`,
     '',
     '## 分层与门店工单聚合',
     '',
-    '| 门店 | 沉睡桶 | 合规可触达 | 实验组 | 对照组 | 样本说明 |',
+    `| 门店 | 沉睡桶 | ${isDailyOperationalList ? '业务入选候选' : '合规可触达'} | 实验组 | 对照组 | 样本说明 |`,
     '|---|---|---:|---:|---:|---|',
   ];
 
@@ -417,8 +457,45 @@ function buildReportMarkdown(params: {
   return `${lines.join('\n')}\n`;
 }
 
+export interface InitialReviewDeliveryResult {
+  readonly pack: DeliveryPackResult;
+  readonly created_paths: readonly string[];
+}
+
+interface WrittenDeliveryPack {
+  readonly result: DeliveryPackResult;
+  readonly created_paths: readonly string[];
+}
+
 /** 导出 Aurora 交付包（`<batch_id>-report.md` + `<batch_id>-manifest.json`）。 */
 export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): DeliveryPackResult {
+  return writeRecallDeliveryPack(input, false);
+}
+
+function writeRecallDeliveryPack(
+  input: ExportDeliveryPackInput,
+  allowUnlockedInitialReview: boolean,
+): DeliveryPackResult {
+  return writeRecallDeliveryPackDetailed(input, allowUnlockedInitialReview).result;
+}
+
+/** 内部首次复盘提交前钩子专用：允许本批在锁库前生成交付；不从包公开入口导出。 */
+export function exportReviewDeliveryPackForInitialCommit(input: ExportDeliveryPackInput): DeliveryPackResult {
+  return writeRecallDeliveryPack(input, true);
+}
+
+/** 内部首次复盘提交前钩子：同时返回本次新建文件，供落库失败时只清理本次创建的产物。 */
+export function exportReviewDeliveryPackForInitialCommitDetailed(
+  input: ExportDeliveryPackInput,
+): InitialReviewDeliveryResult {
+  const written = writeRecallDeliveryPackDetailed(input, true);
+  return Object.freeze({ pack: written.result, created_paths: written.created_paths });
+}
+
+function writeRecallDeliveryPackDetailed(
+  input: ExportDeliveryPackInput,
+  allowUnlockedInitialReview: boolean,
+): WrittenDeliveryPack {
   const env = input.env ?? {};
   const deliveryDir = resolveRecallDeliveryDir(env, input.explicitDeliveryDir);
 
@@ -457,11 +534,100 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     sha256: item.sha256,
   }));
 
-  const doaCtx = resolveDoaShaclContext(env);
+  const doaCtx = input.doaContext ?? resolveDoaShaclContext(env);
+  const snapshot = input.snapshot;
+  const packAction = input.reviewData ? 'review_delivery_pack' : 'batch_export';
+  const deliveryNow = input.now ?? new Date();
+  const legacyDelivery = batch.snapshot_id !== MONTHLY_PACKAGE && batch.snapshot_id !== 'SNAP-202611-003' &&
+    batch.traceability.dda_snapshot_id === batch.snapshot_id &&
+    batch.traceability.dda_contract_version === '1.1.0' &&
+    batch.traceability.doa_contract_version === doaCtx.contractVersion &&
+    (snapshot !== undefined || batch.snapshot_id.startsWith('SNAP-SYN-RECALL-'));
+  const doaVersion = doaCtx.monthly?.receipt.doa_contract_version ?? doaCtx.contractVersion;
+  const deliveryTool = input.reviewData ? 'ao_recall_review_batch' : 'ao_recall_issue_batch';
+  const syntheticDelivery = batch.snapshot_id === MONTHLY_PACKAGE &&
+    batch.traceability.dda_snapshot_id === batch.snapshot_id &&
+    batch.traceability.dda_contract_version === '1.3.1' &&
+    batch.traceability.doa_contract_version === doaVersion &&
+    isRecall002Binding(batch.traceability.synthetic_test_binding, {
+      snapshotId: batch.snapshot_id, now: deliveryNow, requiredActions: [packAction],
+    }) &&
+    snapshot !== undefined &&
+    snapshot.snapshot_id === batch.snapshot_id &&
+    snapshot.dda_contract_version === '1.3.1' &&
+    isRecall002Binding(snapshot.synthetic_test_binding, {
+      snapshotId: batch.snapshot_id, now: deliveryNow, requiredActions: [packAction],
+    }) &&
+    canonicalJson(snapshot.synthetic_test_binding) === canonicalJson(batch.traceability.synthetic_test_binding) &&
+    doaCtx.monthly !== undefined &&
+    monthlyAllowsTool(doaCtx.monthly, deliveryTool) &&
+    monthlyAllowsSyntheticAction(doaCtx.monthly, packAction, deliveryNow) &&
+    isSyntheticProfileEvidenceValid(doaCtx.monthly, env, { now: deliveryNow });
+  const dailyDelivery = batch.snapshot_id === MONTHLY_PACKAGE &&
+    batch.traceability.dda_snapshot_id === batch.snapshot_id &&
+    batch.traceability.dda_contract_version === '1.3.1' &&
+    batch.traceability.synthetic_test_binding === undefined &&
+    snapshot !== undefined &&
+    snapshot.snapshot_id === batch.snapshot_id &&
+    snapshot.dda_contract_version === '1.3.1' &&
+    snapshot.synthetic_test_binding === undefined &&
+    snapshot.daily_binding !== undefined &&
+    doaCtx.monthly !== undefined &&
+    doaCtx.monthly.dailyGrant !== undefined &&
+    canonicalJson(snapshot.daily_binding) === canonicalJson(doaCtx.monthly.dailyGrant) &&
+    isRecall002DailyBinding(snapshot.daily_binding, {
+      snapshotId: batch.snapshot_id, now: deliveryNow, requiredActions: [packAction],
+    }) &&
+    isHistoricalDailyBatchSourceCompatible(batch.traceability.daily_binding, doaCtx.monthly.dailyGrant, {
+      snapshotId: batch.snapshot_id, batchCreatedAt: batch.created_at, now: deliveryNow,
+      requiredActions: [packAction],
+    }) &&
+    monthlyAllowsTool(doaCtx.monthly, deliveryTool, deliveryNow) &&
+    monthlyAllowsAction(doaCtx.monthly, packAction, deliveryNow);
+  if (dailyDelivery) {
+    assertDailyStoreScope(doaCtx.monthly?.dailyGrant,
+      batch.work_orders.map((workOrder) => workOrder.store_code));
+  }
+  const syntheticBinding = batch.traceability.synthetic_test_binding;
+  const effectiveBinding = syntheticBinding ?? batch.traceability.daily_binding;
+  const expectedDkaEntryVersions = effectiveBinding === undefined
+    ? undefined
+    : effectiveBinding.dka_anchors.map((a) => `${a.entry_id}+${a.version}`).join(',');
+  const effectiveDkaEntryVersions = expectedDkaEntryVersions ?? input.dkaEntryVersions ??
+    '12-01-04+v0.2,12-01-05+v0.1,12-01-06+v0.1,14-03+v0.2';
+  const dkaVersionConsistent = expectedDkaEntryVersions === undefined ||
+    input.dkaEntryVersions === undefined || input.dkaEntryVersions === expectedDkaEntryVersions;
+  const lockedReview = input.reviewData !== undefined && batch.snapshot_id === MONTHLY_PACKAGE
+    ? input.store.getReview(batch.batch_id) : null;
+  if (input.reviewData !== undefined && batch.snapshot_id === MONTHLY_PACKAGE &&
+      lockedReview === null && !allowUnlockedInitialReview) {
+    throw new RecallKernelError(
+      'RECALL_REVIEW_LOCKED',
+      '002 复盘尚未落库锁定，禁止公开直调交付包；首次复盘仅经内部提交前钩子生成',
+    );
+  }
+  const reviewDataConsistent = input.reviewData === undefined || batch.snapshot_id !== MONTHLY_PACKAGE ||
+    (input.reviewData.batch_id === batch.batch_id &&
+      input.reviewData.issue_snapshot_id === batch.snapshot_id &&
+      snapshot !== undefined && input.reviewData.review_snapshot_id === snapshot.snapshot_id &&
+      input.reviewData.observation_month === shiftMonth(batch.stat_month, 1) &&
+      (lockedReview === null || canonicalJson(lockedReview) === canonicalJson(input.reviewData)));
+  const expectedDeliveryGaps = dailyDelivery ? DAILY_002_DECLARED_GAPS : MONTHLY_UNSUPPORTED;
+  if (batch.snapshot_id === 'SNAP-202611-003' ||
+      (!legacyDelivery && !syntheticDelivery && !dailyDelivery) ||
+      !dkaVersionConsistent || !reviewDataConsistent ||
+      (snapshot && !equalGaps(snapshot.declared_gaps, expectedDeliveryGaps)) ||
+      (input.reviewData && (input.reviewData.dda_contract_version !== batch.traceability.dda_contract_version ||
+        !equalGaps(input.reviewData.declared_gaps, expectedDeliveryGaps))) ||
+      (snapshot && (snapshot.snapshot_id !== batch.snapshot_id || !snapshot.quality_passed || !snapshot.published ||
+        snapshot.dda_contract_version !== batch.traceability.dda_contract_version)) ||
+      (!snapshot && !batch.snapshot_id.startsWith('SNAP-SYN-RECALL-'))) {
+    throw new RecallKernelError('RECALL_INPUT_INVALID', '批次缺少一致的交付版本、锚点、批次归属或锁定结果证据');
+  }
   const doaReceiptForReport: RecallDoaValidationReceipt = {
     doa_shacl_validated: true,
     doa_shacl_source: doaCtx.source,
-    doa_contract_version: doaCtx.contractVersion,
+    doa_contract_version: doaVersion,
     doa_shapes_checked: ['PublicPayloadNoPII'],
   };
 
@@ -481,8 +647,8 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
   scanTextForI7Pii(reportText, 'delivery_report_markdown');
 
   const prefix = input.reviewData ? `${batch.batch_id}-review` : batch.batch_id;
-  const reportFilename = `${prefix}-report.md`;
-  const reportHtmlFilename = `${prefix}-report.html`;
+  let reportFilename = `${prefix}-report.md`;
+  let reportHtmlFilename = `${prefix}-report.html`;
   const manifestFilename = `${prefix}-manifest.json`;
   const reportSha256 = sha256Hex(reportText);
   const reportByteLength = new TextEncoder().encode(reportText).byteLength;
@@ -515,7 +681,6 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
   const reportHtmlSha256 = sha256Hex(reportHtmlText);
   const reportHtmlByteLength = new TextEncoder().encode(reportHtmlText).byteLength;
   const decisionOrigin = resolveDecisionLoopbackOrigin(env);
-  const reportUrl = `${decisionOrigin}/reports/${encodeURIComponent(reportHtmlFilename)}`;
 
   // JSON 载荷严格省略 count=0 来源列（依 DOA MemberOriginMatrix 约定）
   const jsonOriginSummary = originRows.map((row) => ({
@@ -526,71 +691,126 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     sources: row.sources.filter((s) => s.count > 0),
   }));
 
-  const manifestObjectBase = {
-    schema_version: 'ao-recall-delivery-manifest/1',
-    pack_kind: input.reviewData ? 'review' : 'issue',
-    batch_id: batch.batch_id,
-    run_id: batch.run_id,
-    snapshot_id: batch.snapshot_id,
-    stat_month: batch.stat_month,
-    dda_contract_version: batch.traceability.dda_contract_version,
-    doa_contract_version: doaCtx.contractVersion,
-    declared_gaps: ['transaction_amount', 'refund', 'coupon_redemption'],
-    rule_version: batch.traceability.ao_rule_version,
-    dka_entry_versions:
-      input.dkaEntryVersions ?? '12-01-04+v0.2,12-01-05+v0.1,12-01-06+v0.1,14-03+v0.2',
-    code_version: batch.traceability.ao_rule_version,
-    skill_version: input.skillVersion ?? '0.1.0',
-    upstream_ref: effectiveUpstreamRef,
-    params_digest: batch.params_digest,
-    summary_digest: batch.summary_digest,
-    holdout_ratio: batch.holdout_ratio,
-    total_treatment_count: batch.treatment_member_keys.length,
-    total_control_count: batch.control_member_keys.length,
-    strata: batch.strata,
-    work_orders: batch.work_orders,
-    ...(jsonOriginSummary.length > 0 ? { origin_matrix_summary: jsonOriginSummary } : {}),
-    ...(input.reviewData ? { review_outcome: input.reviewData } : {}),
-    approval: {
-      approval_id: approval.approval_id,
-      approval_ticket: approval.approval_ticket,
-      approver_id: approval.approver_id,
-      decided_at: approval.decided_at,
-      summary_digest: approval.summary_digest,
-    },
-    export_requests: exportRequests,
-    report_file: {
-      filename: reportFilename,
-      byte_length: reportByteLength,
-      sha256: reportSha256,
-    },
-    report_html_file: {
-      filename: reportHtmlFilename,
-      byte_length: reportHtmlByteLength,
-      sha256: reportHtmlSha256,
-    },
+  const makeManifest = (reportName: string, htmlName: string) => {
+    const manifestObjectBase = {
+      schema_version: 'ao-recall-delivery-manifest/1',
+      pack_kind: input.reviewData ? 'review' : 'issue',
+      batch_id: batch.batch_id,
+      run_id: batch.run_id,
+      snapshot_id: batch.snapshot_id,
+      stat_month: batch.stat_month,
+      dda_contract_version: batch.traceability.dda_contract_version,
+      doa_contract_version: doaVersion,
+      declared_gaps: snapshot?.declared_gaps ?? MONTHLY_UNSUPPORTED,
+      rule_version: batch.traceability.ao_rule_version,
+      dka_entry_versions: effectiveDkaEntryVersions,
+      code_version: batch.traceability.ao_rule_version,
+      skill_version: input.skillVersion ?? '0.1.0',
+      upstream_ref: effectiveUpstreamRef,
+      params_digest: batch.params_digest,
+      summary_digest: batch.summary_digest,
+      holdout_ratio: batch.holdout_ratio,
+      total_treatment_count: batch.treatment_member_keys.length,
+      total_control_count: batch.control_member_keys.length,
+      strata: batch.strata,
+      work_orders: batch.work_orders,
+      ...(jsonOriginSummary.length > 0 ? { origin_matrix_summary: jsonOriginSummary } : {}),
+      ...(input.reviewData ? { review_outcome: input.reviewData } : {}),
+      approval: {
+        approval_id: approval.approval_id,
+        approval_ticket: approval.approval_ticket,
+        approver_id: approval.approver_id,
+        decided_at: approval.decided_at,
+        summary_digest: approval.summary_digest,
+      },
+      export_requests: exportRequests,
+      report_file: {
+        filename: reportName,
+        byte_length: reportByteLength,
+        sha256: reportSha256,
+      },
+      report_html_file: {
+        filename: htmlName,
+        byte_length: reportHtmlByteLength,
+        sha256: reportHtmlSha256,
+      },
+    };
+    const doaValidation = validateDeliveryManifestWithDoa(manifestObjectBase, doaCtx);
+    const manifestObject = {
+      ...manifestObjectBase,
+      doa_validation: doaValidation,
+    };
+    assertNoPiiPayload(manifestObject, 'delivery_manifest');
+    const text = `${JSON.stringify(manifestObject, null, 2)}\n`;
+    scanTextForI7Pii(text, 'delivery_manifest_json');
+    return { text, sha256: sha256Hex(text) };
   };
 
-  const doaValidation = validateDeliveryManifestWithDoa(manifestObjectBase, doaCtx);
-  const manifestObject = {
-    ...manifestObjectBase,
-    doa_validation: doaValidation,
-  };
-
-  assertNoPiiPayload(manifestObject, 'delivery_manifest');
-  const manifestText = `${JSON.stringify(manifestObject, null, 2)}\n`;
-  scanTextForI7Pii(manifestText, 'delivery_manifest_json');
-  const manifestSha256 = sha256Hex(manifestText);
-
-  mkdirSync(deliveryDir, { recursive: true });
-  const reportPath = join(deliveryDir, reportFilename);
-  const reportHtmlPath = join(deliveryDir, reportHtmlFilename);
-  const manifestPath = join(deliveryDir, manifestFilename);
-  writeFileSync(reportPath, reportText, 'utf8');
-  writeFileSync(reportHtmlPath, reportHtmlText, 'utf8');
-  writeFileSync(manifestPath, manifestText, 'utf8');
-
-  return {
+  let reportPath = join(deliveryDir, reportFilename);
+  let reportHtmlPath = join(deliveryDir, reportHtmlFilename);
+  let manifestPath = join(deliveryDir, manifestFilename);
+  let manifest = makeManifest(reportFilename, reportHtmlFilename);
+  let reuseExisting = false;
+  if (input.reviewData !== undefined) {
+    const repackKey = sha256Hex(canonicalJson(input.reviewData)).slice(0, 12);
+    const repackPrefix = `${prefix}-repack-${repackKey}`;
+    const candidates = [prefix, repackPrefix];
+    for (let i = 1; i <= 100; i += 1) candidates.push(`${repackPrefix}-${i}`);
+    let selected: {
+      report: string; html: string; manifest: string;
+      reportName: string; htmlName: string;
+      manifestText: string; manifestSha256: string;
+    } | null = null;
+    for (const candidate of candidates) {
+      const names = {
+        reportName: `${candidate}-report.md`,
+        htmlName: `${candidate}-report.html`,
+        manifestName: `${candidate}-manifest.json`,
+      };
+      const paths = {
+        report: join(deliveryDir, names.reportName),
+        html: join(deliveryDir, names.htmlName),
+        manifest: join(deliveryDir, names.manifestName),
+      };
+      const candidateManifest = makeManifest(names.reportName, names.htmlName);
+      const existing = [paths.report, paths.html, paths.manifest].map((path) => existsSync(path));
+      if (existing.every(Boolean)) {
+        if (readFileSync(paths.report, 'utf8') === reportText &&
+            readFileSync(paths.html, 'utf8') === reportHtmlText &&
+            readFileSync(paths.manifest, 'utf8') === candidateManifest.text) {
+          selected = {
+            ...paths,
+            reportName: names.reportName,
+            htmlName: names.htmlName,
+            manifestText: candidateManifest.text,
+            manifestSha256: candidateManifest.sha256,
+          };
+          reuseExisting = true;
+          break;
+        }
+        continue;
+      }
+      if (existing.some(Boolean)) continue;
+      selected = {
+        ...paths,
+        reportName: names.reportName,
+        htmlName: names.htmlName,
+        manifestText: candidateManifest.text,
+        manifestSha256: candidateManifest.sha256,
+      };
+      break;
+    }
+    if (selected === null) {
+      throw new RecallKernelError('RECALL_REVIEW_LOCKED', '补报无法分配不覆盖既有文件的独立名称');
+    }
+    reportPath = selected.report;
+    reportHtmlPath = selected.html;
+    manifestPath = selected.manifest;
+    reportFilename = selected.reportName;
+    reportHtmlFilename = selected.htmlName;
+    manifest = { text: selected.manifestText, sha256: selected.manifestSha256 };
+  }
+  const result = {
     batch_id: batch.batch_id,
     delivery_dir: deliveryDir,
     report_path: reportPath,
@@ -598,33 +818,72 @@ export function exportRecallDeliveryPack(input: ExportDeliveryPackInput): Delive
     manifest_path: manifestPath,
     report_sha256: reportSha256,
     report_html_sha256: reportHtmlSha256,
-    manifest_sha256: manifestSha256,
-    report_url: reportUrl,
+    manifest_sha256: manifest.sha256,
+    report_url: `${decisionOrigin}/reports/${encodeURIComponent(reportHtmlFilename)}`,
   };
+  if (input.validateOnly === true || reuseExisting) {
+    return { result, created_paths: [] };
+  }
+
+  mkdirSync(deliveryDir, { recursive: true });
+  const tempSuffix = `.tmp-${String(process.pid)}-${String(Date.now())}`;
+  const entries = [
+    { final: reportPath, temp: `${reportPath}${tempSuffix}`, content: reportText },
+    { final: reportHtmlPath, temp: `${reportHtmlPath}${tempSuffix}`, content: reportHtmlText },
+    { final: manifestPath, temp: `${manifestPath}${tempSuffix}`, content: manifest.text },
+  ];
+  const committed: string[] = [];
+  try {
+    for (const item of entries) writeFileSync(item.temp, item.content, 'utf8');
+    for (const item of entries) {
+      renameSync(item.temp, item.final);
+      committed.push(item.final);
+    }
+    return { result, created_paths: [...committed] };
+  } catch (error) {
+    for (const item of entries) {
+      try { rmSync(item.temp, { force: true }); } catch { /* ignore */ }
+    }
+    for (const path of committed) {
+      try { rmSync(path, { force: true }); } catch { /* ignore */ }
+    }
+    throw error;
+  }
 }
 
-/** 导出 L1+L2 门店经营诊断 HTML 报告到隔离交付目录。 */
-export function exportRecallDiagnosisHtmlReport(
+/** 准备 L1+L2 门店经营诊断 HTML 报告到隔离交付目录。 */
+export function prepareRecallDiagnosisHtmlReport(
   input: RenderDiagnosisReportInput & {
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly explicitDeliveryDir?: string;
+    readonly strictDecisionOrigin?: boolean;
   },
-): DiagnosisHtmlReportResult {
+): { result: DiagnosisHtmlReportResult; save: () => void } {
   const env = input.env ?? {};
   const deliveryDir = resolveRecallDeliveryDir(env, input.explicitDeliveryDir);
   const htmlText = renderDiagnosisReportHtml(input);
   scanTextForI7Pii(htmlText, 'diagnosis_report_html');
   const reportHtmlSha256 = sha256Hex(htmlText);
   const filename = `${input.report_id}-diagnosis-report.html`;
-  mkdirSync(deliveryDir, { recursive: true });
   const reportHtmlPath = join(deliveryDir, filename);
-  writeFileSync(reportHtmlPath, htmlText, 'utf8');
-  const decisionOrigin = resolveDecisionLoopbackOrigin(env);
-  return {
+  const decisionOrigin = resolveDecisionLoopbackOrigin(
+    env,
+    input.strictDecisionOrigin === true
+      ? { requireExplicit: true, forbidFormalPort: true }
+      : {},
+  );
+  const result = {
     report_id: input.report_id,
     delivery_dir: deliveryDir,
     report_html_path: reportHtmlPath,
     report_html_sha256: reportHtmlSha256,
     report_url: `${decisionOrigin}/reports/${encodeURIComponent(filename)}`,
+  };
+  return {
+    result,
+    save() {
+      mkdirSync(deliveryDir, { recursive: true });
+      writeFileSync(reportHtmlPath, htmlText, 'utf8');
+    },
   };
 }

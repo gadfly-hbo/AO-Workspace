@@ -61,8 +61,9 @@ export function buildDecisionViewModel(params: {
   readonly nowMs: number;
   readonly ttlSeconds: number;
   readonly approverHint: string;
+  readonly gateExpiresAt?: string | null;
 }): DecisionViewModel {
-  const { ticket, batch, approval, nowMs, ttlSeconds, approverHint } = params;
+  const { ticket, batch, approval, nowMs, ttlSeconds, approverHint, gateExpiresAt } = params;
 
   if (batch === null) {
     return {
@@ -92,28 +93,67 @@ export function buildDecisionViewModel(params: {
     };
   }
 
+  const isDailyOperationalList = batch.traceability.daily_binding !== undefined;
   const createdMs = Date.parse(batch.created_at);
-  const expiresMs = Number.isFinite(createdMs) ? createdMs + ttlSeconds * 1000 : Number.NaN;
+  const ticketExpiresMs = Number.isFinite(createdMs) ? createdMs + ttlSeconds * 1000 : Number.NaN;
+  const gateExpiresMs =
+    typeof gateExpiresAt === 'string' && gateExpiresAt.trim() !== ''
+      ? Date.parse(gateExpiresAt)
+      : Number.NaN;
+  const missingDailyGateToken = isDailyOperationalList && !Number.isFinite(gateExpiresMs);
+  const expiresMs = isDailyOperationalList
+    ? missingDailyGateToken
+      ? Number.NaN
+      : Number.isFinite(ticketExpiresMs)
+        ? Math.min(ticketExpiresMs, gateExpiresMs)
+        : gateExpiresMs
+    : ticketExpiresMs;
   const expiresAt = Number.isFinite(expiresMs) ? new Date(expiresMs).toISOString() : null;
 
   let ticketState: DecisionTicketState = 'pending';
   let stateReason: string | null = null;
 
+  const dailyExpiredAfterApproval =
+    isDailyOperationalList && (missingDailyGateToken || (Number.isFinite(expiresMs) && nowMs > expiresMs));
+
   if (approval !== null) {
     ticketState = approval.status === 'rejected' ? 'rejected' : 'approved';
-    stateReason =
-      approval.status === 'rejected'
-        ? '本批次工单已被人工驳回，请停顿核查后再重新预览生成新批次。'
-        : '本批次工单已完成人工签核批准，可继续执行受控导出。';
+    if (approval.status === 'rejected') {
+      stateReason = '本批次工单已被人工驳回，请停顿核查后再重新预览生成新批次。';
+    } else if (isDailyOperationalList) {
+      if (batch.status === 'export_requested' || batch.status === 'reviewed') {
+        stateReason = '本批次已完成人工批准记录及后续受控导出/复盘记录。';
+      } else if (dailyExpiredAfterApproval) {
+        stateReason =
+          '本批次已完成人工批准记录；当前已超过预览起算的实际有效截止时刻（或缺少可核验凭证），不承诺可导出交付，已建批次与审批记录完整保全，请停核确认，禁止自动重建，重新预览无法恢复旧批次。';
+      } else {
+        stateReason =
+          '本批次已完成人工批准记录；是否可导出须在原 AO 本机会话有效期限内经运行端实时校验（过期或进程丢失时将拒绝导出且不承诺可交付，重新预览无法恢复旧批次）。';
+      }
+    } else {
+      stateReason = '本批次工单已完成人工签核批准，可继续执行受控导出。';
+    }
   } else if (batch.status === 'approved' || batch.status === 'export_requested' || batch.status === 'reviewed') {
     ticketState = 'approved';
-    stateReason = '本批次工单已完成批准，票据已消费。';
+    if (isDailyOperationalList && batch.status === 'approved') {
+      stateReason = dailyExpiredAfterApproval
+        ? '本批次已完成人工批准记录；当前已超过预览起算的实际有效截止时刻（或缺少可核验凭证），不承诺可导出交付，已建批次与审批记录完整保全，请停核确认，禁止自动重建，重新预览无法恢复旧批次。'
+        : '本批次已完成人工批准记录；是否可导出须在原 AO 本机会话有效期限内经运行端实时校验（过期或进程丢失时将拒绝导出且不承诺可交付，重新预览无法恢复旧批次）。';
+    } else {
+      stateReason = '本批次工单已完成批准，票据已消费。';
+    }
   } else if (batch.status === 'rejected') {
     ticketState = 'rejected';
     stateReason = '本批次工单已驳回，请停顿。';
+  } else if (missingDailyGateToken) {
+    ticketState = 'expired';
+    stateReason =
+      '该 002 日常批次缺少可核验的预览凭证记录，已建批次已完整保全，请停核确认；禁止自动重建批次或重复交付，重新预览无法恢复旧批次。';
   } else if (Number.isFinite(expiresMs) && nowMs > expiresMs) {
     ticketState = 'expired';
-    stateReason = '该一次性签核票据已超过有效期，请在对话中重新预览并生成工单。';
+    stateReason = isDailyOperationalList
+      ? '该 002 日常批次已超过预览起算的实际有效截止时刻，已建批次已完整保全，请停核确认；禁止自动重建批次或重复交付，重新预览无法恢复旧批次。'
+      : '该一次性签核票据已超过有效期，请在对话中重新预览并生成工单。';
   }
 
   const strataByStore = new Map<string, DecisionBucketSlice[]>();
@@ -166,6 +206,7 @@ export function buildDecisionViewModel(params: {
     created_at: batch.created_at,
     expires_at: expiresAt,
     holdout_ratio: batch.holdout_ratio,
+    ...(batch.traceability.daily_binding !== undefined ? { is_daily_operational_list: true } : {}),
     total_eligible_count: totalEligible,
     total_treatment_count: totalTreatment,
     total_control_count: totalControl,

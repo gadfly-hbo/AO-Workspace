@@ -30,6 +30,7 @@ function createSnapshotStubDir(options: { readonly withDimShop?: boolean; readon
     join(snapshotDir, 'manifest.json'),
     JSON.stringify({
       snapshot_id: snapshotId,
+      synthetic: true,
       contract_version: '1.1.0',
       coverage_min_month: '2026-01',
       coverage_max_month: '2026-11',
@@ -104,7 +105,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
     const leakedMk = `mk_${'c'.repeat(64)}`;
     const res = searchRecallStores({
       contract,
-      env: { [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
+      env: { AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
       query: { city: '上海市' },
       runDuckDbQuery: (req) => {
         expect(req.dimShopPath).toBeNull();
@@ -135,7 +136,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
       },
     });
 
-    expect(res.source).toBe('real');
+    expect(res.source).toBe('synthetic');
     expect(res.geo_match_mode).toBe('name_keyword_fallback');
     expect(res.dim_shop_present).toBe(false);
     expect(res.geo_unmatched_store_count).toBe(2);
@@ -153,7 +154,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
     const { snapshotsDir } = createSnapshotStubDir({ withDimShop: true });
     const fullMatched = searchRecallStores({
       contract,
-      env: { [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
+      env: { AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
       query: { city: '上海市' },
       runDuckDbQuery: (req) => {
         expect(req.dimShopPath).not.toBeNull();
@@ -184,7 +185,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
       },
     });
 
-    expect(fullMatched.source).toBe('real');
+    expect(fullMatched.source).toBe('synthetic');
     expect(fullMatched.geo_match_mode).toBe('standard_geo');
     expect(fullMatched.dim_shop_present).toBe(true);
     expect(fullMatched.geo_unmatched_store_count).toBe(0);
@@ -218,7 +219,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
     ];
     const partialByCity = searchRecallStores({
       contract,
-      env: { [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
+      env: { AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
       query: { city: '上海市' },
       runDuckDbQuery: () => partialRows,
     });
@@ -230,7 +231,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
 
     const partialByCode = searchRecallStores({
       contract,
-      env: { [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
+      env: { AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
       query: { store_codes: ['S-EZR-ONLY'] },
       runDuckDbQuery: () => partialRows,
     });
@@ -265,7 +266,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
       expect(() =>
         searchRecallStores({
           contract,
-          env: { [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
+          env: { AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
           query: {},
           runDuckDbQuery: () => [],
         }),
@@ -306,6 +307,7 @@ describe('dda_search_stores 只读门店检索工具（R6.3 / #48）', () => {
         join(snapDir, 'manifest.json'),
         JSON.stringify({
           snapshot_id: snapshotId,
+          synthetic: true,
           contract_version: '1.1.0',
           coverage_min_month: '2026-01',
           coverage_max_month: '2026-11',
@@ -358,12 +360,12 @@ con.execute("""
       const fallback = searchRecallStores({
         contract,
         env: {
-          [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
+          AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
           [AO_DUCKDB_PYTHON_ENV]: duckDbPy!,
         },
         query: { snapshot_id: snapshotId, city: '上海市' },
       });
-      expect(fallback.source).toBe('real');
+      expect(fallback.source).toBe('synthetic');
       expect(fallback.geo_match_mode).toBe('name_keyword_fallback');
       expect(fallback.dim_shop_present).toBe(false);
       expect(fallback.geo_unmatched_store_count).toBe(3);
@@ -409,12 +411,12 @@ con.execute("""
       const standardPartial = searchRecallStores({
         contract,
         env: {
-          [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
+          AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
           [AO_DUCKDB_PYTHON_ENV]: duckDbPy!,
         },
         query: { snapshot_id: snapshotId, city: '上海市' },
       });
-      expect(standardPartial.source).toBe('real');
+      expect(standardPartial.source).toBe('synthetic');
       expect(standardPartial.geo_match_mode).toBe('standard_geo');
       expect(standardPartial.dim_shop_present).toBe(true);
       expect(standardPartial.geo_unmatched_store_count).toBe(1);
@@ -449,7 +451,7 @@ con.execute("""
       const ezrOnly = searchRecallStores({
         contract,
         env: {
-          [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
+          AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
           [AO_DUCKDB_PYTHON_ENV]: duckDbPy!,
         },
         query: { snapshot_id: snapshotId, store_codes: ['S-EZR-ONLY-99'] },
@@ -498,7 +500,7 @@ con.execute("""
       const standardFull = searchRecallStores({
         contract,
         env: {
-          [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
+          AO_RECALL_SYNTHETIC_FIXTURES: '1', [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir,
           [AO_DUCKDB_PYTHON_ENV]: duckDbPy!,
         },
         query: { snapshot_id: snapshotId, city: '上海市' },

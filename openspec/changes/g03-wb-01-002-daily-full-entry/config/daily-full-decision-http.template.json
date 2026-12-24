@@ -1,0 +1,22 @@
+{
+  "document_kind": "non_authorizing_inactive_daily_decision_http_template",
+  "activated": false,
+  "is_mcp_server": false,
+  "transport": "http_loopback_only",
+  "host": "127.0.0.1",
+  "port_placeholder": "<EXPLICIT_NON_18799_LOOPBACK_PORT>",
+  "forbid_formal_port": 18799,
+  "human_approval_boundary": "local_os_login_account_only_never_via_mcp",
+  "note": "未生效独立本人终审 HTTP 回环服务启动示意（S5）；非 MCP 服务，绝不注册进 mcp_servers，也不将终审权限交给 MCP。须与 ao-runtime 使用相同发布版本、相同三仓来源与相同私有运行库占位，且使用显式非 18799 回环端口。本模板不启动正式服务、不修改 launchd/18799。",
+  "command": "<HOME>/.local/node/bin/node",
+  "args": ["<UNACTIVATED_RELEASE_ROOT>/packages/ao-recall-decision/dist/bin/decision-server.js"],
+  "env": {
+    "DDA_CONTRACT_PATH": "<PINNED_DDA_CONTRACT_V1_3_1>",
+    "DKA_ROOT": "<PINNED_DKA_ROOT>",
+    "DOA_ROOT": "<PINNED_DOA_ROOT>",
+    "AO_RECALL_SNAPSHOTS_DIR": "<PINNED_DDA_SNAPSHOTS_DIR>",
+    "AO_RUNTIME_DB_PATH": "<PRIVATE_DAILY_RECALL_DB>",
+    "AO_RECALL_DELIVERY_DIR": "<PRIVATE_DELIVERY_DIR>",
+    "AO_RECALL_DECISION_PORT": "<EXPLICIT_NON_18799_LOOPBACK_PORT>"
+  }
+}

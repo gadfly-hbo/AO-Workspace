@@ -50,6 +50,8 @@ export interface McpServerOptions {
   readonly version: string;
   readonly instructions?: string;
   readonly tools: readonly ToolDefinition[];
+  /** 不进入 tools/list，但直接调用时返回受控拒绝的隐藏工具（用于日常只读越界拒绝）。 */
+  readonly hiddenTools?: readonly ToolDefinition[];
 }
 
 /** 结构化错误的机器可读载荷（上游错误码或本层兜底码）。 */
@@ -111,7 +113,7 @@ export function createMcpServer(options: McpServerOptions): Server {
   );
 
   const toolsByName = new Map<string, ToolDefinition>(
-    options.tools.map((tool) => [tool.name, tool]),
+    [...options.tools, ...(options.hiddenTools ?? [])].map((tool) => [tool.name, tool]),
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({

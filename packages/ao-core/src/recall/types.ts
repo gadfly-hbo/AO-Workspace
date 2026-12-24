@@ -21,6 +21,158 @@ export type RecallAllowlistedMetric =
   | 'returned_member_count'
   | 'prior_pool_count';
 
+export interface SyntheticRecallBinding {
+  readonly synthetic_only: true;
+  readonly synthetic_run_id: string;
+  readonly fixture_manifest_sha256: string;
+  readonly snapshot_id: 'SNAP-202611-002';
+  readonly snapshot_contract_version: '1.2.2';
+  readonly snapshot_contract_sha256: string;
+  readonly consumption_contract_version: '1.3.1';
+  readonly consumption_contract_sha256: string;
+  readonly processing_version: 'member-monthly-snapshot-v2';
+  readonly dka_tag: string;
+  readonly dka_commit: string;
+  readonly dka_anchors: readonly {
+    readonly entry_id: string;
+    readonly version: string;
+    readonly role: string;
+    readonly sha256: string;
+  }[];
+  readonly doa_base_version: '0.2.0-draft';
+  readonly doa_monthly_version: '0.3.0-draft';
+  readonly doa_extension_sha256: string;
+  readonly build_digest: string;
+  readonly exclusion_policy_sha256: string;
+  readonly decisions_digest: string;
+  readonly allowed_actions: readonly string[];
+  readonly expires_at: string;
+  readonly revocation_state: 'active' | 'revoked';
+}
+
+export interface DailyRecallBinding {
+  readonly binding_kind: 'daily_formal_v1';
+  readonly grant_id: string;
+  readonly issuer_id: string;
+  readonly key_id: string;
+  readonly authority_ref: string;
+  readonly snapshot_id: 'SNAP-202611-002';
+  readonly snapshot_contract_version: '1.2.2';
+  readonly snapshot_contract_sha256: string;
+  readonly consumption_contract_version: '1.3.1';
+  readonly consumption_contract_sha256: string;
+  readonly processing_version: 'member-monthly-snapshot-v2';
+  readonly coverage_min_month: '2024-01';
+  readonly coverage_max_month: '2026-11';
+  readonly dda_manifest_sha256: string;
+  readonly dka_tag: string;
+  readonly dka_commit: string;
+  readonly dka_anchors: readonly {
+    readonly entry_id: string;
+    readonly version: string;
+    readonly role: string;
+    readonly sha256: string;
+  }[];
+  readonly doa_base_version: '0.2.0-draft';
+  readonly doa_monthly_version: '0.3.0-draft';
+  readonly doa_base_sha256: string;
+  readonly doa_extension_sha256: string;
+  readonly doa_shape_sha256: string;
+  readonly doa_lock_sha256: string;
+  readonly candidate_manifest_sha256: string;
+  readonly release_manifest_sha256: string;
+  readonly release_sha256_file_digest: string;
+  readonly release_lock_sha256: string;
+  readonly build_digest: string;
+  readonly config_sha256: string;
+  readonly runtime_db_path_sha256: string;
+  readonly allowed_store_codes: readonly string[];
+  readonly allowed_actions: readonly string[];
+  readonly allowed_tools: readonly string[];
+  readonly list_purpose: 'operational_candidate_list';
+  readonly exclusion_source_sha256: string;
+  readonly exclusion_decisions_digest: string;
+  readonly valid_from: string;
+  readonly expires_exclusive?: string;
+  readonly term_type?: 'until_revoked';
+  readonly continuation?: DailyGrantContinuation;
+  readonly revocation_state: 'active' | 'revoked';
+}
+
+export interface DailyGrantContinuation {
+  readonly predecessor_grant_id: string;
+  readonly predecessor_qualification_sha256: string;
+  readonly predecessor_binding_sha256: string;
+  readonly predecessor_expires_exclusive: string;
+}
+
+export interface DailyExternalKnowledgeWindow {
+  readonly valid_from: string;
+  readonly expires_exclusive: string;
+}
+
+export interface C02IsolatedPreviewBinding {
+  readonly binding_kind: 'c02_isolated_preview_v1';
+  readonly work_order_id: 'G03-WB-01/002-C02';
+  readonly purpose: 'single_isolated_real_operational_candidate_preview';
+  readonly daily_use: false;
+  readonly reusable: false;
+  readonly grant_id: string;
+  readonly run_id: string;
+  readonly issuer_id: string;
+  readonly key_id: string;
+  readonly authority_ref: string;
+  readonly snapshot_id: 'SNAP-202611-002';
+  readonly snapshot_contract_version: '1.2.2';
+  readonly snapshot_contract_sha256: string;
+  readonly consumption_contract_version: '1.3.1';
+  readonly consumption_contract_sha256: string;
+  readonly processing_version: 'member-monthly-snapshot-v2';
+  readonly coverage_min_month: '2024-01';
+  readonly coverage_max_month: '2026-11';
+  readonly dda_manifest_sha256: string;
+  readonly dka_tag: string;
+  readonly dka_commit: string;
+  readonly dka_anchors: readonly {
+    readonly entry_id: string;
+    readonly version: string;
+    readonly role: string;
+    readonly sha256: string;
+  }[];
+  readonly doa_base_version: '0.2.0-draft';
+  readonly doa_monthly_version: '0.3.0-draft';
+  readonly doa_base_sha256: string;
+  readonly doa_extension_sha256: string;
+  readonly doa_shape_sha256: string;
+  readonly doa_lock_sha256: string;
+  readonly doa_purpose_scope_sha256: string;
+  readonly candidate_manifest_sha256: string;
+  readonly release_manifest_sha256: string;
+  readonly release_sha256_file_digest: string;
+  readonly release_lock_sha256: string;
+  readonly build_digest: string;
+  readonly config_sha256: string;
+  readonly runtime_db_path_sha256: string;
+  readonly allowed_store_code_sha256: string;
+  readonly stat_month: '2026-10';
+  readonly max_observation_month: '2026-10';
+  readonly bucket: 'B2';
+  readonly activity_tier: 'all';
+  readonly holdout_ratio: 0.2;
+  readonly max_runs: 1;
+  readonly max_previews: 1;
+  readonly max_token_writes: 1;
+  readonly allowed_actions: readonly ['read', 'batch_preview'];
+  readonly allowed_tools: readonly string[];
+  readonly list_purpose: 'operational_candidate_list';
+  readonly c01_summary_sha256: string;
+  readonly exclusion_source_sha256: string;
+  readonly exclusion_decisions_digest: string;
+  readonly valid_from: string;
+  readonly expires_exclusive: string;
+  readonly revocation_state: 'active' | 'revoked';
+}
+
 export interface RecallSnapshotMeta {
   readonly snapshot_id: string;
   readonly published: boolean;
@@ -31,6 +183,9 @@ export interface RecallSnapshotMeta {
   readonly declared_gaps: readonly string[];
   readonly phone_anomaly_rate?: number;
   readonly baseline_anomaly_rate?: number;
+  readonly synthetic_test_binding?: SyntheticRecallBinding;
+  readonly daily_binding?: DailyRecallBinding;
+  readonly c02_preview_binding?: C02IsolatedPreviewBinding;
 }
 
 export interface RecallMemberRecord {

@@ -2,6 +2,7 @@
 """AO 对 DDA 公共契约的消费方检查；仅使用标准库，不导入 DDA 源码。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -73,6 +74,41 @@ def verify_consumer_contract(
     if set(tables) & set(contract.get("non_public_tables", [])):
         raise ContractCompatibilityError("公共资产与非公开表存在交集")
 
+    version = contract["version"]
+    monthly = contract.get("member_semantics")
+    profiles = consumption["recall_monthly"]
+    package = monthly.get("coverage_snapshot_id") if isinstance(monthly, dict) else None
+    choices = profiles.get(package, {}) if isinstance(package, str) else {}
+    if version not in choices or choices[version] != contract.get("schema_migration"):
+        raise ContractCompatibilityError("月度契约、迁移与快照组合不在已核范围")
+    required_member = {"fact_member_monthly_active", "dim_member_profile"}
+    if package == "SNAP-202611-002" and not any(
+        a.get("asset_id") == "shop" and a.get("table") == "dim_shop" and a.get("status", "available") == "available"
+        for a in assets
+    ):
+        raise ContractCompatibilityError("002 缺少可用的门店维度")
+    order_digests = consumption["member_order_semantics_sha256"]
+    if version in order_digests:
+        order = contract.get("member_order_semantics")
+        if not isinstance(order, dict) or not all(
+            isinstance(order.get(k), str) and order[k].strip() for k in ("amount_rule", "refund_rule")
+        ):
+            raise ContractCompatibilityError("缺少会员订单金额与退款范围声明")
+        if version == "1.3.1" and (order.get("snapshot_kind"), order.get("coverage_snapshot_id")) != (
+            "member_order_fact", "SNAP-202611-003"
+        ):
+            raise ContractCompatibilityError("订单快照身份不符")
+        canonical = json.dumps(order, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        if hashlib.sha256(canonical).hexdigest() != order_digests[version]:
+            raise ContractCompatibilityError("订单事实口径或适用范围变更，须重新核验")
+        required_member.add("fact_member_order_line")
+        required_gaps = set(consumption["member_order_declared_gaps"])
+    if not required_member <= {
+        a["asset_id"] for a in assets
+        if a.get("table") == a["asset_id"] and a.get("status", "available") == "available"
+    }:
+        raise ContractCompatibilityError("会员资产缺失、不可用或表名不符")
+
     declared_gaps_raw = contract.get("declared_gaps")
     if required_gaps:
         if not isinstance(declared_gaps_raw, list) or any(
@@ -83,8 +119,13 @@ def verify_consumer_contract(
         if missing_gaps:
             raise ContractCompatibilityError(f"契约 declared_gaps 缺少必需缺口声明：{missing_gaps}")
 
+        if len(declared_gaps_raw) != len(required_gaps):
+            raise ContractCompatibilityError("declared_gaps 重复或未核准")
+
     return {
         "result": "PASS",
+        "monthly_snapshot_id": package,
+        "monthly_unsupported": sorted(consumption["required_declared_gaps"]),
         "contract_id": consumption["contract_id"],
         "contract_version": contract["version"],
         "consumption_version": consumption["consumption_version"],

@@ -1,0 +1,14 @@
+{
+  "document_kind": "non_authorizing_inactive_trust_root_template",
+  "activated": false,
+  "note": "仅记录参考模板（S20 已收口内层状态占位）；不生成正式密钥、不写入稳定资格根。运行时绝不从待验证目录加载 trusted-issuer.json 自指定公钥，正式公钥须经另行授权固化于代码 PINNED_DAILY_TRUSTED_ISSUERS。当前稳定根与固定公钥表均为空。",
+  "schema_version": "ao-recall-daily-trust/1",
+  "status": "<PLACEHOLDER_NOT_ACTIVE>",
+  "authority_id": "DAPM",
+  "issuer_id": "<TRUSTED_ISSUER_ID>",
+  "key_id": "<TRUSTED_KEY_ID>",
+  "public_key_pem": "<PLACEHOLDER_NOT_A_REAL_KEY>",
+  "public_key_sha256": "<SHA256_OF_PUBLIC_KEY_PEM>",
+  "valid_from": "<ISO8601_VALID_FROM>",
+  "valid_to": "<ISO8601_EXPIRES_EXCLUSIVE>"
+}

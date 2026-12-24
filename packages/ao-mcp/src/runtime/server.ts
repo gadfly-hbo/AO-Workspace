@@ -17,6 +17,7 @@ import { createSyntheticRuntimeBundleSource } from './bundles.js';
 import type { RuntimeBundleSource } from './bundles.js';
 import type { RecallBundleSource } from './recall-bundles.js';
 import type { RecallParquetAdapter } from './recall-parquet-adapter.js';
+import type { QualificationProfileLoader } from '../upstream/recall-monthly.js';
 import { openSharedRuntimeStore } from './deps.js';
 import type {
   RuntimeIdGenerators,
@@ -55,6 +56,8 @@ export interface AoRuntimeServerOptions {
   readonly recallBundleSource?: RecallBundleSource;
   /** 真实 DDA Parquet 只读适配器（R5 / Issue #39 可选注入）。 */
   readonly recallAdapter?: RecallParquetAdapter;
+  /** 仅测试入口显式注入；不得经环境变量/日常配置启用。 */
+  readonly recallProfileLoader?: QualificationProfileLoader;
 }
 
 export interface AoRuntimeServer {
@@ -109,6 +112,7 @@ export function createAoRuntimeServer(
         ? {}
         : { recallBundleSource: options.recallBundleSource }),
       ...(options.recallAdapter === undefined ? {} : { recallAdapter: options.recallAdapter }),
+      ...(options.recallProfileLoader === undefined ? {} : { profileLoader: options.recallProfileLoader }),
       env,
     }),
   });

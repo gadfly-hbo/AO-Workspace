@@ -12,6 +12,7 @@ import { DDA_CONTRACT_PATH_ENV, loadDdaContractFromPathValue } from './contract.
 import { createSyntheticUpstreamProvider } from './synthetic.js';
 import { createUpstreamTools } from './tools.js';
 import type { UpstreamReadonlyProvider } from './provider.js';
+import type { QualificationProfileLoader } from './recall-monthly.js';
 
 export const UPSTREAM_READONLY_MCP_SERVER_NAME = 'upstream-readonly-mcp';
 
@@ -28,6 +29,8 @@ export interface UpstreamReadonlyServerOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** 是否注册召回试点工具（+2 上游工具与 DOA 4 新 Shape；默认 false 不扰动 M1–M7 / ao-host）。 */
   readonly includeRecall?: boolean;
+  /** 仅测试入口显式注入；不得经环境变量/日常配置启用。 */
+  readonly recallProfileLoader?: QualificationProfileLoader;
 }
 
 export type UpstreamEnv = Readonly<Record<string, string | undefined>>;
@@ -60,6 +63,7 @@ export function createUpstreamReadonlyServer(
     instructions: UPSTREAM_INSTRUCTIONS,
     tools: createUpstreamTools(provider, {
       ...(options.includeRecall === undefined ? {} : { includeRecall: options.includeRecall }),
+      ...(options.recallProfileLoader === undefined ? {} : { profileLoader: options.recallProfileLoader }),
       env,
     }),
   });

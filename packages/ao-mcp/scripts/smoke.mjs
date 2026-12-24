@@ -4,7 +4,7 @@
  * 以子进程方式启动**构建产物** `dist/bin/upstream-readonly-mcp.js` 与
  * `dist/bin/ao-runtime-mcp.js`，走 stdin/stdout JSON-RPC：
  * `initialize` → `notifications/initialized` → `tools/list` → `tools/call`。
- * 断言工具数量（10 / 13，含召回试点工具）与一次成功调用；任一失败即非 0 退出。
+ * 断言工具数量（10 / 14，含召回试点工具）与一次成功调用；任一失败即非 0 退出。
  *
  * 全合成数据、临时 `AO_RUNTIME_DB_PATH`（仓库外）并在结束时清理；无网络出网。
  */

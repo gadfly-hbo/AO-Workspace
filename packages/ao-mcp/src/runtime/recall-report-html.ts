@@ -248,13 +248,19 @@ export interface RenderDiagnosisReportInput {
   readonly tier_counts: Readonly<{ readonly high_freq_active: number; readonly other_member: number }>;
   readonly pools: readonly DormantBucketSummary[];
   readonly critical_warning_summary: readonly DiagnosisCriticalStoreItem[];
-  readonly anomaly_total_candidates: number;
-  readonly anomaly_threshold: number;
+  readonly verification_only?: boolean;
+  readonly identity_gap?: { readonly policy_id: string; readonly policy_sha256: string };
+  readonly anomaly_total_candidates: number | null;
+  readonly anomaly_threshold: number | null;
   readonly dda_contract_version: string;
+  readonly snapshot_contract_version?: string | null;
+  readonly processing_version?: string | null;
   readonly doa_contract_version: string;
   readonly doa_shacl_validated: boolean;
   readonly doa_shacl_source: string;
   readonly data_readiness: string;
+  readonly snapshot_basis_disclosure?: string;
+  readonly report_trace_digest?: string;
 }
 
 export interface DiagnosisPlainConclusions {
@@ -265,6 +271,20 @@ export interface DiagnosisPlainConclusions {
 
 export function buildDiagnosisPlainConclusions(input: RenderDiagnosisReportInput): DiagnosisPlainConclusions {
   const activeTotal = input.active_total_members;
+  if (input.verification_only) {
+    const pending = input.pending_origin_count > 0 || input.pool_pending_review_count > 0;
+    return {
+      badge_text: '仅供本机验收',
+      headline_summary: `${input.stat_month} 活跃会员 ${fmtInt(activeTotal)} 人，来源待核 ${fmtInt(input.pending_origin_count)} 人。会员存量 ${fmtInt(input.pool_total_members)} 人，存量待核 ${fmtInt(input.pool_pending_review_count)} 人。`,
+      action_suggestions: [
+        `来源按 ${input.start_month} 起的可见活跃月份核算，结论只适用于该窗口。`,
+        ...(input.identity_gap ? ['少量会员未匹配到首单月记录。已保留当月活跃人数，有历史活跃记录的按最近一次归属，其余单列待核。'] : []),
+        pending || input.data_readiness !== 'full'
+          ? '先核实待核记录和历史覆盖。两项待核分别统计，不合并计数。'
+          : '请复核统计范围和分段合计。此报告不用于触达决策。',
+      ],
+    };
+  }
   const oldShareText = activeTotal > 0 ? `${((input.returning_old_count / activeTotal) * 100).toFixed(1)}%` : '0.0%';
 
   const b1 = input.pools.find((p) => p.bucket === 'B1')?.current_pool_count ?? 0;
@@ -332,6 +352,12 @@ export function renderDiagnosisReportHtml(input: RenderDiagnosisReportInput): st
   const oldPct = activeTotal > 0 ? (input.returning_old_count / activeTotal) * 100 : 0;
   const newPct = activeTotal > 0 ? (input.pure_new_count / activeTotal) * 100 : 0;
 
+  const showOriginCounts = input.verification_only &&
+    (activeTotal === 0 || input.pending_origin_count > 0 || oldPct === 0 || newPct === 0);
+  const shareLabel = (pct: number) => input.verification_only
+    ? (activeTotal ? `占当月活跃人数 ${pct.toFixed(1)}%` : '无可用分母')
+    : `占当月消费 ${pct.toFixed(1)}%`;
+
   const oldBarWidth = activeTotal > 0 ? Math.max(0, Math.min(596, Math.round((input.returning_old_count / activeTotal) * 596))) : 298;
   const newBarStart = oldBarWidth + 4;
   const newBarWidth = Math.max(0, 600 - newBarStart);
@@ -374,6 +400,7 @@ export function renderDiagnosisReportHtml(input: RenderDiagnosisReportInput): st
   const subtitle = `${scopePart} · 统计月份 ${input.stat_month}`;
 
   const bodyHtml = `
+  ${input.snapshot_basis_disclosure ? `<div class="notice-info"><strong>统计口径说明</strong>：${escapeHtml(input.snapshot_basis_disclosure)}</div>` : ''}
   <article class="card call-card">
     <div class="sec-head">
       <h2 class="sec-title">一句话结论与行动建议</h2>
@@ -396,12 +423,12 @@ export function renderDiagnosisReportHtml(input: RenderDiagnosisReportInput): st
       <div class="kpi-box">
         <span class="k-label">历史回流老客</span>
         <strong class="k-val">${fmtInt(input.returning_old_count)} 人</strong>
-        <span class="k-sub">占当月消费 ${oldPct.toFixed(1)}%</span>
+        <span class="k-sub">${shareLabel(oldPct)}</span>
       </div>
       <div class="kpi-box">
         <span class="k-label">首次消费新客</span>
         <strong class="k-val">${fmtInt(input.pure_new_count)} 人</strong>
-        <span class="k-sub">占当月消费 ${newPct.toFixed(1)}%</span>
+        <span class="k-sub">${shareLabel(newPct)}</span>
       </div>
       <div class="kpi-box">
         <span class="k-label">门店可分析总会员盘子</span>
@@ -411,12 +438,16 @@ export function renderDiagnosisReportHtml(input: RenderDiagnosisReportInput): st
     </div>
     <div class="chart-wrap">
       <span class="k-label">本月消费来源构成</span>
-      <svg viewBox="0 0 600 44" width="100%" height="44" role="img" aria-label="历史回流老客与首次消费新客占比图">
+      ${showOriginCounts
+        ? `<p class="k-sub">${activeTotal === 0
+          ? '当月无活跃会员，不计算占比'
+          : `历史回流老客 ${fmtInt(input.returning_old_count)} 人 · 首次消费新客 ${fmtInt(input.pure_new_count)} 人 · 来源待核 ${fmtInt(input.pending_origin_count)} 人`}</p>`
+        : `<svg viewBox="0 0 600 44" width="100%" height="44" role="img" aria-label="历史回流老客与首次消费新客占比图">
         <rect x="0" y="6" width="${String(oldBarWidth)}" height="24" rx="4" fill="#6D28D9" />
         <rect x="${String(newBarStart)}" y="6" width="${String(newBarWidth)}" height="24" rx="4" fill="#CBD5E1" />
         <text x="10" y="22" font-size="12" font-weight="500" fill="#FFFFFF">${escapeHtml(`历史回流老客 ${oldPct.toFixed(1)}%`)}</text>
         <text x="${String(Math.min(460, newBarStart + 8))}" y="22" font-size="12" font-weight="500" fill="#0F172A">${escapeHtml(`新客 ${newPct.toFixed(1)}%`)}</text>
-      </svg>
+      </svg>`}
     </div>
   </article>
 
@@ -457,7 +488,9 @@ export function renderDiagnosisReportHtml(input: RenderDiagnosisReportInput): st
         : '<p class="notice-info">当前范围内暂无高频核心客临近跨桶预警。</p>'
     }
     ${
-      input.unmatched_geo_store_count > 0
+      input.unmatched_geo_store_count > 0 && input.verification_only
+        ? '<div class="notice-info">部分历史门店缺少标准省市标签，请核实覆盖范围。</div>'
+        : input.unmatched_geo_store_count > 0
         ? '<div class="notice-info"><strong>覆盖范围提醒</strong>：当前快照内仍有部分历史门店暂未关联到标准省市标签；如果您手上有明确的门店清单，欢迎在发起派单前提供核对，避免遗漏。</div>'
         : ''
     }
@@ -466,8 +499,13 @@ export function renderDiagnosisReportHtml(input: RenderDiagnosisReportInput): st
       <div class="tech-grid">
         <div><span class="k-label">数据快照与起点</span><p class="mono">${escapeHtml(input.snapshot_id)} · 矩阵起点 ${escapeHtml(input.start_month)} · data_readiness=${escapeHtml(input.data_readiness)}</p></div>
         <div><span class="k-label">恒等式核对</span><p class="mono">五桶合计 + pending_review_count(${String(input.pool_pending_review_count)}) = total_members(${String(input.pool_total_members)}) · 来源待核 ${String(input.pending_origin_count)}</p></div>
-        <div><span class="k-label">异常观察与本体门禁</span><p class="mono">高频异常候选 ${String(input.anomaly_total_candidates)}（阈值 ${String(input.anomaly_threshold)}，保守不剔除）· DOA SHACL validated=${String(input.doa_shacl_validated)} (${escapeHtml(input.doa_shacl_source)} / ${escapeHtml(input.doa_contract_version)})</p></div>
-        <div><span class="k-label">契约与能力边界</span><p class="mono">DDA ${escapeHtml(input.dda_contract_version)} · 不含逐笔交易金额、退款与核销流水，不估算销售金额或 ROI</p></div>
+        ${input.identity_gap ? `<div><span class="k-label">身份断档裁决</span><p class="mono">${escapeHtml(input.identity_gap.policy_id)} · ${escapeHtml(input.identity_gap.policy_sha256)}</p></div>` : ''}
+        <div><span class="k-label">异常观察与本体门禁</span><p class="mono">${input.anomaly_total_candidates === null || input.anomaly_threshold === null
+          ? '高频异常候选未查询（仅做月度汇总核验）'
+          : `高频异常候选 ${String(input.anomaly_total_candidates)}（阈值 ${String(input.anomaly_threshold)}，保守不剔除）`}· DOA SHACL validated=${String(input.doa_shacl_validated)} (${escapeHtml(input.doa_shacl_source)} / ${escapeHtml(input.doa_contract_version)})</p></div>
+        <div><span class="k-label">契约与能力边界</span><p class="mono">DDA 消费 ${escapeHtml(input.dda_contract_version)}${input.snapshot_contract_version ? ` · 快照发布 ${escapeHtml(input.snapshot_contract_version)} · 加工 ${escapeHtml(input.processing_version ?? '—')}` : ''} · 不含逐笔交易金额、退款与核销流水，不估算销售金额或 ROI</p></div>
+        ${input.snapshot_basis_disclosure ? `<div><span class="k-label">快照统计口径</span><p class="mono">${escapeHtml(input.snapshot_basis_disclosure)}</p></div>` : ''}
+        ${input.report_trace_digest ? `<div><span class="k-label">内部查询指纹（仅供追溯）</span><p class="mono">${escapeHtml(input.report_trace_digest)}</p></div>` : ''}
       </div>
     </details>
   </article>`;
@@ -533,6 +571,9 @@ export function renderBatchPlanReportHtml(input: RenderBatchPlanReportInput): st
     byStore.set(s.store_code, entry);
   }
 
+  const isDailyOperationalList = batch.traceability.daily_binding !== undefined;
+  const treatmentLabel = isDailyOperationalList ? '实验组运营名单' : '计划触达';
+  const treatmentKpiLabel = isDailyOperationalList ? '实验组运营名单人数' : '计划触达人数';
   const storeCardsHtml = [...byStore.entries()]
     .map(([storeCode, info]) => {
       const rows = info.strata
@@ -548,12 +589,12 @@ export function renderBatchPlanReportHtml(input: RenderBatchPlanReportInput): st
           <span class="badge tone-brand">${escapeHtml(info.rc_code)}</span>
         </div>
         <div class="store-kpi">
-          <div><span class="k-label">计划触达</span><strong class="k-val-md">${fmtInt(info.treatment)} 人</strong></div>
+          <div><span class="k-label">${treatmentLabel}</span><strong class="k-val-md">${fmtInt(info.treatment)} 人</strong></div>
           <div><span class="k-label">对比观察组</span><strong class="k-val-md">${fmtInt(info.control)} 人</strong></div>
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>沉睡档位</th><th class="num">计划触达</th><th class="num">对比观察</th></tr></thead>
+            <thead><tr><th>沉睡档位</th><th class="num">${treatmentLabel}</th><th class="num">对比观察</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
@@ -568,20 +609,24 @@ export function renderBatchPlanReportHtml(input: RenderBatchPlanReportInput): st
       <h2 class="sec-title">一句话方案结论与下一步</h2>
       <span class="badge tone-ok">已由本机账户人工确认签核</span>
     </div>
-    <p class="lead-text">本次共圈选合规待召回会员 ${fmtInt(totalEligible)} 人，覆盖 ${String(byStore.size)} 家门店：已按规范留出 ${holdoutShareText}（${fmtInt(totalControl)} 人）作为对比观察组不触达，其余 ${fmtInt(totalTreatment)} 人进入正式触达名单。</p>
-    <p class="body-copy">下一步：请使用受控导出目录内的门店请求文件交由离线工具还原外呼名单；待下月新数据到达后，可一键生成次月复盘效果报告。</p>
+    <p class="lead-text">${isDailyOperationalList
+      ? `本次共圈选业务入选候选会员 ${fmtInt(totalEligible)} 人，覆盖 ${String(byStore.size)} 家门店：已按规范留出 ${holdoutShareText}（${fmtInt(totalControl)} 人）作为对比观察组不导出，其余 ${fmtInt(totalTreatment)} 人进入实验组运营候选名单。`
+      : `本次共圈选合规待召回会员 ${fmtInt(totalEligible)} 人，覆盖 ${String(byStore.size)} 家门店：已按规范留出 ${holdoutShareText}（${fmtInt(totalControl)} 人）作为对比观察组不触达，其余 ${fmtInt(totalTreatment)} 人进入正式触达名单。`}</p>
+    <p class="body-copy">${isDailyOperationalList
+      ? '下一步：请将私下交付的实验组运营候选名单交由运营人员自行决定是否及如何触达。本名单未核验会员触达许可，不能据此声称已核准触达，导出人数不等同于实际触达人数；AO 与 Agent 不具备触达能力。待下月新数据到达后，可按同版快照生成次月复盘效果报告。'
+      : '下一步：请使用受控导出目录内的门店请求文件交由离线工具还原外呼名单；待下月新数据到达后，可一键生成次月复盘效果报告。'}</p>
   </article>
 
   <article class="card">
     <h2 class="sec-title">方案总览</h2>
     <div class="kpi-grid">
       <div class="kpi-box">
-        <span class="k-label">计划触达人数</span>
+        <span class="k-label">${treatmentKpiLabel}</span>
         <strong class="k-val">${fmtInt(totalTreatment)} 人</strong>
-        <span class="k-sub">占合规总人数 ${totalEligible > 0 ? ((totalTreatment / totalEligible) * 100).toFixed(2) : '0.00'}%</span>
+        <span class="k-sub">${isDailyOperationalList ? '占业务入选总人数' : '占合规总人数'} ${totalEligible > 0 ? ((totalTreatment / totalEligible) * 100).toFixed(2) : '0.00'}%</span>
       </div>
       <div class="kpi-box">
-        <span class="k-label">对比观察组（不触达）</span>
+        <span class="k-label">${isDailyOperationalList ? '对照组（不导出）' : '对比观察组（不触达）'}</span>
         <strong class="k-val">${fmtInt(totalControl)} 人</strong>
         <span class="k-sub">占 ${holdoutShareText}（满足 ≥ ${(batch.holdout_ratio * 100).toFixed(0)}% 要求）</span>
       </div>
@@ -592,7 +637,9 @@ export function renderBatchPlanReportHtml(input: RenderBatchPlanReportInput): st
       </div>
     </div>
     <div class="notice-info">
-      <strong>为什么要留出对比观察组？</strong> 观察组名单不会进入任何外呼或发券导出文件，仅用于在次月对比“有触达 vs 无触达”的真实回流差异，判断活动是否真正带来新增回流。
+      ${isDailyOperationalList
+        ? '<strong>为什么要留出对照组？</strong> 对照组名单严禁进入任何运营名单导出文件，仅用于在次月按发单时的锁定分组对比“实验组与对照组次月回流率差异”。本名单未核验会员触达许可，缺少实际触达记录时不能将名单交付等同于实际触达。'
+        : '<strong>为什么要留出对比观察组？</strong> 观察组名单不会进入任何外呼或发券导出文件，仅用于在次月对比“有触达 vs 无触达”的真实回流差异，判断活动是否真正带来新增回流。'}
     </div>
   </article>
 
@@ -630,36 +677,107 @@ export interface RenderReviewOutcomeReportInput {
 
 export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportInput): string {
   const { batch, reviewData } = input;
+  const isDailyOperationalList = batch.traceability.daily_binding !== undefined;
+  const isDecisionGradeTier = (s: ReviewBatchData['strata'][number]) =>
+    s.sample_tier !== 'exploratory' &&
+    s.sample_tier !== 'insufficient_sample' &&
+    s.sample_tier !== 'empty_arm';
   const sigPositive = reviewData.strata.filter(
-    (s) => s.statistically_significant === true && (s.lift_pp ?? 0) > 0,
+    (s) => isDecisionGradeTier(s) && s.statistically_significant === true && (s.lift_pp ?? 0) > 0,
   );
   const sigNegative = reviewData.strata.filter(
-    (s) => s.statistically_significant === true && (s.lift_pp ?? 0) < 0,
+    (s) => isDecisionGradeTier(s) && s.statistically_significant === true && (s.lift_pp ?? 0) < 0,
+  );
+  const expSigPositive = reviewData.strata.filter(
+    (s) => s.sample_tier === 'exploratory' && s.statistically_significant === true && (s.lift_pp ?? 0) > 0,
+  );
+  const expSigNegative = reviewData.strata.filter(
+    (s) => s.sample_tier === 'exploratory' && s.statistically_significant === true && (s.lift_pp ?? 0) < 0,
   );
   const hasNonSig = reviewData.strata.some((s) => s.statistically_significant === false);
 
-  let headlineSummary = `次月（${reviewData.observation_month}）复盘共跟踪 ${String(reviewData.strata.length)} 个门店分群：`;
-  let badgeText = '差异尚不明显 · 建议暂缓扩大投入';
+  let headlineSummary = isDailyOperationalList
+    ? `次月（${reviewData.observation_month}）复盘按发单时锁定分组共跟踪 ${String(reviewData.strata.length)} 个门店分群：`
+    : `次月（${reviewData.observation_month}）复盘共跟踪 ${String(reviewData.strata.length)} 个门店分群：`;
+  let badgeText = isDailyOperationalList ? '实验组与对照组差异尚不明显' : '差异尚不明显 · 建议暂缓扩大投入';
   let badgeTone = 'tone-neutral';
   const suggestions: string[] = [];
 
   if (sigPositive.length > 0) {
-    badgeText = `共 ${String(sigPositive.length)} 个分群效果明确`;
+    badgeText = isDailyOperationalList
+      ? `共 ${String(sigPositive.length)} 个分群实验组回流率高于对照组`
+      : `共 ${String(sigPositive.length)} 个分群效果明确`;
     badgeTone = 'tone-ok';
     const labels = sigPositive
       .slice(0, 3)
       .map((s) => `${s.store_code}「${BUCKET_PLAIN_LABELS[s.bucket]}」(+${(s.lift_pp ?? 0).toFixed(1)}%)`)
       .join('、');
-    headlineSummary += `其中 ${labels} 触达组回流率明显高于对比观察组；`;
-    suggestions.push('建议继续保留或聚焦上述效果明确的高转化分群。');
+    if (isDailyOperationalList) {
+      headlineSummary += `其中 ${labels} 实验组次月回流率明显高于对照组；`;
+      suggestions.push('实验组与对照组次月回流率差异已按锁定分组统计；因缺少实际触达记录，该差异不归因为触达效果，建议结合线下运营执行记录复核后再决策。');
+    } else {
+      headlineSummary += `其中 ${labels} 触达组回流率明显高于对比观察组；`;
+      suggestions.push('建议继续保留或聚焦上述效果明确的高转化分群。');
+    }
+  } else if (sigNegative.length > 0) {
+    const negLabels = sigNegative
+      .slice(0, 3)
+      .map((s) => `${s.store_code}「${BUCKET_PLAIN_LABELS[s.bucket]}」(${(s.lift_pp ?? 0).toFixed(1)}%)`)
+      .join('、');
+    badgeTone = 'tone-danger';
+    if (isDailyOperationalList) {
+      badgeText = `共 ${String(sigNegative.length)} 个分群对照组回流率高于实验组（待复核）`;
+      headlineSummary += `其中 ${negLabels} 对照组次月回流率高于实验组（缺少实际触达记录，不归因为触达效果，也不据此建议停投）；`;
+    } else {
+      badgeText = `共 ${String(sigNegative.length)} 个分群观察组高于触达组（待复核）`;
+      headlineSummary += `其中 ${negLabels} 观察组次月回流率高于触达组；`;
+    }
+  } else if (expSigPositive.length > 0 || expSigNegative.length > 0) {
+    badgeTone = 'tone-neutral';
+    badgeText = '探索性观察（无可靠事前基准或样本偏少，未确认增量）';
+    const expParts: string[] = [];
+    if (expSigPositive.length > 0) {
+      const labels = expSigPositive
+        .slice(0, 3)
+        .map((s) => `${s.store_code}「${BUCKET_PLAIN_LABELS[s.bucket]}」(+${(s.lift_pp ?? 0).toFixed(1)}%)`)
+        .join('、');
+      expParts.push(
+        isDailyOperationalList
+          ? `${labels} 观察到实验组回流率高于对照组`
+          : `${labels} 观察到触达组回流率高于观察组`,
+      );
+    }
+    if (expSigNegative.length > 0) {
+      const labels = expSigNegative
+        .slice(0, 3)
+        .map((s) => `${s.store_code}「${BUCKET_PLAIN_LABELS[s.bucket]}」(${(s.lift_pp ?? 0).toFixed(1)}%)`)
+        .join('、');
+      expParts.push(
+        isDailyOperationalList
+          ? `${labels} 观察到对照组回流率高于实验组`
+          : `${labels} 观察到观察组回流率高于触达组`,
+      );
+    }
+    headlineSummary += `其中 ${expParts.join('，')}，但缺少事前可比历史对照基准或样本不足，属于探索性观察，不代表决策级样本量，亦未确认增量；`;
+    suggestions.push(
+      isDailyOperationalList
+        ? '上述差异仅供探索观察，不得据此宣称已达决策级样本量、已确认增量或归因为触达效果，也不作为扩投/停投依据。'
+        : '上述差异缺少事前可比历史对照基准或样本不足，仅供探索观察，不作为已确认增量或扩大投入依据。',
+    );
   } else {
-    headlineSummary += '各分群的触达组与对比观察组回流率暂未拉开明确差距；';
+    headlineSummary += isDailyOperationalList
+      ? '各分群实验组与对照组的次月回流率暂未拉开明确差距；'
+      : '各分群的触达组与对比观察组回流率暂未拉开明确差距；';
   }
   if (sigNegative.length > 0) {
-    suggestions.push('部分分群出现观察组回流高于触达组的情况，建议复查触达文案与发券门槛后停投。');
+    suggestions.push(isDailyOperationalList
+      ? '部分分群出现对照组次月回流率高于实验组的情况；因缺少实际触达记录，不归因为触达效果，也不据此建议停投，请结合线下运营执行情况复核分组与样本背景。'
+      : '部分分群出现观察组回流高于触达组的情况，建议复查触达文案与发券门槛后停投。');
   }
-  if (hasNonSig || sigPositive.length === 0) {
-    suggestions.push('对于差异不明显或样本偏少的分群，当前微小波动属于正常随机起伏，不建议作为扩大投放的依据。');
+  if (hasNonSig || (sigPositive.length === 0 && expSigPositive.length === 0 && expSigNegative.length === 0)) {
+    suggestions.push(isDailyOperationalList
+      ? '对于差异不明显或样本偏少的分群，当前微小波动属于正常随机起伏，仅供参考观察，不作为触达归因依据。'
+      : '对于差异不明显或样本偏少的分群，当前微小波动属于正常随机起伏，不建议作为扩大投放的依据。');
   }
 
   const chartRows = reviewData.strata.slice(0, 8);
@@ -676,16 +794,19 @@ export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportIn
       const cWidth = Math.max(4, Math.round((cRate / maxRate) * 260));
       const baseY = 8 + idx * 48;
       const label = `${s.store_code} · ${BUCKET_PLAIN_LABELS[s.bucket]}`;
+      const isExploratory = s.sample_tier === 'exploratory';
       const diffText =
         s.lift_pp === null
           ? '样本不足'
           : s.statistically_significant === true && s.lift_pp > 0
-            ? `高出 ${s.lift_pp.toFixed(1)} 个百分点`
-            : '差异不明显';
+            ? `高出 ${s.lift_pp.toFixed(1)} 个百分点${isExploratory ? '·探索观察' : ''}`
+            : s.statistically_significant === true && s.lift_pp < 0
+              ? `低于对照组 ${Math.abs(s.lift_pp).toFixed(1)} 个百分点${isExploratory ? '·探索观察' : ''}`
+              : '差异不明显';
       return `
         <text x="0" y="${String(baseY + 12)}" font-size="12" fill="#0F172A">${escapeHtml(label)}</text>
         <rect x="170" y="${String(baseY)}" width="${String(tWidth)}" height="12" rx="2" fill="#6D28D9" />
-        <text x="${String(178 + tWidth)}" y="${String(baseY + 10)}" font-size="12" fill="${s.statistically_significant === true && (s.lift_pp ?? 0) > 0 ? '#15803D' : '#475569'}">${escapeHtml(`${fmtPct(s.treatment_rate, 1)}（${diffText}）`)}</text>
+        <text x="${String(178 + tWidth)}" y="${String(baseY + 10)}" font-size="12" fill="${!isExploratory && s.statistically_significant === true && (s.lift_pp ?? 0) > 0 ? '#15803D' : '#475569'}">${escapeHtml(`${fmtPct(s.treatment_rate, 1)}（${diffText}）`)}</text>
         <rect x="170" y="${String(baseY + 16)}" width="${String(cWidth)}" height="12" rx="2" fill="#94A3B8" />
         <text x="${String(178 + cWidth)}" y="${String(baseY + 26)}" font-size="12" fill="#475569">${escapeHtml(fmtPct(s.control_rate, 1))}</text>`;
     })
@@ -700,15 +821,31 @@ export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportIn
       const cCell = legacy.control_returned === undefined && s.control_rate === null ? '—' : `${cRetStr}（${fmtPct(s.control_rate, 1)}）`;
       const diffCell = s.lift_pp === null ? '—' : `${s.lift_pp >= 0 ? '+' : ''}${s.lift_pp.toFixed(1)}%`;
 
-      let verdictBadge = '<span class="badge tone-neutral">差异尚不明显，暂不扩大</span>';
+      let verdictBadge = isDailyOperationalList
+        ? '<span class="badge tone-neutral">实验组与对照组差异尚不明显</span>'
+        : '<span class="badge tone-neutral">差异尚不明显，暂不扩大</span>';
       if (s.sample_tier === 'insufficient_sample' || s.sample_tier === 'empty_arm') {
         verdictBadge = '<span class="badge tone-neutral">样本不足，不出增量</span>';
-      } else if (legacy.statistically_significant === true && (s.lift_pp ?? 0) > 0) {
-        verdictBadge = '<span class="badge tone-ok">样本充足且效果明确</span>';
-      } else if (legacy.statistically_significant === true && (s.lift_pp ?? 0) < 0) {
-        verdictBadge = '<span class="badge tone-danger">触达低于观察组，建议停投</span>';
       } else if (s.sample_tier === 'exploratory') {
-        verdictBadge = '<span class="badge tone-neutral">样本偏少，仅供观察</span>';
+        if (legacy.statistically_significant === true && (s.lift_pp ?? 0) > 0) {
+          verdictBadge = isDailyOperationalList
+            ? '<span class="badge tone-neutral">探索观察 · 实验组高于对照组（无事前基准，未确认增量）</span>'
+            : '<span class="badge tone-neutral">探索观察 · 触达组高于观察组（样本偏少或无基准，未确认增量）</span>';
+        } else if (legacy.statistically_significant === true && (s.lift_pp ?? 0) < 0) {
+          verdictBadge = isDailyOperationalList
+            ? '<span class="badge tone-neutral">探索观察 · 对照组高于实验组（无事前基准，仅供复核）</span>'
+            : '<span class="badge tone-neutral">探索观察 · 观察组高于触达组（样本偏少或无基准，仅供复核）</span>';
+        } else {
+          verdictBadge = '<span class="badge tone-neutral">样本偏少，仅供观察</span>';
+        }
+      } else if (legacy.statistically_significant === true && (s.lift_pp ?? 0) > 0) {
+        verdictBadge = isDailyOperationalList
+          ? '<span class="badge tone-ok">样本充足 · 实验组回流率高于对照组</span>'
+          : '<span class="badge tone-ok">样本充足且效果明确</span>';
+      } else if (legacy.statistically_significant === true && (s.lift_pp ?? 0) < 0) {
+        verdictBadge = isDailyOperationalList
+          ? '<span class="badge tone-danger">对照组回流率高于实验组（缺触达记录，仅供复核）</span>'
+          : '<span class="badge tone-danger">触达低于观察组，建议停投</span>';
       }
 
       return `<tr>
@@ -725,7 +862,7 @@ export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportIn
   const bodyHtml = `
   <article class="card ${sigPositive.length > 0 ? 'call-card-ok' : 'call-card'}">
     <div class="sec-head">
-      <h2 class="sec-title">一句话复盘结论与投入建议</h2>
+      <h2 class="sec-title">${isDailyOperationalList ? '一句话复盘结论与观察说明' : '一句话复盘结论与投入建议'}</h2>
       <span class="badge ${sigPositive.length > 0 ? 'tone-ok' : 'tone-brand'}">${escapeHtml(badgeText)}</span>
     </div>
     <p class="lead-text">${escapeHtml(headlineSummary)}</p>
@@ -736,14 +873,14 @@ export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportIn
 
   <article class="card">
     <div class="sec-head">
-      <h2 class="sec-title">触达组 vs 对比观察组 回流率对比</h2>
+      <h2 class="sec-title">${isDailyOperationalList ? '实验组 vs 对照组 次月回流率对比' : '触达组 vs 对比观察组 回流率对比'}</h2>
       <div class="legend-row">
-        <span class="legend-item"><span class="swatch swatch-brand"></span>计划触达组</span>
-        <span class="legend-item"><span class="swatch swatch-neutral"></span>对比观察组（未触达）</span>
+        <span class="legend-item"><span class="swatch swatch-brand"></span>${isDailyOperationalList ? '实验组（运营候选名单）' : '计划触达组'}</span>
+        <span class="legend-item"><span class="swatch swatch-neutral"></span>${isDailyOperationalList ? '对照组（未导出）' : '对比观察组（未触达）'}</span>
       </div>
     </div>
     <div class="chart-wrap">
-      <svg viewBox="0 0 660 ${String(chartSvgHeight)}" width="100%" height="${String(chartSvgHeight)}" role="img" aria-label="触达组与对比观察组回流率对比图">
+      <svg viewBox="0 0 660 ${String(chartSvgHeight)}" width="100%" height="${String(chartSvgHeight)}" role="img" aria-label="${isDailyOperationalList ? '实验组与对照组次月回流率对比图' : '触达组与对比观察组回流率对比图'}">
         ${chartSvgRows}
       </svg>
     </div>
@@ -760,17 +897,19 @@ export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportIn
           <tr>
             <th>门店</th>
             <th>沉睡档位</th>
-            <th class="num">触达组回流（人 / 率）</th>
-            <th class="num">观察组回流（人 / 率）</th>
-            <th class="num">对比差值</th>
-            <th>效果判断</th>
+            <th class="num">${isDailyOperationalList ? '实验组回流（人 / 率）' : '触达组回流（人 / 率）'}</th>
+            <th class="num">${isDailyOperationalList ? '对照组回流（人 / 率）' : '观察组回流（人 / 率）'}</th>
+            <th class="num">${isDailyOperationalList ? '回流率差值' : '对比差值'}</th>
+            <th>${isDailyOperationalList ? '差异说明' : '效果判断'}</th>
           </tr>
         </thead>
         <tbody>${detailRowsHtml}</tbody>
       </table>
     </div>
     <div class="notice-warn">
-      <strong>特别提示（真实投放 vs. 历史试算）</strong>：若本批次是基于历史快照做的无实际发券空跑回测，对比组间的微幅波动属于随机抽样误差，不作为真实营销投入收益依据。
+      ${isDailyOperationalList
+        ? '<strong>口径说明（运营名单分组 vs. 实际触达）</strong>：本复盘严格按发单时的锁定分组统计实验组与对照组的次月回流率差异；AO 不掌握实际触达记录，不得将导出人数等同于实际触达人数，亦不直接归因为触达效果或据此建议停投。'
+        : '<strong>特别提示（真实投放 vs. 历史试算）</strong>：若本批次是基于历史快照做的无实际发券空跑回测，对比组间的微幅波动属于随机抽样误差，不作为真实营销投入收益依据。'}
     </div>
     <details class="tech-details">
       <summary>查看技术溯源与校验口径（研发/审计用）</summary>
@@ -783,9 +922,11 @@ export function renderReviewOutcomeReportHtml(input: RenderReviewOutcomeReportIn
   </article>`;
 
   return wrapReportDocument(
-    `老客召回次月复盘报告 · ${batch.batch_id}`,
-    '老客召回次月复盘效果报告',
-    `批次 ${batch.batch_id} · 投放月 ${batch.stat_month} → 观察月 ${reviewData.observation_month}`,
+    isDailyOperationalList ? `老客召回次月分组回流复盘报告 · ${batch.batch_id}` : `老客召回次月复盘报告 · ${batch.batch_id}`,
+    isDailyOperationalList ? '老客召回次月分组回流复盘报告' : '老客召回次月复盘效果报告',
+    isDailyOperationalList
+      ? `批次 ${batch.batch_id} · 圈选月 ${batch.stat_month} → 观察月 ${reviewData.observation_month}`
+      : `批次 ${batch.batch_id} · 投放月 ${batch.stat_month} → 观察月 ${reviewData.observation_month}`,
     `<span class="badge ${badgeTone}">${escapeHtml(badgeText)}</span>`,
     bodyHtml,
   );

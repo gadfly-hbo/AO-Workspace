@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -39,6 +39,13 @@ const DEFAULT_FS: RuntimeDbPathFs = {
   mkdirSync: (path, options) => mkdirSync(path, options),
   realpathSync: (path) => realpathSync.native(path),
 };
+
+// 只重抽本机生成且碰巧含手机号模式的 UUID。外来文本和编号仍走同一 PII 拦截。
+export function recallUuid(generate: () => string = randomUUID): string {
+  let value = generate();
+  while (CONTINUOUS_PHONE_RE.test(value) || SEPARATED_PHONE_RE.test(value)) value = generate();
+  return value;
+}
 
 export function assertNoPiiString(value: string, fieldPath: string): void {
   const trimmed = value.trim();

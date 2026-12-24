@@ -11,8 +11,9 @@ import {
   openRecallStore,
   previewRecallBatch,
   recordHumanBatchDecision,
+  reviewRecallBatch,
 } from './index.js';
-import type { RecallMemberRecord, RecallSnapshotMeta } from './index.js';
+import type { RecallMemberRecord, RecallSnapshotMeta, RecallStore } from './index.js';
 
 const tempDirs: string[] = [];
 
@@ -83,6 +84,16 @@ describe('召回协议硬锁（I2 / I3 / I4 / I5）与 DDA recall-restore-reques
       if (!preview.ok) throw new Error('expected ok');
       // I5：preview 输出不含任何 member_key
       expect(JSON.stringify(preview)).not.toContain('mk_');
+
+      for (const changed of [{ dda_contract_version: '1.2.2' }, { doa_contract_version: '0.3.0-draft' }]) {
+        expect(() => issueRecallBatch({
+          run_id: preview.data.run_id, gate_token: preview.data.gate_token,
+          snapshot: { ...FIXED_SNAPSHOT, dda_contract_version: changed.dda_contract_version ?? '1.1.0' },
+          stat_month: '2026-12', seed: 'seed-hardlock-1',
+          segments: [{ store_code: '1ZHRAS0141', bucket: 'B2', activity_tier: 'all' }], members,
+        }, { store, traceability: { ...FIXED_TRACEABILITY, ...changed }, now }))
+          .toThrow(expect.objectContaining({ code: 'GATE_TOKEN_INVALID' }));
+      }
 
       // 1) 伪造凭证
       expect(() =>
@@ -239,6 +250,22 @@ describe('召回协议硬锁（I2 / I3 / I4 / I5）与 DDA recall-restore-reques
         throw new Error('期望未审批前禁止导出');
       } catch (error) {
         expect((error as RecallKernelError).code).toBe('RECALL_APPROVAL_REQUIRED');
+      }
+
+      // 预览指纹不变时，改动签发时可回读的身份也不能获得批准。
+      const original = store.getBatch(issued.data.batch_id)!;
+      for (const delta of [
+        { doa_contract_version: '0.3.0-draft' }, { doa_contract_version: '' },
+        { dda_snapshot_id: 'SNAP-202611-001' },
+      ]) {
+        const changed = { ...original, snapshot_id: delta.dda_snapshot_id ?? original.snapshot_id,
+          traceability: { ...original.traceability, ...delta } };
+        const changedStore = { ...store, getBatchByTicket: () => changed };
+        expect(() => recordHumanBatchDecision({
+          approval_ticket: original.approval_ticket, decision: 'approved', approver_id: 'test',
+          expected_summary_digest: original.summary_digest,
+        }, { store: changedStore, now })).toThrow(expect.objectContaining({ code: 'APPROVAL_FINGERPRINT_MISMATCH' }));
+        expect(store.getLatestApproval(original.batch_id)).toBeNull();
       }
 
       // 经独立人工签核入口批准
@@ -609,4 +636,76 @@ print('HMAC_OK')`,
       store.close();
     }
   });
+
+  it('reviewRecallBatch 在内核层拒绝 002/003 批次的复盘写入', () => {
+    const dbDir = makeTempDir('ao-hl-review-002-');
+    const store = openRecallStore(join(dbDir, 'runtime.db'));
+    try {
+      for (const snapshotId of ['SNAP-202611-002', 'SNAP-202611-003']) {
+        expect(() => reviewRecallBatch({
+          batch_id: 'synthetic-review-002',
+          issue_snapshot_id: snapshotId,
+          review_snapshot: { ...FIXED_SNAPSHOT, snapshot_id: snapshotId },
+          stat_month: '2026-11',
+          strata_outcomes: [],
+        }, { store, traceability: { ...FIXED_TRACEABILITY, dda_snapshot_id: snapshotId }, now: () => new Date('2026-12-15T10:00:00Z') }))
+          .toThrow(expect.objectContaining({ code: 'APPROVAL_FINGERPRINT_MISMATCH' }));
+      }
+    } finally {
+      store.close();
+    }
+  });
+
+  it('002/003 真实形态草稿的批准与驳回均被内核拒绝且零写入副作用', () => {
+    for (const snapshotId of ['SNAP-202611-002', 'SNAP-202611-003']) {
+      const dbDir = makeTempDir('ao-hl-002-');
+      const store = openRecallStore(join(dbDir, 'runtime.db'));
+      try {
+        const snapshot: RecallSnapshotMeta = { ...FIXED_SNAPSHOT, snapshot_id: snapshotId };
+        const traceability = { ...FIXED_TRACEABILITY, dda_snapshot_id: snapshotId };
+        const members = makeSyntheticMembers(10);
+        const now = (): Date => new Date('2026-12-15T10:00:00Z');
+        const segments = [{ store_code: '1ZHRAS0141', bucket: 'B2' as const, activity_tier: 'all' as const }];
+        const preview = previewRecallBatch({
+          snapshot, stat_month: '2026-12', seed: `seed-${snapshotId}`, segments, members,
+        }, { store, traceability, now });
+        expect(preview.ok).toBe(true);
+        if (!preview.ok) continue;
+        const issued = issueRecallBatch({
+          run_id: preview.data.run_id, gate_token: preview.data.gate_token, snapshot,
+          stat_month: '2026-12', seed: `seed-${snapshotId}`, segments, members,
+        }, { store, traceability, now });
+        expect(issued.ok).toBe(true);
+        if (!issued.ok) continue;
+        const batch = store.getBatch(issued.data.batch_id);
+        expect(batch).not.toBeNull();
+        for (const decision of ['approved', 'rejected'] as const) {
+          const writes: string[] = [];
+          const fakeStore = {
+            getBatchByTicket: () => batch,
+            saveApproval: () => {
+              writes.push('saveApproval');
+              throw new Error('不得对 002/003 草稿写入审批');
+            },
+            updateBatchStatus: () => {
+              writes.push('updateBatchStatus');
+            },
+          } as unknown as RecallStore;
+          expect(() => recordHumanBatchDecision({
+            approval_ticket: batch!.approval_ticket,
+            approver_id: 'test',
+            expected_summary_digest: batch!.summary_digest,
+            decision,
+            ...(decision === 'rejected' ? { reject_note: 'synthetic test only' } : {}),
+          }, { store: fakeStore })).toThrow(expect.objectContaining({ code: 'APPROVAL_FINGERPRINT_MISMATCH' }));
+          expect(writes).toEqual([]);
+        }
+        expect(store.getBatch(issued.data.batch_id)?.status).toBe('draft');
+        expect(store.getLatestApproval(issued.data.batch_id)).toBeNull();
+      } finally {
+        store.close();
+      }
+    }
+  });
+
 });

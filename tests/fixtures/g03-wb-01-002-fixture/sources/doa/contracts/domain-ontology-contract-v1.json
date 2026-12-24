@@ -1,0 +1,7 @@
+{
+  "contract_id": "domain-ontology-contract",
+  "version": "0.2.0-draft",
+  "status": "synthetic_fixture",
+  "architecture_mode": "plan_b_declarative_only",
+  "runtime_engine_included": false
+}

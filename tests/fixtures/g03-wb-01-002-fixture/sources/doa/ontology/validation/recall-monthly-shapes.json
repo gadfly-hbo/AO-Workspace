@@ -1,0 +1,21 @@
+{
+  "@context": {
+    "sh": "http://www.w3.org/ns/shacl#",
+    "doa": "urn:doa:member-recall:",
+    "xsd": "http://www.w3.org/2001/XMLSchema#"
+  },
+  "@graph": [
+    {
+      "@id": "doa:MonthlyAmountMetricBlocked",
+      "@type": "sh:NodeShape",
+      "doa:shapeName": "MonthlyAmountMetricBlocked",
+      "sh:property": [
+        {
+          "sh:path": "doa:doa_contract_version",
+          "sh:hasValue": "0.3.0-draft",
+          "sh:minCount": 1
+        }
+      ]
+    }
+  ]
+}

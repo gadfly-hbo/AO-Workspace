@@ -11,8 +11,16 @@
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createUpstreamReadonlyServer } from '../upstream/server.js';
+import { loadRuntimeQualificationProfile } from '../upstream/recall-daily-formal.js';
 
-const server = createUpstreamReadonlyServer({ env: process.env, includeRecall: true });
+const formalConfigured = ['DDA_CONTRACT_PATH', 'DOA_ROOT', 'DKA_ROOT'].every(
+  (key) => (process.env[key] ?? '').trim() !== '',
+);
+const server = createUpstreamReadonlyServer({
+  env: process.env,
+  includeRecall: true,
+  ...(formalConfigured ? { recallProfileLoader: (env) => loadRuntimeQualificationProfile(env) } : {}),
+});
 const transport = new StdioServerTransport();
 
 let shuttingDown = false;

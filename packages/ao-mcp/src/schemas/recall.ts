@@ -91,6 +91,7 @@ export const DDA_GET_MEMBER_SNAPSHOT_META_OUTPUT_SCHEMA: JsonSchema = deepFreeze
     assets_present: { type: 'array', items: { type: 'string' } },
     source: { type: 'string', enum: ['real', 'synthetic'] },
     quality_detail: { type: 'object' },
+    snapshot_basis_disclosure: { type: 'string' },
   },
 });
 
@@ -108,6 +109,7 @@ export const DDA_SEARCH_STORES_INPUT_SCHEMA: JsonSchema = deepFreeze({
       maxItems: 200,
     },
     limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+    offset: { type: 'integer', minimum: 0, maximum: 100000, default: 0 },
   },
   additionalProperties: false,
 });
@@ -127,6 +129,8 @@ export const DDA_SEARCH_STORES_OUTPUT_SCHEMA: JsonSchema = deepFreeze({
     'match_notice',
     'total_matched',
     'returned_count',
+    'offset',
+    'next_offset',
     'truncated',
     'stores',
   ],
@@ -143,7 +147,10 @@ export const DDA_SEARCH_STORES_OUTPUT_SCHEMA: JsonSchema = deepFreeze({
     match_notice: { type: 'string' },
     total_matched: { type: 'integer' },
     returned_count: { type: 'integer' },
+    offset: { type: 'integer', minimum: 0 },
+    next_offset: { type: ['integer', 'null'], minimum: 0 },
     truncated: { type: 'boolean' },
+    snapshot_basis_disclosure: { type: 'string' },
     stores: {
       type: 'array',
       items: {
@@ -277,7 +284,7 @@ export const AO_RECALL_ORIGIN_MATRIX_INPUT_SCHEMA: JsonSchema = deepFreeze({
     start_month: { type: 'string' },
     rolling_months: { type: 'integer', minimum: 1 },
     analysis_months: { type: 'array', items: { type: 'string' } },
-    store_codes: { type: 'array', items: { type: 'string' } },
+    store_codes: { type: 'array', minItems: 1, items: { type: 'string' } },
     requested_metrics: { type: 'array', items: { type: 'string' } },
   },
   additionalProperties: false,
@@ -289,7 +296,7 @@ export const AO_RECALL_DORMANT_POOL_INPUT_SCHEMA: JsonSchema = deepFreeze({
   properties: {
     snapshot_id: { type: 'string' },
     stat_month: { type: 'string' },
-    store_codes: { type: 'array', items: { type: 'string' } },
+    store_codes: { type: 'array', minItems: 1, items: { type: 'string' } },
     exclude_unconfirmed_candidates: { type: 'boolean', default: false },
     requested_metrics: { type: 'array', items: { type: 'string' } },
   },
@@ -303,7 +310,7 @@ export const AO_RECALL_ANOMALY_REVIEW_INPUT_SCHEMA: JsonSchema = deepFreeze({
     action: { type: 'string', enum: ['list'], default: 'list' },
     snapshot_id: { type: 'string' },
     stat_month: { type: 'string' },
-    store_codes: { type: 'array', items: { type: 'string' } },
+    store_codes: { type: 'array', minItems: 1, items: { type: 'string' } },
   },
   additionalProperties: false,
 });
@@ -327,7 +334,10 @@ export const AO_RECALL_ISSUE_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
     action: { type: 'string', enum: ['preview', 'issue', 'export'] },
     snapshot_id: { type: 'string' },
     stat_month: { type: 'string' },
-    seed: { type: 'string' },
+    seed: {
+      type: 'string',
+      description: '随机分组种子（仅旧非 002 兼容入口或受控测试使用；002 日常模式由 AO 本机进程托管，禁止模型传入）。',
+    },
     holdout_ratio: { type: 'number', minimum: 0.2, maximum: 0.99 },
     segments: {
       type: 'array',
@@ -344,9 +354,18 @@ export const AO_RECALL_ISSUE_BATCH_INPUT_SCHEMA: JsonSchema = deepFreeze({
     },
     requested_metrics: { type: 'array', items: { type: 'string' } },
     ttl_seconds: { type: 'integer', minimum: 1 },
-    run_id: { type: 'string' },
-    gate_token: { type: 'string' },
-    batch_id: { type: 'string' },
+    run_id: {
+      type: 'string',
+      description: '预览生成的批次运行编号（用于同会话关联 preview / issue / export，本身不构成独立授权凭证）。',
+    },
+    gate_token: {
+      type: 'string',
+      description: '仅旧非 002 兼容入口使用；002 日常模式凭证仅由 AO 本机进程托管，严禁模型或用户传入 gate_token。',
+    },
+    batch_id: {
+      type: 'string',
+      description: '已签发的召回批次编号（用于受控导出与无票据本机终审导航链接 decision_nav_url）。',
+    },
     upstream_ref: UPSTREAM_REF_SCHEMA,
     dka_entry_versions: { type: 'string' },
     skill_version: { type: 'string' },
@@ -378,9 +397,7 @@ export const AO_RECALL_DIAGNOSIS_REPORT_INPUT_SCHEMA: JsonSchema = deepFreeze({
     start_mode: { type: 'string', enum: ['fixed', 'rolling'], default: 'fixed' },
     start_month: { type: 'string' },
     rolling_months: { type: 'integer', minimum: 1, maximum: 60 },
-    store_codes: { type: 'array', items: { type: 'string' } },
-    scope_label: { type: 'string' },
-    unmatched_geo_store_count: { type: 'integer', minimum: 0 },
+    store_codes: { type: 'array', minItems: 1, items: { type: 'string' } },
     requested_metrics: { type: 'array', items: { type: 'string' } },
   },
   additionalProperties: false,
@@ -432,7 +449,7 @@ export const RECALL_RUNTIME_TOOL_SCHEMAS: readonly RecallToolSchema<RecallRuntim
   Object.freeze({
     name: 'ao_recall_issue_batch' as const,
     description:
-      'L3 批次预览、生成 RC- 草稿工单与导出受控导出请求/交付包（严格移除 approve；issue/export 强制校验 run_id + gate_token；审批仅限终审页）。',
+      'L3 批次预览、生成 RC- 草稿工单与导出受控导出请求/交付包（严格移除 approve；审批仅限本机终审页）。002 日常模式凭证由 AO 本机进程托管，issue/export 严禁模型或用户传入 gate_token，issue 返回无票据本机终审导航链接 decision_nav_url；仅旧非 002 兼容入口保留 run_id + gate_token 与 decision_url 兼容。',
     inputSchema: AO_RECALL_ISSUE_BATCH_INPUT_SCHEMA,
   }),
   Object.freeze({

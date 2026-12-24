@@ -1,0 +1,38 @@
+{
+  "document_kind": "non_authorizing_inactive_daily_mcp_template",
+  "activated": false,
+  "note": "未生效普通入口 MCP 配置模板（S5 已修正）；仅保留原上游和运行端 stdio MCP 服务。本人终审沿用独立本机回环 HTTP 服务（见 daily-full-decision-http.template.json），绝不交给 MCP。不创建许可、不写入正式配置/current/Skill/launchd。",
+  "standalone_human_decision_http_service_template": "daily-full-decision-http.template.json",
+  "mcp_servers": {
+    "ao-upstream-readonly": {
+      "type": "stdio",
+      "command": "<HOME>/.local/node/bin/node",
+      "args": ["<UNACTIVATED_RELEASE_ROOT>/packages/ao-mcp/dist/bin/upstream-readonly-mcp.js"],
+      "env": {
+        "DDA_CONTRACT_PATH": "<PINNED_DDA_CONTRACT_V1_3_1>",
+        "DKA_ROOT": "<PINNED_DKA_ROOT>",
+        "DOA_ROOT": "<PINNED_DOA_ROOT>",
+        "AO_RECALL_SNAPSHOTS_DIR": "<PINNED_DDA_SNAPSHOTS_DIR>",
+        "AO_DUCKDB_PYTHON": "/usr/bin/python3",
+        "AO_RUNTIME_DB_PATH": "<PRIVATE_DAILY_RECALL_DB>"
+      }
+    },
+    "ao-runtime": {
+      "type": "stdio",
+      "command": "<HOME>/.local/node/bin/node",
+      "args": ["<UNACTIVATED_RELEASE_ROOT>/packages/ao-mcp/dist/bin/ao-runtime-mcp.js"],
+      "env": {
+        "DDA_CONTRACT_PATH": "<PINNED_DDA_CONTRACT_V1_3_1>",
+        "DKA_ROOT": "<PINNED_DKA_ROOT>",
+        "DOA_ROOT": "<PINNED_DOA_ROOT>",
+        "AO_RECALL_SNAPSHOTS_DIR": "<PINNED_DDA_SNAPSHOTS_DIR>",
+        "AO_DUCKDB_PYTHON": "/usr/bin/python3",
+        "AO_RUNTIME_DB_PATH": "<PRIVATE_DAILY_RECALL_DB>",
+        "AO_RECALL_EXPORT_DIR": "<PRIVATE_EXPORT_DIR>",
+        "AO_RECALL_DELIVERY_DIR": "<PRIVATE_DELIVERY_DIR>",
+        "AO_RECALL_HMAC_KEY_PATH": "<PRIVATE_HMAC_KEY_PATH>",
+        "AO_RECALL_DECISION_BASE_URL": "http://127.0.0.1:<EXPLICIT_NON_18799_LOOPBACK_PORT>"
+      }
+    }
+  }
+}

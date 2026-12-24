@@ -1,11 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { successEnvelope } from '../envelope.js';
 import type { AoEnvelope } from '../envelope.js';
 import { createTraceability } from '../traceability.js';
 import { buildDormantPool } from './dormant-pool.js';
 import { RecallKernelError } from './errors.js';
+import { isRecall002Binding } from './synthetic-test.js';
+import { assertDailyStoreScope, isHistoricalDailyBatchSourceCompatible, isRecall002DailyBinding } from './daily-qualification.js';
+import { assertC02PreviewParams, isRecall002C02PreviewBinding } from './c02-isolated-preview.js';
 import {
   assertAllowlistedMetrics,
   assertMonthFormat,
@@ -13,6 +15,7 @@ import {
   assertSnapshotQuality,
   canonicalJson,
   hmacSha256Hex,
+  recallUuid,
   resolveRecallExportDir,
   sha256Hex,
 } from './guards.js';
@@ -76,12 +79,44 @@ function computeAllocation(
     throw new RecallKernelError('RECALL_INPUT_INVALID', 'segments 圈选条件不能为空');
   }
 
-  const reachableMembers = input.members.filter((m) => m.reachable === true);
+  if (input.snapshot.snapshot_id !== deps.traceability.dda_snapshot_id ||
+      input.snapshot.dda_contract_version !== deps.traceability.dda_contract_version) {
+    throw new RecallKernelError('RECALL_INPUT_INVALID', '批次追踪与快照身份不符');
+  }
+  const isDailyOperationalList =
+    input.snapshot.daily_binding !== undefined &&
+    deps.traceability.daily_binding !== undefined &&
+    input.snapshot.synthetic_test_binding === undefined &&
+    deps.traceability.synthetic_test_binding === undefined &&
+    input.snapshot.c02_preview_binding === undefined &&
+    deps.traceability.c02_preview_binding === undefined;
+  const isC02OperationalPreview =
+    input.snapshot.c02_preview_binding !== undefined &&
+    deps.traceability.c02_preview_binding !== undefined &&
+    input.snapshot.daily_binding === undefined &&
+    deps.traceability.daily_binding === undefined &&
+    input.snapshot.synthetic_test_binding === undefined &&
+    deps.traceability.synthetic_test_binding === undefined;
+  const isOperationalCandidateList = isDailyOperationalList || isC02OperationalPreview;
+  if (isC02OperationalPreview) {
+    const maxObs = input.snapshot.c02_preview_binding!.max_observation_month;
+    for (const member of input.members) {
+      if (member.active_months.some((ym) => ym > maxObs)) {
+        throw new RecallKernelError(
+          'RECALL_INPUT_INVALID',
+          `C02 隔离预览检测到超出观察上限 ${maxObs} 的活跃月份`,
+        );
+      }
+    }
+  }
+  const selectionMembers = isOperationalCandidateList
+    ? input.members
+    : input.members.filter((m) => m.reachable === true);
   const poolEnv = buildDormantPool(
     {
       snapshot: input.snapshot,
       stat_month: input.stat_month,
-      members: reachableMembers,
+      members: selectionMembers,
     },
     { store: deps.store, traceability: deps.traceability, ...(deps.now ? { now: deps.now } : {}) },
   );
@@ -102,7 +137,7 @@ function computeAllocation(
       entry = { store_code: seg.store_code, bucket: seg.bucket, keys: new Set() };
       stratumBuckets.set(stratumKey, entry);
     }
-    for (const member of reachableMembers) {
+    for (const member of selectionMembers) {
       const a = assignmentByKey.get(member.member_key);
       if (a === undefined) continue;
       if (a.latest_store_code !== seg.store_code || a.bucket !== seg.bucket) continue;
@@ -171,7 +206,12 @@ function computeAllocation(
       first_order_date: m.first_order_date ?? null,
       latest_store_code: m.latest_store_code ?? null,
       monthly_stores: m.monthly_stores ?? null,
-      reachable: m.reachable ?? false,
+      ...(isOperationalCandidateList
+        ? {
+            selection_mode: 'operational_candidate_list',
+            contact_eligibility_verified: false,
+          }
+        : { reachable: m.reachable ?? false }),
     }))
     .sort((a, b) => (a.member_key < b.member_key ? -1 : a.member_key > b.member_key ? 1 : 0));
   const members_digest = sha256Hex(canonicalJson(normalizedMembers));
@@ -179,6 +219,9 @@ function computeAllocation(
   const params_digest = sha256Hex(
     canonicalJson({
       snapshot_id: input.snapshot.snapshot_id,
+      dda_contract_version: input.snapshot.dda_contract_version,
+      declared_gaps: [...input.snapshot.declared_gaps].sort(),
+      doa_contract_version: deps.traceability.doa_contract_version,
       stat_month: input.stat_month,
       seed: input.seed,
       holdout_ratio: input.holdout_ratio,
@@ -203,6 +246,10 @@ function computeAllocation(
   const summary_digest = sha256Hex(
     canonicalJson({
       params_digest,
+      snapshot_id: input.snapshot.snapshot_id,
+      stat_month: input.stat_month,
+      dda_contract_version: input.snapshot.dda_contract_version,
+      doa_contract_version: deps.traceability.doa_contract_version,
       strata,
       total_treatment_count,
       total_control_count,
@@ -225,6 +272,53 @@ function computeAllocation(
   };
 }
 
+function assertDaily2xxConsistency(
+  snapshot: RecallSnapshotMeta,
+  traceability: RecallKernelDeps['traceability'],
+  action: string,
+  now: Date,
+  storeCodes: readonly string[],
+): boolean {
+  const snapBinding = snapshot.daily_binding;
+  const depBinding = traceability.daily_binding;
+  if (snapBinding === undefined && depBinding === undefined) return false;
+  if (!isRecall002DailyBinding(snapBinding, {
+    snapshotId: snapshot.snapshot_id, now, requiredActions: [action],
+  }) || !isRecall002DailyBinding(depBinding, {
+    snapshotId: snapshot.snapshot_id, now, requiredActions: [action],
+  }) || canonicalJson(snapBinding) !== canonicalJson(depBinding)) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '002 日常正式资格绑定缺失、失效或与批次不一致');
+  }
+  assertDailyStoreScope(snapBinding, storeCodes);
+  return true;
+}
+
+function assertC02PreviewConsistency(
+  snapshot: RecallSnapshotMeta,
+  traceability: RecallKernelDeps['traceability'],
+  now: Date,
+  statMonth: string,
+  holdoutRatio: number,
+  segments: readonly BatchSegmentSpec[],
+): boolean {
+  const snapBinding = snapshot.c02_preview_binding;
+  const depBinding = traceability.c02_preview_binding;
+  if (snapBinding === undefined && depBinding === undefined) return false;
+  if (snapshot.daily_binding !== undefined || traceability.daily_binding !== undefined ||
+      snapshot.synthetic_test_binding !== undefined || traceability.synthetic_test_binding !== undefined) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', 'C02 专用隔离资格不得与日常或合成资格混用');
+  }
+  if (!isRecall002C02PreviewBinding(snapBinding, {
+    snapshotId: snapshot.snapshot_id, now, requiredActions: ['batch_preview'],
+  }) || !isRecall002C02PreviewBinding(depBinding, {
+    snapshotId: snapshot.snapshot_id, now, requiredActions: ['batch_preview'],
+  }) || canonicalJson(snapBinding) !== canonicalJson(depBinding)) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', 'C02 专用隔离预览资格绑定缺失、失效或不一致');
+  }
+  assertC02PreviewParams(snapBinding, statMonth, holdoutRatio, segments);
+  return true;
+}
+
 export function previewRecallBatch(
   input: PreviewBatchInput,
   deps: RecallKernelDeps & { readonly store: RecallStore },
@@ -232,10 +326,17 @@ export function previewRecallBatch(
   assertNoPiiPayload(input, 'preview_batch_input');
   assertAllowlistedMetrics(input.requested_metrics, input.snapshot.declared_gaps);
   assertSnapshotQuality(input.snapshot);
+  const previewNow = deps.now ? deps.now() : new Date();
   const statMonth = assertMonthFormat(input.stat_month, 'stat_month');
-
-  const seed = input.seed ?? randomUUID();
+  const seed = input.seed ?? recallUuid();
   const holdoutRatio = input.holdout_ratio ?? MIN_HOLDOUT_RATIO;
+  const isC02 = assertC02PreviewConsistency(
+    input.snapshot, deps.traceability, previewNow, statMonth, holdoutRatio, input.segments,
+  );
+  if (!isC02) {
+    assertDaily2xxConsistency(input.snapshot, deps.traceability, 'batch_preview', previewNow,
+      input.segments.map((segment) => segment.store_code));
+  }
   const ttlSeconds = input.ttl_seconds ?? DEFAULT_GATE_TTL_SECONDS;
   if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
     throw new RecallKernelError('RECALL_INPUT_INVALID', 'ttl_seconds 必须是正数');
@@ -253,10 +354,10 @@ export function previewRecallBatch(
     deps,
   );
 
-  const nowDate = deps.now ? deps.now() : new Date();
+  const nowDate = previewNow;
   const expiresAt = new Date(nowDate.getTime() + ttlSeconds * 1000).toISOString();
-  const run_id = `RUN-${randomUUID()}`;
-  const gate_token = `GATE-${randomUUID()}`;
+  const run_id = `RUN-${recallUuid()}`;
+  const gate_token = `GATE-${recallUuid()}`;
 
   deps.store.createGateToken({
     gate_token,
@@ -294,8 +395,15 @@ export function issueRecallBatch(
 ): AoEnvelope<IssueBatchData> {
   assertNoPiiPayload(input, 'issue_batch_input');
   assertSnapshotQuality(input.snapshot);
+  const issueNow = deps.now ? deps.now() : new Date();
+  if (input.snapshot.c02_preview_binding !== undefined ||
+      deps.traceability.c02_preview_binding !== undefined) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', 'C02 专用隔离预览资格严禁签发业务批次');
+  }
+  assertDaily2xxConsistency(input.snapshot, deps.traceability, 'batch_issue', issueNow,
+    input.segments.map((segment) => segment.store_code));
   const statMonth = assertMonthFormat(input.stat_month, 'stat_month');
-  const nowDate = deps.now ? deps.now() : new Date();
+  const nowDate = issueNow;
 
   const token = deps.store.getGateToken(input.gate_token);
   if (
@@ -341,8 +449,8 @@ export function issueRecallBatch(
     treatment_count: (alloc.treatment_by_store[storeCode] ?? []).length,
   }));
 
-  const batch_id = `BATCH-${statMonth.replace('-', '')}-${randomUUID().slice(0, 8)}`;
-  const approval_ticket = `TKT-${randomUUID()}`;
+  const batch_id = `BATCH-${statMonth.replace('-', '')}-${recallUuid().slice(0, 8)}`;
+  const approval_ticket = `TKT-${recallUuid()}`;
   const traceability = createTraceability(deps.traceability, deps.now ? { now: deps.now } : {});
 
   const batchRecord: StoredBatchRecord = {
@@ -392,7 +500,11 @@ export function issueRecallBatch(
  */
 export function recordHumanBatchDecision(
   input: HumanDecisionInput,
-  deps: { readonly store: RecallStore; readonly now?: () => Date },
+  deps: {
+    readonly store: RecallStore;
+    readonly now?: () => Date;
+    readonly currentDailyBinding?: import('./types.js').DailyRecallBinding;
+  },
 ): RecallApprovalRecord {
   assertNoPiiPayload(input, 'human_decision_input');
   if (input.decision !== 'approved' && input.decision !== 'rejected') {
@@ -413,6 +525,42 @@ export function recordHumanBatchDecision(
       'RECALL_INPUT_INVALID',
       `批次 ${batch.batch_id} 当前状态为 ${batch.status}，不允许重复签核`,
     );
+  }
+  const decisionNow = deps.now ? deps.now() : new Date();
+  if (batch.traceability.c02_preview_binding !== undefined) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', 'C02 专用隔离预览资格严禁终审签核');
+  }
+  const decisionAction = input.decision === 'approved' ? 'decision_approve' : 'decision_reject';
+  const legacyDecisionBatch = batch.traceability.dda_snapshot_id === batch.snapshot_id &&
+    batch.traceability.dda_contract_version === '1.1.0' &&
+    batch.snapshot_id !== 'SNAP-202611-002' && batch.snapshot_id !== 'SNAP-202611-003';
+  const syntheticDecisionBatch = batch.traceability.dda_snapshot_id === batch.snapshot_id &&
+    batch.snapshot_id === 'SNAP-202611-002' &&
+    batch.traceability.dda_contract_version === '1.3.1' &&
+    isRecall002Binding(batch.traceability.synthetic_test_binding, {
+      snapshotId: batch.snapshot_id, now: decisionNow, requiredActions: [decisionAction],
+    });
+  const storedDailyBinding = batch.traceability.daily_binding;
+  const dailyDecisionBatch = batch.traceability.dda_snapshot_id === batch.snapshot_id &&
+    batch.snapshot_id === 'SNAP-202611-002' &&
+    batch.traceability.dda_contract_version === '1.3.1' &&
+    (deps.currentDailyBinding !== undefined
+      ? isHistoricalDailyBatchSourceCompatible(storedDailyBinding, deps.currentDailyBinding, {
+          snapshotId: batch.snapshot_id, batchCreatedAt: batch.created_at, now: decisionNow,
+          requiredActions: [decisionAction],
+        })
+      : isRecall002DailyBinding(storedDailyBinding, {
+          snapshotId: batch.snapshot_id, now: decisionNow, requiredActions: [decisionAction],
+        })) &&
+    batch.traceability.synthetic_test_binding === undefined;
+  // 身份/版本/摘要核定对批准与驳回一律生效；002 仅在有完整正式/合成绑定且动作获准时走限定分支，003 永拒。
+  if ((!legacyDecisionBatch && !syntheticDecisionBatch && !dailyDecisionBatch) ||
+      recomputeStoredSummaryDigest(batch) !== batch.summary_digest) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '批次身份或摘要未核定，禁止签核');
+  }
+  if (dailyDecisionBatch && deps.currentDailyBinding !== undefined) {
+    assertDailyStoreScope(deps.currentDailyBinding,
+      batch.work_orders.map((workOrder) => workOrder.store_code));
   }
   if (input.expected_summary_digest !== batch.summary_digest) {
     throw new RecallKernelError(
@@ -449,6 +597,10 @@ function recomputeStoredSummaryDigest(batch: StoredBatchRecord): string {
   return sha256Hex(
     canonicalJson({
       params_digest: batch.params_digest,
+      snapshot_id: batch.snapshot_id,
+      stat_month: batch.stat_month,
+      dda_contract_version: batch.traceability.dda_contract_version,
+      doa_contract_version: batch.traceability.doa_contract_version,
       strata: batch.strata,
       total_treatment_count: batch.treatment_member_keys.length,
       total_control_count: batch.control_member_keys.length,
@@ -495,6 +647,8 @@ export function exportRecallBatch(
     readonly exportDir?: string;
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly hmacKey?: Uint8Array;
+    /** 导出文件写完、数据库状态提交前的同线程钩子；抛错则清理导出文件且不消费凭证。返回函数用于提交失败时回滚钩子副作用。 */
+    readonly beforeExportCommit?: (data: ExportBatchData) => void | (() => void);
   },
 ): AoEnvelope<ExportBatchData> {
   assertNoPiiPayload(input, 'export_batch_input');
@@ -518,6 +672,52 @@ export function exportRecallBatch(
   const batch = deps.store.getBatch(input.batch_id);
   if (batch === null) {
     throw new RecallKernelError('RECALL_INPUT_INVALID', `未找到批次 ${input.batch_id}`);
+  }
+  if (batch.traceability.c02_preview_binding !== undefined ||
+      deps.traceability.c02_preview_binding !== undefined) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', 'C02 专用隔离预览资格严禁导出名单');
+  }
+  const legacyExportBatch = batch.traceability.dda_contract_version === '1.1.0' &&
+    batch.snapshot_id !== 'SNAP-202611-002' && batch.snapshot_id !== 'SNAP-202611-003';
+  const syntheticExportBatch = batch.snapshot_id === 'SNAP-202611-002' &&
+    batch.traceability.dda_contract_version === '1.3.1' &&
+    isRecall002Binding(batch.traceability.synthetic_test_binding, {
+      snapshotId: batch.snapshot_id, now: nowDate, requiredActions: ['batch_export'],
+    }) &&
+    isRecall002Binding(deps.traceability.synthetic_test_binding, {
+      snapshotId: batch.snapshot_id, now: nowDate, requiredActions: ['batch_export'],
+    }) &&
+    canonicalJson(batch.traceability.synthetic_test_binding) === canonicalJson(deps.traceability.synthetic_test_binding);
+  const dailyExportBatch = batch.snapshot_id === 'SNAP-202611-002' &&
+    batch.traceability.dda_contract_version === '1.3.1' &&
+    batch.traceability.synthetic_test_binding === undefined &&
+    isHistoricalDailyBatchSourceCompatible(batch.traceability.daily_binding, deps.traceability.daily_binding, {
+      snapshotId: batch.snapshot_id, batchCreatedAt: batch.created_at, now: nowDate,
+      requiredActions: ['batch_export'],
+    });
+  if ((!legacyExportBatch && !syntheticExportBatch && !dailyExportBatch) ||
+      batch.traceability.dda_snapshot_id !== batch.snapshot_id ||
+      batch.traceability.dda_snapshot_id !== deps.traceability.dda_snapshot_id ||
+      batch.traceability.dda_contract_version !== deps.traceability.dda_contract_version ||
+      batch.traceability.doa_contract_version !== deps.traceability.doa_contract_version) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '交付与签发版本不一致或未获准');
+  }
+  if (syntheticExportBatch || dailyExportBatch) {
+    const binding = syntheticExportBatch
+      ? batch.traceability.synthetic_test_binding! : batch.traceability.daily_binding!;
+    const expectedDkaEntryVersions = binding.dka_anchors
+      .map((a) => `${a.entry_id}+${a.version}`)
+      .join(',');
+    if (input.dka_entry_versions !== expectedDkaEntryVersions) {
+      throw new RecallKernelError(
+        'APPROVAL_FINGERPRINT_MISMATCH',
+        'DKA 版本与已核批次锚点不一致，拒绝导出',
+      );
+    }
+    if (dailyExportBatch) {
+      assertDailyStoreScope(deps.traceability.daily_binding,
+        batch.work_orders.map((workOrder) => workOrder.store_code));
+    }
   }
   if (batch.status === 'rejected') {
     throw new RecallKernelError(
@@ -593,9 +793,19 @@ export function exportRecallBatch(
   });
 
   const batchExportDir = join(exportRoot, batch.batch_id);
+  const createdBatchDir = !existsSync(batchExportDir);
   mkdirSync(batchExportDir, { recursive: true });
 
   const exportFiles: ExportedRequestFile[] = [];
+  const cleanupWrittenExport = (): void => {
+    for (const item of exportFiles) {
+      try { rmSync(item.path, { force: true }); } catch { /* ignore */ }
+    }
+    if (createdBatchDir) {
+      try { rmSync(batchExportDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  };
+  try {
   for (const wo of batch.work_orders) {
     const memberKeys = [...(batch.treatment_by_store[wo.store_code] ?? [])];
     const bodyWithoutSig = {
@@ -641,16 +851,41 @@ export function exportRecallBatch(
       sha256: sha256Hex(fileContent),
     });
   }
+  } catch (error) {
+    cleanupWrittenExport();
+    throw error;
+  }
 
-  deps.store.advanceGateToken(input.gate_token, 'exported', batch.batch_id);
-  deps.store.updateBatchStatus(batch.batch_id, 'export_requested');
-
-  const traceability = createTraceability(deps.traceability, deps.now ? { now: deps.now } : {});
   const data: ExportBatchData = {
     batch_id: batch.batch_id,
     status: 'export_requested',
     export_files: exportFiles,
   };
   assertNoPiiPayload(data, 'export_batch_data');
+
+  // 交付包等后段写盘必须在数据库状态提交前完成；钩子失败只清理已写导出文件，不改变批次/凭证状态。
+  let rollbackBeforeCommit: (() => void) | undefined;
+  try {
+    const rollback = deps.beforeExportCommit?.(data);
+    if (typeof rollback === 'function') rollbackBeforeCommit = rollback;
+  } catch (error) {
+    cleanupWrittenExport();
+    throw error;
+  }
+  let tokenAdvanced = false;
+  try {
+    deps.store.advanceGateToken(input.gate_token, 'exported', batch.batch_id);
+    tokenAdvanced = true;
+    deps.store.updateBatchStatus(batch.batch_id, 'export_requested');
+  } catch (error) {
+    try { rollbackBeforeCommit?.(); } catch { /* ignore */ }
+    if (tokenAdvanced) {
+      try { deps.store.advanceGateToken(input.gate_token, 'issued', batch.batch_id); } catch { /* ignore */ }
+    }
+    cleanupWrittenExport();
+    throw error;
+  }
+
+  const traceability = createTraceability(deps.traceability, deps.now ? { now: deps.now } : {});
   return successEnvelope(data, traceability);
 }

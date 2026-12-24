@@ -11,7 +11,7 @@ import {
   openRecallStore,
   previewRecallBatch,
 } from '@ao/core';
-import type { RecallMemberRecord, RecallSnapshotMeta, StoredBatchRecord } from '@ao/core';
+import type { DailyRecallBinding, RecallMemberRecord, RecallSnapshotMeta, StoredBatchRecord, SyntheticRecallBinding } from '@ao/core';
 import {
   DECISION_PORT_ENV,
   DECISION_TICKET_TTL_ENV,
@@ -808,6 +808,384 @@ describe('@ao/recall-decision 独立极薄终审页（RH-HL-02 / RH-UI-02 / I3 /
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('只读报告预览模式：仅健康与报告读取，不挂载签核写路由且不打开/初始化业务库', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ao-decision-preview-'));
+    const deliveryDir = join(dir, 'delivery');
+    mkdirSync(deliveryDir, { recursive: true });
+    writeFileSync(join(deliveryDir, 'sample-report.html'), '<!doctype html><html><body>preview ok</body></html>', 'utf8');
+    const previewDbPath = join(dir, 'preview-db', 'nested', 'should-not-open.sqlite');
+    const srv = await createRecallDecisionServer({
+      readOnlyPreview: true,
+      env: {
+        [RUNTIME_DB_PATH_ENV]: previewDbPath,
+        AO_RECALL_DELIVERY_DIR: deliveryDir,
+      },
+      port: 0,
+      resolveApprover: () => {
+        throw new Error('只读预览模式不得读取签核账户');
+      },
+    });
+    try {
+      const health = await fetch(`${srv.baseUrl}/health`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toEqual({
+        ok: true,
+        service: 'ao-recall-decision',
+        host: '127.0.0.1',
+        read_only_preview: true,
+        delivery_dir_configured: true,
+        reports_enabled: true,
+      });
+
+      const report = await fetch(`${srv.baseUrl}/reports/sample-report.html`);
+      expect(report.status).toBe(200);
+      expect(report.headers.get('content-security-policy') ?? '').toMatch(/script-src 'none'/);
+      expect(await report.text()).toContain('preview ok');
+
+      const missingReport = await fetch(`${srv.baseUrl}/reports/missing-report.html`);
+      expect(missingReport.status).toBe(404);
+
+      const requests: readonly (readonly [string, string, string | undefined])[] = [
+        ['GET', '/decisions/TKT-OLD-0001', undefined],
+        ['GET', '/api/decisions/TKT-OLD-0001', undefined],
+        ['POST', '/api/decisions/TKT-OLD-0001/decide', JSON.stringify({ decision: 'approved', expected_summary_digest: 'x', approver_id: 'spoof' })],
+        ['POST', '/api/decisions/TKT-OLD-0001/decide', JSON.stringify({ decision: 'rejected', expected_summary_digest: 'x', reject_note: 'old' })],
+        ['POST', '/reports/sample-report.html', '{}'],
+        ['GET', '/anything-else', undefined],
+      ];
+      for (const [method, path, body] of requests) {
+        const res = await fetch(`${srv.baseUrl}${path}`, {
+          method,
+          ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', Origin: srv.baseUrl }, body }),
+        });
+        expect(res.status, `${method} ${path}`).toBe(404);
+      }
+
+      expect(existsSync(join(dir, 'preview-db'))).toBe(false);
+      expect(existsSync(previewDbPath)).toBe(false);
+      expect(existsSync(`${previewDbPath}-wal`)).toBe(false);
+      expect(existsSync(`${previewDbPath}-journal`)).toBe(false);
+    } finally {
+      await srv.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('CLI 参数解析与只读预览入口：未知参数拒绝、预览须显式端口且不创建业务库', async () => {
+    const { parseDecisionServerCliArgs, startRecallDecisionServerFromCli } = await import('./cli-start.js');
+    expect(parseDecisionServerCliArgs([])).toEqual({ readOnlyPreview: false });
+    expect(parseDecisionServerCliArgs(['--read-only-preview'])).toEqual({ readOnlyPreview: true });
+    for (const bad of [['--read-only-preview=true'], ['--unknown'], ['--read-only-preview', '--x']]) {
+      expect(() => parseDecisionServerCliArgs(bad), JSON.stringify(bad)).toThrow(/未知参数|DECISION_ARG_INVALID/);
+    }
+    const dir = mkdtempSync(join(tmpdir(), 'ao-decision-cli-'));
+    const delivery = join(dir, 'delivery');
+    mkdirSync(delivery, { recursive: true });
+    writeFileSync(join(delivery, 'cli-preview.html'), '<!doctype html><html><body>cli preview</body></html>', 'utf8');
+    const previewDbPath = join(dir, 'no-db', 'never.sqlite');
+    await expect(createRecallDecisionServer({
+      readOnlyPreview: true,
+      env: { AO_RECALL_DELIVERY_DIR: delivery },
+    })).rejects.toThrow(/DECISION_PORT_REQUIRED|显式指定/);
+    const handle = await startRecallDecisionServerFromCli(['--read-only-preview'], {
+      [RUNTIME_DB_PATH_ENV]: previewDbPath,
+      AO_RECALL_DELIVERY_DIR: delivery,
+      [DECISION_PORT_ENV]: '0',
+    });
+    try {
+      const health = await fetch(`${handle.baseUrl}/health`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toMatchObject({ ok: true, read_only_preview: true, reports_enabled: true });
+      const report = await fetch(`${handle.baseUrl}/reports/cli-preview.html`);
+      expect(report.status).toBe(200);
+      expect(await report.text()).toContain('cli preview');
+      expect(existsSync(join(dir, 'no-db'))).toBe(false);
+      expect(existsSync(previewDbPath)).toBe(false);
+    } finally {
+      await handle.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+
+  it('002 合成批次决策必须重验当前资格：缺守卫/撤回/过期拒绝且不写库，有效注入批准', async () => {
+    const binding: SyntheticRecallBinding = {
+      synthetic_only: true,
+      synthetic_run_id: 'SYN-UNIT-DECISION',
+      fixture_manifest_sha256: 'a'.repeat(64),
+      snapshot_id: 'SNAP-202611-002',
+      snapshot_contract_version: '1.2.2',
+      snapshot_contract_sha256: 'b'.repeat(64),
+      consumption_contract_version: '1.3.1',
+      consumption_contract_sha256: 'c'.repeat(64),
+      processing_version: 'member-monthly-snapshot-v2',
+      dka_tag: 'member-recall-2026.12.14',
+      dka_commit: 'e67960461e39c32a46ec37e7266a20c35f7d97cc',
+      dka_anchors: ['12-01-04', '12-01-05', '12-01-06', '14-03'].map((entry_id) => ({
+        entry_id, version: 'v0.2', role: 'domain', sha256: 'd'.repeat(64),
+      })),
+      doa_base_version: '0.2.0-draft',
+      doa_monthly_version: '0.3.0-draft',
+      doa_extension_sha256: 'e'.repeat(64),
+      build_digest: 'f'.repeat(64),
+      exclusion_policy_sha256: '1'.repeat(64),
+      decisions_digest: '2'.repeat(64),
+      allowed_actions: ['read', 'batch_preview', 'batch_issue', 'batch_export', 'decision_approve', 'decision_reject'],
+      expires_at: '2027-12-14T00:00:00.000Z',
+      revocation_state: 'active',
+    };
+    const snapshot: RecallSnapshotMeta = {
+      snapshot_id: 'SNAP-202611-002', published: true, quality_passed: true,
+      coverage_min_month: '2024-01', coverage_max_month: '2026-11',
+      dda_contract_version: '1.3.1', declared_gaps: ['coupon_redemption', 'inventory_availability'],
+      synthetic_test_binding: binding,
+    };
+    const traceability = { ...TRACEABILITY, dda_snapshot_id: 'SNAP-202611-002', dda_contract_version: '1.3.1',
+      doa_contract_version: '0.3.0-draft', synthetic_test_binding: binding };
+    const members: readonly RecallMemberRecord[] = Array.from({ length: 10 }, (_, i) => ({
+      member_key: `mk_${String(i).padStart(64, '0')}`,
+      active_months: ['2025-01', '2026-01'],
+      first_order_date: '2025-01-05',
+      latest_store_code: 'SHOP-SYN-KM-01',
+      reachable: true,
+    }));
+    const segments = [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2' as const, activity_tier: 'all' as const }];
+    let currentBinding: SyntheticRecallBinding = binding;
+    let draft: { batch_id: string; approval_ticket: string; summary_digest: string };
+    const issueStore = openRecallStore(dbPath);
+    try {
+      const pv = previewRecallBatch({ snapshot, stat_month: '2026-10', seed: 'decision-synthetic', holdout_ratio: 0.2, segments, members }, { traceability, store: issueStore, now: nowFn });
+      if (!pv.ok) throw new Error('preview failed');
+      const iss = issueRecallBatch({ run_id: pv.data.run_id, gate_token: pv.data.gate_token, snapshot, stat_month: '2026-10', seed: 'decision-synthetic', holdout_ratio: 0.2, segments, members }, { traceability, store: issueStore, now: nowFn });
+      if (!iss.ok) throw new Error('issue failed');
+      draft = iss.data;
+    } finally { issueStore.close(); }
+
+    const env = { [RUNTIME_DB_PATH_ENV]: dbPath };
+    const post = (baseUrl: string, outcome: 'approved' | 'rejected') => fetch(`${baseUrl}/api/decisions/${encodeURIComponent(draft.approval_ticket)}/decide`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ decision: outcome, expected_summary_digest: draft.summary_digest, ...(outcome === 'rejected' ? { reject_note: 'synthetic reject' } : {}) }),
+    });
+    const noGuard = await createRecallDecisionServer({ env, port: 0, resolveApprover: () => 'local-operator', now: nowFn });
+    try {
+      const r = await post(noGuard.baseUrl, 'approved');
+      expect(r.status).toBe(409);
+      await r.text();
+    } finally { await noGuard.close(); }
+
+    const srv = await createRecallDecisionServer({
+      env, port: 0, resolveApprover: () => 'local-operator', now: nowFn,
+      qualificationProfileLoader: () => ({ syntheticTest: currentBinding }),
+    });
+    try {
+      currentBinding = { ...binding, revocation_state: 'revoked' };
+      const revokedGet = await fetch(`${srv.baseUrl}/api/decisions/${encodeURIComponent(draft.approval_ticket)}`);
+      expect(revokedGet.status).toBe(409);
+      await revokedGet.text();
+      const revokedPost = await post(srv.baseUrl, 'approved');
+      expect(revokedPost.status).toBe(409);
+      await revokedPost.text();
+      const revokedReject = await post(srv.baseUrl, 'rejected');
+      expect(revokedReject.status).toBe(409);
+      await revokedReject.text();
+      currentBinding = { ...binding, expires_at: '2026-01-01T00:00:00.000Z' };
+      const expiredPost = await post(srv.baseUrl, 'approved');
+      expect(expiredPost.status).toBe(409);
+      await expiredPost.text();
+
+      const checkStore = openRecallStore(dbPath);
+      try {
+        expect(checkStore.getBatch(draft.batch_id)?.status).toBe('draft');
+        expect(checkStore.getLatestApproval(draft.batch_id)).toBeNull();
+      } finally { checkStore.close(); }
+
+      currentBinding = binding;
+      const approved = await post(srv.baseUrl, 'approved');
+      expect(approved.status).toBe(200);
+      const body = (await approved.json()) as { ok: boolean; approval?: { approver_id: string; status: string } };
+      expect(body.ok).toBe(true);
+      expect(body.approval?.status).toBe('approved');
+      expect(body.approval?.approver_id).toBe('local-operator');
+    } finally { await srv.close(); }
+  });
+
+  it('002 日常批次批准与导出遵守更早实际截止时刻（预览起算 gate_token.expires_at vs created_at + ttl），缺凭证记录 Fail-Closed', async () => {
+    const dailyBinding: DailyRecallBinding = {
+      binding_kind: 'daily_formal_v1',
+      list_purpose: 'operational_candidate_list',
+      grant_id: 'UNIT-DAILY-EXPIRY',
+      issuer_id: 'dapm-g03-wb-01-002-daily',
+      key_id: 'daily-002-e4b1e1edfff30f00',
+      authority_ref: 'DAPM-UNIT',
+      snapshot_id: 'SNAP-202611-002',
+      snapshot_contract_version: '1.2.2',
+      snapshot_contract_sha256: 'a'.repeat(64),
+      consumption_contract_version: '1.3.1',
+      consumption_contract_sha256: 'b'.repeat(64),
+      processing_version: 'member-monthly-snapshot-v2',
+      coverage_min_month: '2024-01',
+      coverage_max_month: '2026-11',
+      dda_manifest_sha256: 'c'.repeat(64),
+      dka_tag: 'member-recall-2026.12.14',
+      dka_commit: 'e67960461e39c32a46ec37e7266a20c35f7d97cc',
+      dka_anchors: ['12-01-04', '12-01-05', '12-01-06', '14-03'].map((entry_id) => ({
+        entry_id, version: 'v0.2', role: 'domain', sha256: 'd'.repeat(64),
+      })),
+      doa_base_version: '0.2.0-draft',
+      doa_monthly_version: '0.3.0-draft',
+      doa_base_sha256: 'e'.repeat(64),
+      doa_extension_sha256: 'f'.repeat(64),
+      doa_shape_sha256: '1'.repeat(64),
+      doa_lock_sha256: '2'.repeat(64),
+      candidate_manifest_sha256: '3'.repeat(64),
+      release_manifest_sha256: '4'.repeat(64),
+      release_sha256_file_digest: '5'.repeat(64),
+      release_lock_sha256: '6'.repeat(64),
+      build_digest: '7'.repeat(64),
+      config_sha256: '8'.repeat(64),
+      runtime_db_path_sha256: '9'.repeat(64),
+      allowed_store_codes: ['SHOP-SYN-KM-01'],
+      allowed_actions: ['read', 'batch_preview', 'batch_issue', 'batch_export', 'decision_approve', 'decision_reject'],
+      allowed_tools: ['ao_recall_issue_batch'],
+      exclusion_source_sha256: 'a'.repeat(64),
+      exclusion_decisions_digest: 'b'.repeat(64),
+      valid_from: '2026-12-01T00:00:00.000Z',
+      expires_exclusive: '2027-12-14T00:00:00.000Z',
+      revocation_state: 'active',
+    };
+    const snapshot: RecallSnapshotMeta = {
+      snapshot_id: 'SNAP-202611-002',
+      published: true,
+      quality_passed: true,
+      coverage_min_month: '2024-01',
+      coverage_max_month: '2026-11',
+      dda_contract_version: '1.3.1',
+      declared_gaps: ['coupon_redemption'],
+      daily_binding: dailyBinding,
+    };
+    const traceability = {
+      ...TRACEABILITY,
+      dda_snapshot_id: 'SNAP-202611-002',
+      dda_contract_version: '1.3.1',
+      doa_contract_version: '0.3.0-draft',
+      daily_binding: dailyBinding,
+    };
+    const members: readonly RecallMemberRecord[] = Array.from({ length: 10 }, (_, i) => ({
+      member_key: `mk_${String(i).padStart(64, '0')}`,
+      active_months: ['2025-01', '2026-01'],
+      first_order_date: '2025-01-05',
+      latest_store_code: 'SHOP-SYN-KM-01',
+      reachable: true,
+    }));
+    const segments = [{ store_code: 'SHOP-SYN-KM-01', bucket: 'B2' as const, activity_tier: 'all' as const }];
+
+    const baseMs = Date.parse('2026-12-15T12:00:00.000Z');
+    currentNowMs = baseMs; // t=0 preview (gate TTL 900s -> t+15m)
+    let draft: { batch_id: string; summary_digest: string; gate_expires_at: string };
+    const issueStore = openRecallStore(dbPath);
+    try {
+      const pv = previewRecallBatch(
+        { snapshot, stat_month: '2026-10', seed: 'daily-expiry-seed', holdout_ratio: 0.2, segments, members },
+        { traceability, store: issueStore, now: nowFn },
+      );
+      if (!pv.ok) throw new Error('preview failed');
+      currentNowMs = baseMs + 60_000; // t=1m issue (ticket TTL 1800s -> t+31m)
+      const iss = issueRecallBatch(
+        { run_id: pv.data.run_id, gate_token: pv.data.gate_token, snapshot, stat_month: '2026-10', seed: 'daily-expiry-seed', holdout_ratio: 0.2, segments, members },
+        { traceability, store: issueStore, now: nowFn },
+      );
+      if (!iss.ok) throw new Error('issue failed');
+      draft = { batch_id: iss.data.batch_id, summary_digest: iss.data.summary_digest, gate_expires_at: pv.data.expires_at };
+    } finally {
+      issueStore.close();
+    }
+
+    const srv = await createRecallDecisionServer({
+      env: { [RUNTIME_DB_PATH_ENV]: dbPath },
+      port: 0,
+      ticketTtlSeconds: 1800,
+      resolveApprover: () => 'local-operator',
+      now: nowFn,
+      qualificationProfileLoader: () => ({ dailyGrant: dailyBinding }),
+    });
+    try {
+      // t=20m: gate_token 已于 t+15m 过期，但 created_at + 1800s 尚未到 -> 必须拒绝（410）
+      currentNowMs = baseMs + 20 * 60_000;
+      const pageResp = await fetch(`${srv.baseUrl}/batches/${encodeURIComponent(draft.batch_id)}`);
+      expect(pageResp.status).toBe(410);
+      const html = await pageResp.text();
+      expect(html).not.toContain('id="btn-approve"');
+      expect(html).toContain(draft.gate_expires_at);
+      expect(html).toContain('已完整保全');
+      expect(html).toContain('重新预览无法恢复旧批次');
+
+      const postResp = await fetch(`${srv.baseUrl}/api/batches/${encodeURIComponent(draft.batch_id)}/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: srv.baseUrl },
+        body: JSON.stringify({ decision: 'approved', expected_summary_digest: draft.summary_digest }),
+      });
+      expect(postResp.status).toBe(410);
+      const errJson = (await postResp.json()) as { error: { code: string; message: string } };
+      expect(errJson.error.code).toBe('TICKET_EXPIRED');
+      expect(errJson.error.message).toContain('重新预览无法恢复旧批次');
+
+      // 验证缺 gate_token 记录时即使在有效期内也 Fail-Closed
+      const checkStore = openRecallStore(dbPath);
+      const stored = checkStore.getBatch(draft.batch_id)!;
+      checkStore.close();
+      currentNowMs = baseMs + 2 * 60_000;
+      const missingVm = buildDecisionViewModel({
+        ticket: draft.batch_id,
+        batch: stored,
+        approval: null,
+        nowMs: currentNowMs,
+        ttlSeconds: 1800,
+        approverHint: 'local-operator',
+        gateExpiresAt: null,
+      });
+      expect(missingVm.ticket_state).toBe('expired');
+      expect(missingVm.state_reason).toContain('缺少可核验的预览凭证记录');
+
+      // 验证 ticketTtlSeconds 短于 gate_token TTL 时同样遵守更早截止时刻
+      const shorterTicketVm = buildDecisionViewModel({
+        ticket: draft.batch_id,
+        batch: stored,
+        approval: null,
+        nowMs: baseMs + 5 * 60_000,
+        ttlSeconds: 120,
+        approverHint: 'local-operator',
+        gateExpiresAt: draft.gate_expires_at,
+      });
+      expect(shorterTicketVm.ticket_state).toBe('expired');
+      expect(shorterTicketVm.expires_at).toBe(new Date(baseMs + 60_000 + 120_000).toISOString());
+
+      // 验证已批准后：有效期内与过期后均不承诺可导出、不建议重新预览恢复旧批次
+      currentNowMs = baseMs + 5 * 60_000;
+      const approveResp = await fetch(`${srv.baseUrl}/api/batches/${encodeURIComponent(draft.batch_id)}/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: srv.baseUrl },
+        body: JSON.stringify({ decision: 'approved', expected_summary_digest: draft.summary_digest }),
+      });
+      expect(approveResp.status).toBe(200);
+      const approveBody = (await approveResp.json()) as { next_step: string };
+      expect(approveBody.next_step).not.toContain('可返回对话继续执行受控本机导出');
+      expect(approveBody.next_step).toContain('不承诺可交付');
+      expect(approveBody.next_step).toContain('重新预览无法恢复旧批次');
+
+      const inWindowHtml = await (await fetch(`${srv.baseUrl}/batches/${encodeURIComponent(draft.batch_id)}`)).text();
+      expect(inWindowHtml).not.toContain('可继续执行受控导出');
+      expect(inWindowHtml).toContain('不承诺可交付');
+
+      currentNowMs = baseMs + 20 * 60_000;
+      const postExpiryHtml = await (await fetch(`${srv.baseUrl}/batches/${encodeURIComponent(draft.batch_id)}`)).text();
+      expect(postExpiryHtml).not.toContain('可继续执行受控导出');
+      expect(postExpiryHtml).toContain('不承诺可导出交付');
+      expect(postExpiryHtml).toContain('重新预览无法恢复旧批次');
+    } finally {
+      await srv.close();
     }
   });
 });

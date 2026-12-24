@@ -78,13 +78,40 @@ def main() -> None:
     ods["assets"][0]["table"] = "ods_product360_info_kv"
     expect_rejection(ods, "公开 ODS")
 
+    cases = 11
+    if "member_semantics" in valid:
+        cases += 3
+        swapped = copy.deepcopy(valid)
+        swapped["member_semantics"]["coverage_snapshot_id"] = "SNAP-202611-003"
+        expect_rejection(swapped, "订单包冒充月度")
+        withdrawn = copy.deepcopy(valid)
+        withdrawn["status"] = "withdrawn"
+        expect_rejection(withdrawn, "撤回")
+        spoofed = copy.deepcopy(valid)
+        spoofed["declared_gaps"] = (["transaction_amount", "refund", "coupon_redemption"]
+                                      if valid["version"].startswith("1.3.") else
+                                      ["coupon_redemption", "inventory_availability"])
+        expect_rejection(spoofed, "错用另一版本缺口")
+
+    if valid["member_semantics"]["coverage_snapshot_id"] == "SNAP-202611-002":
+        no_shop = copy.deepcopy(valid)
+        no_shop["assets"] = [a for a in no_shop["assets"] if a["asset_id"] != "shop"]
+        expect_rejection(no_shop, "002 门店维度缺失")
+        cases += 1
+    if "member_order_semantics" in valid:
+        for key in ("amount_rule", "refund_rule", "coverage_scope", "availability_rule", "time_rule"):
+            changed = copy.deepcopy(valid)
+            changed["member_order_semantics"][key] = "all channels"
+            expect_rejection(changed, "订单适用范围被改写")
+            cases += 1
+
     # 兼容无逐资产 status 字段的真实 DDA 1.1.0 契约
     no_asset_status = copy.deepcopy(valid)
     for item in no_asset_status["assets"]:
         item.pop("status", None)
     assert verify_consumer_contract(no_asset_status)["result"] == "PASS"
 
-    print(json.dumps({**report, "rejection_cases": 11}, ensure_ascii=False, indent=2))
+    print(json.dumps({**report, "rejection_cases": cases}, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

@@ -102,6 +102,8 @@ function makeValidMcpFixture(root, repoRoot, { routeB = false } = {}) {
       AO_DUCKDB_PYTHON: '/usr/bin/python3',
     });
     Object.assign(runtimeEnv, {
+      DDA_CONTRACT_PATH: contractPath,
+      DKA_ROOT: dkaDir,
       DOA_ROOT: doaDir,
       AO_RECALL_SNAPSHOTS_DIR: snapshotsDir,
       AO_DUCKDB_PYTHON: '/usr/bin/python3',
@@ -265,7 +267,9 @@ describe('host-sync-doctor validateMcpConfig', () => {
     // 坏 HMAC 权限与长度
     chmodSync(fix.hmacPath, 0o644);
     writeFileSync(fix.hmacPath, Buffer.alloc(16, 0x01));
-    // 路线 B 缺 ao-runtime 的 DOA_ROOT 与 upstream 的 DKA_ROOT
+    // 路线 B 缺 ao-runtime 的 DDA_CONTRACT_PATH / DOA_ROOT 与 upstream 的 DKA_ROOT
+    delete cfg.mcpServers['ao-runtime'].env.DDA_CONTRACT_PATH;
+    delete cfg.mcpServers['ao-runtime'].env.DKA_ROOT;
     delete cfg.mcpServers['ao-runtime'].env.DOA_ROOT;
     delete cfg.mcpServers['ao-upstream-readonly'].env.DKA_ROOT;
     writeFileSync(fix.mcpPath, JSON.stringify(cfg), 'utf8');
@@ -277,6 +281,7 @@ describe('host-sync-doctor validateMcpConfig', () => {
     expect(msg).toMatch(/物理隔离|嵌套/);
     expect(msg).toMatch(/32/);
     expect(msg).toMatch(/0400/);
+    expect(msg).toMatch(/DDA_CONTRACT_PATH/);
     expect(msg).toMatch(/DOA_ROOT/);
     expect(msg).toMatch(/DKA_ROOT/);
   });
@@ -313,6 +318,7 @@ describe('host-sync-doctor validateMcpConfig', () => {
     expect(msg).toMatch(/仓库.*DDA_CONTRACT_PATH/);
     expect(msg).toMatch(/仓库.*DOA_ROOT/);
     expect(msg).toMatch(/DOA_ROOT 配置不一致/);
+    expect(msg).toMatch(/DDA_CONTRACT_PATH 配置不一致/);
   });
 });
 

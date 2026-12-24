@@ -1,4 +1,5 @@
 import { AO_CODE_VERSION, AO_RULE_VERSION } from './version.js';
+import type { C02IsolatedPreviewBinding, DailyRecallBinding, SyntheticRecallBinding } from './recall/types.js';
 
 /** 规格书 §2.2 / PRD §1.5 的 5 项强制溯源键（顺序固定在前）。 */
 export const TRACEABILITY_MANDATORY_KEYS = Object.freeze([
@@ -29,6 +30,9 @@ export interface TraceabilityInput {
   ao_rule_version?: string;
   /** 外部模型版本；缺省或 `null` 时显式记 "N/A"（R11）。 */
   external_model_version?: string | null;
+  synthetic_test_binding?: SyntheticRecallBinding;
+  daily_binding?: DailyRecallBinding;
+  c02_preview_binding?: C02IsolatedPreviewBinding;
 }
 
 export interface Traceability {
@@ -39,6 +43,9 @@ export interface Traceability {
   readonly external_model_version: string;
   readonly ao_code_version: string;
   readonly executed_at: string;
+  readonly synthetic_test_binding?: SyntheticRecallBinding;
+  readonly daily_binding?: DailyRecallBinding;
+  readonly c02_preview_binding?: C02IsolatedPreviewBinding;
 }
 
 const NO_EXTERNAL_MODEL = 'N/A';
@@ -105,5 +112,12 @@ export function createTraceability(
     external_model_version,
     ao_code_version: AO_CODE_VERSION,
     executed_at: executedAt.toISOString(),
+    ...(input.synthetic_test_binding === undefined
+      ? {}
+      : { synthetic_test_binding: input.synthetic_test_binding }),
+    ...(input.daily_binding === undefined ? {} : { daily_binding: input.daily_binding }),
+    ...(input.c02_preview_binding === undefined
+      ? {}
+      : { c02_preview_binding: input.c02_preview_binding }),
   });
 }

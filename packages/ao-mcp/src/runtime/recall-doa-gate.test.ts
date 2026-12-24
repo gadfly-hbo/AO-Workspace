@@ -10,7 +10,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { RECALL_EXPORT_DIR_ENV, RUNTIME_DB_PATH_ENV, openRecallStore, recordHumanBatchDecision } from '@ao/core';
 import { AO_RECALL_DELIVERY_DIR_ENV } from './recall-delivery.js';
+import { renderDiagnosisReportHtml } from './recall-report-html.js';
 import { createAoRuntimeServer } from './server.js';
+import { loadMonthlyProfile, MONTHLY_PACKAGE, MONTHLY_READ_TOOLS, monthlyAllowsTool } from '../upstream/recall-monthly.js';
 import { DOA_ROOT_ENV, parseDoaRecallShapesDocument } from '../upstream/doa-recall-shacl.js';
 import {
   DOA_SHACL_GATE_ERROR_CODE,
@@ -484,10 +486,8 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
     await rtHandle.close();
   });
 
-  it('Parquet 适配器路径：经 recallAdapter 执行 L1/L2 时同样自动过 DOA 门禁并回传 real 校验回执', async () => {
-    const fakeDoaRoot = join(tmpDir, 'fake-doa-parquet');
-    writeSyntheticDoaRepo(fakeDoaRoot, '0.2.1-real');
-    const mockAdapter: RecallParquetAdapter = {
+  function makeAdapter(version: string): RecallParquetAdapter {
+    return {
       snapshotsDir: join(tmpDir, 'mock-snapshots'),
       hasSnapshot: (id) => id === 'SNAP-PARQUET-TEST-01',
       resolveLatestSnapshotId: () => 'SNAP-PARQUET-TEST-01',
@@ -501,7 +501,7 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
           coverage_max_month: '2026-11',
           member_count: 100,
           declared_gaps: ['transaction_amount', 'refund', 'coupon_redemption'],
-          dda_contract_version: '1.0.3',
+          dda_contract_version: version,
         },
         snapshotDir: join(tmpDir, 'mock-snapshots', 'SNAP-PARQUET-TEST-01'),
         factParquetPath: join(tmpDir, 'mock-snapshots', 'SNAP-PARQUET-TEST-01', 'fact.parquet'),
@@ -514,7 +514,7 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
         },
       }),
       queryOriginMatrix: () => ({
-        dda_contract_version: '1.0.3',
+        dda_contract_version: version,
         declared_gaps: ['transaction_amount', 'refund', 'coupon_redemption'],
         data_readiness: 'full',
         rows: [
@@ -535,7 +535,7 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
         ],
       }),
       queryDormantPool: () => ({
-        dda_contract_version: '1.0.3',
+        dda_contract_version: version,
         declared_gaps: ['transaction_amount', 'refund', 'coupon_redemption'],
         stat_month: '2026-11',
         data_readiness: 'full',
@@ -562,10 +562,23 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
         candidates_by_store: [],
         status_counts: { candidate: 0, excluded: 0, kept: 0, revoked: 0 },
       }),
+      queryAnomalyCandidatesVerificationOnly: () => ({
+        stat_month: '2026-11',
+        dka_default_threshold: 11,
+        active_threshold: 11,
+        total_candidates: 0,
+        candidates_by_store: [],
+        status_counts: { candidate: 0, excluded: 0, kept: 0, revoked: 0 },
+      }),
       fetchSegmentMembers: () => [],
       queryReviewStrataOutcomes: () => [],
     };
+  }
 
+  it.each(['1.0.3', '1.1.0'])('Parquet 适配器 L1/L2 保留输入版本 %s，拒绝用旧常量掩盖错版', async (version) => {
+    const fakeDoaRoot = join(tmpDir, 'fake-doa-parquet');
+    writeSyntheticDoaRepo(fakeDoaRoot, '0.2.1-real');
+    const mockAdapter = makeAdapter(version);
     const rtHandle = createAoRuntimeServer({
       env: {
         [RUNTIME_DB_PATH_ENV]: join(tmpDir, 'ao-parquet.sqlite'),
@@ -587,14 +600,20 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
         },
       }),
     );
-    expect(l1['ok']).toBe(true);
-    expect((l1['traceability'] as Record<string, unknown>)['doa_contract_version']).toBe('0.2.1-real');
-    expect((l1['data'] as Record<string, unknown>)['doa_validation']).toMatchObject({
-      doa_shacl_validated: true,
-      doa_shacl_source: 'real',
-      doa_contract_version: '0.2.1-real',
-      doa_shapes_checked: ['PublicPayloadNoPII', 'AmountMetricBlocked'],
-    });
+    if (version === '1.0.3') {
+      expect(l1).toMatchObject({ error: { code: DOA_SHACL_GATE_ERROR_CODE } });
+      expect(l1).not.toHaveProperty('data');
+    } else {
+      expect((l1['traceability'] as Record<string, unknown>)['dda_contract_version']).toBe(version);
+      expect(l1['ok']).toBe(true);
+      expect((l1['traceability'] as Record<string, unknown>)['doa_contract_version']).toBe('0.2.1-real');
+      expect((l1['data'] as Record<string, unknown>)['doa_validation']).toMatchObject({
+        doa_shacl_validated: true,
+        doa_shacl_source: 'real',
+        doa_contract_version: '0.2.1-real',
+        doa_shapes_checked: ['PublicPayloadNoPII', 'AmountMetricBlocked'],
+      });
+    }
     const l2 = parseJson(
       await client.callTool({
         name: 'ao_recall_dormant_pool',
@@ -604,14 +623,85 @@ describe('RecallDoaRuntimeGate（R6.1 / #46：运行时 DOA SHACL 自动门禁�
         },
       }),
     );
-    expect(l2['ok']).toBe(true);
-    expect((l2['data'] as Record<string, unknown>)['doa_validation']).toMatchObject({
-      doa_shacl_validated: true,
-      doa_shacl_source: 'real',
-      doa_contract_version: '0.2.1-real',
-      doa_shapes_checked: ['PublicPayloadNoPII', 'AmountMetricBlocked', 'DormantRecallPool'],
-    });
+    if (version === '1.0.3') {
+      expect(l2).toMatchObject({ error: { code: DOA_SHACL_GATE_ERROR_CODE } });
+      expect(l2).not.toHaveProperty('data');
+    } else {
+      expect((l2['traceability'] as Record<string, unknown>)['dda_contract_version']).toBe(version);
+      expect(l2['ok']).toBe(true);
+      expect((l2['data'] as Record<string, unknown>)['doa_validation']).toMatchObject({
+        doa_shacl_validated: true,
+        doa_shacl_source: 'real',
+        doa_contract_version: '0.2.1-real',
+        doa_shapes_checked: ['PublicPayloadNoPII', 'AmountMetricBlocked', 'DormantRecallPool'],
+      });
+    }
     await rtHandle.close();
+  });
+
+  const realEnv = {
+    DOA_ROOT: process.env['DOA_ROOT'],
+    DKA_ROOT: process.env['DKA_ROOT'],
+    DDA_CONTRACT_PATH: process.env['DDA_CONTRACT_PATH'],
+    AO_RECALL_QUALIFICATION_PATH: process.env['AO_RECALL_QUALIFICATION_PATH'],
+    AO_G03_HANDOVER_ROOT: process.env['AO_G03_HANDOVER_ROOT'],
+    AO_RECALL_SNAPSHOTS_DIR: process.env['AO_RECALL_SNAPSHOTS_DIR'],
+  };
+  const hasReal =
+    Object.values(realEnv).every((v) => typeof v === 'string' && v.trim() !== '');
+  it('002 验证报告不把待核画成新客，不把空分母显示为各半，并显示双版本追溯', () => {
+    for (const [old, fresh, pending] of [[2, 0, 8], [0, 0, 10], [0, 0, 0], [3, 2, 5]] as const) {
+      const total = old + fresh + pending;
+      const html = renderDiagnosisReportHtml({
+        verification_only: true, report_id: 'TEST', snapshot_id: MONTHLY_PACKAGE,
+        stat_month: '2026-10', start_month: '2024-01', scope_label: '合成', store_count: null,
+        unmatched_geo_store_count: 1, active_total_members: total, returning_old_count: old,
+        pure_new_count: fresh, pending_origin_count: pending, pool_total_members: total,
+        pool_pending_review_count: 0, tier_counts: { high_freq_active: 0, other_member: total },
+        pools: [], critical_warning_summary: [], anomaly_total_candidates: null,
+        anomaly_threshold: null, dda_contract_version: '1.3.1',
+        snapshot_contract_version: '1.2.2', processing_version: 'member-monthly-snapshot-v2',
+        doa_contract_version: '0.3.0-draft',
+        doa_shacl_validated: true, doa_shacl_source: 'synthetic', data_readiness: 'full',
+      });
+      expect(html).not.toContain('历史回流老客与首次消费新客占比图');
+      expect(html).not.toContain('发起派单');
+      expect(html).toContain(`来源待核 ${pending} 人`);
+      expect(html).toContain('DDA 消费 1.3.1');
+      expect(html).toContain('快照发布 1.2.2');
+      if (!total) expect(html).toContain('当月无活跃会员，不计算占比');
+    }
+  });
+
+  it.skipIf(!hasReal)('002 日常候选资格仅作静态校验，六项与历史越权均默认拒绝且环境开关无效', () => {
+    const monthly = loadMonthlyProfile(realEnv);
+    expect(monthly.receipt.status).toBe('daily_read_only_candidate');
+    expect(monthly.receipt.daily_use).toBe(false);
+    expect(monthly.receipt.business_writes).toBe(false);
+    expect(monthly.receipt.candidate_use).toBe('static_validation_only');
+    expect(monthly.receipt.effective_tools).toEqual([]);
+    expect(monthly.allowedTools).toEqual([]);
+    expect(monthly.receipt.qualification_sha256).toBe(
+      'e20a04d57f4f9fb1717b8fbd73fcac4b7148a25f9369fdaffb2bf7c53aa7feaf',
+    );
+    for (const tool of [...MONTHLY_READ_TOOLS, 'ao_recall_anomaly_review', 'ao_recall_issue_batch', 'ao_recall_review_batch']) {
+      expect(monthlyAllowsTool(monthly, tool)).toBe(false);
+    }
+    for (const patch of [{ status: 'adopted' }, { daily_use: true }, { business_writes: true }, { activated: true }, { real_data_access: true }]) {
+      expect(monthlyAllowsTool(
+        { ...monthly, receipt: { ...monthly.receipt, ...patch } } as typeof monthly,
+        'ao_recall_origin_matrix',
+      )).toBe(false);
+    }
+    // 环境开关、缺失资格或未钉住交接根均不能自授；静态候选的六项仍是空有效工具集。
+    const withSwitch = loadMonthlyProfile({ ...realEnv, AO_REPLAY: 'true' });
+    expect(withSwitch.allowedTools).toEqual([]);
+    expect(() => loadMonthlyProfile({ ...realEnv, AO_RECALL_QUALIFICATION_PATH: undefined })).toThrow();
+    expect(() => loadMonthlyProfile({ ...realEnv, AO_G03_HANDOVER_ROOT: undefined })).toThrow();
+    // 交接根外的资格路径必须拒绝；同字段异字节的摘要拒绝由 verify-qualification.mjs 专项覆盖。
+    const changedQual = join(tmpDir, 'changed-qualification.json');
+    writeFileSync(changedQual, readFileSync(realEnv.AO_RECALL_QUALIFICATION_PATH!, 'utf8') + ' ');
+    expect(() => loadMonthlyProfile({ ...realEnv, AO_RECALL_QUALIFICATION_PATH: changedQual })).toThrow();
   });
 
   const realDoaRoot = process.env[DOA_ROOT_ENV]?.trim();
