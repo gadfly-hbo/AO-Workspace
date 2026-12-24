@@ -69,7 +69,12 @@
 
 ## 7. B Git 交付与三端同步
 
-- 状态：**待执行（提交/PR/合入/三端同步记录将在完成后回填本节并随交付回执报告）**。
+- **Issue / PR**：Issue `#72`（保持 OPEN；按 B 规则不提前关闭）；PR `#73`（`https://github.com/gadfly-hbo/AO-Workspace/pull/73`，`Refs #72`）。
+- **分支**：`codex/g03-wb-01-002-eng-01`（基于 `origin/main` `b586dba`）。
+- **提交**：
+  - `39fbfc2ca212a03e8c738794d92de3e97aa725e5`：候选 141 文件 + `candidate.sha256` + `result.md`/`review.md` + 复核与验证归档（147 文件）。
+  - 本回填提交（仅更新 `result.md` B 节；不改候选文件/代码/测试/夹具/规格）。
+- **合入与三端同步**：PR `#73` 合入 `main` 后的 merge commit 与 GitHub/MacBook/Mac mini 实测结果，按执行单在交付回执与 Issue `#72` 记录；MacBook 常用目录因工作树脏（30 条含 003）、非 `main` 分支且旧 AO 运行入口引用其 dist，按 §8.1 安全跳过并标为部分交付（保留 Issue/分支/证据，最小解决办法见回执）；Mac mini 在满足干净 `main` 且可快进时同步并记录实测。
 
 ## 8. 证据路径与摘要
 
