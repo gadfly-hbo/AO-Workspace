@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { recallUuid } from './guards.js';
 import { DatabaseSync } from 'node:sqlite';
 import { resolveRuntimeDbPathValue } from '../runtime/db-path.js';
 import type { ResolveRuntimeDbPathDeps } from '../runtime/db-path.js';
@@ -14,6 +15,8 @@ import type {
 } from './types.js';
 
 export const DKA_DEFAULT_ANOMALY_THRESHOLD = 11;
+
+const VALID_EFFECTIVE_RULING_STATUSES = new Set<string>(['excluded', 'kept', 'revoked']);
 
 export type GateTokenStage = 'previewed' | 'issued' | 'exported';
 
@@ -91,6 +94,7 @@ const SCHEMA_STATEMENTS = [
 export interface RecallStore {
   readonly dbPath: string;
   getAnomalyThreshold(): number;
+  getAnomalyThresholdAudit(): ConfigAuditRecord | null;
   setAnomalyThreshold(record: Omit<ConfigAuditRecord, 'config_audit_id'>): ConfigAuditRecord;
   appendAnomalyRuling(record: Omit<AnomalyRulingRecord, 'ruling_id'>): AnomalyRulingRecord;
   listAnomalyRulings(memberKey?: string): readonly AnomalyRulingRecord[];
@@ -98,11 +102,13 @@ export interface RecallStore {
   getExcludedMemberKeys(): ReadonlySet<string>;
   createGateToken(token: GateTokenRecord): void;
   getGateToken(gateToken: string): GateTokenRecord | null;
+  getGateTokenByBatchId(batchId: string): GateTokenRecord | null;
   advanceGateToken(gateToken: string, stage: GateTokenStage, batchId: string): void;
   nextRcWorkOrderCode(yymm: string): string;
   saveBatch(batch: StoredBatchRecord): void;
   getBatch(batchId: string): StoredBatchRecord | null;
   getBatchByTicket(approvalTicket: string): StoredBatchRecord | null;
+  listBatches(limit?: number): readonly StoredBatchRecord[];
   updateBatchStatus(batchId: string, status: RecallWorkOrderStatus, payload?: StoredBatchRecord): void;
   /** 仅用于验证不变量 I3 摘要防篡改测试，不用于业务逻辑。 */
   unsafeTamperBatchSummaryForTest(batchId: string, summaryDigest: string): void;
@@ -139,6 +145,17 @@ export function openRecallStore(
       return row?.actual_value ?? DKA_DEFAULT_ANOMALY_THRESHOLD;
     },
 
+    getAnomalyThresholdAudit(): ConfigAuditRecord | null {
+      const row = db
+        .prepare(
+          `SELECT * FROM ao_recall_config_audit
+           WHERE key = 'anomaly_threshold'
+           ORDER BY rowid DESC LIMIT 1`,
+        )
+        .get() as ConfigAuditRecord | undefined;
+      return row ?? null;
+    },
+
     setAnomalyThreshold(record): ConfigAuditRecord {
       const full: ConfigAuditRecord = {
         config_audit_id: `CFG-${randomUUID()}`,
@@ -162,6 +179,10 @@ export function openRecallStore(
     },
 
     appendAnomalyRuling(record): AnomalyRulingRecord {
+      if (typeof record.member_key !== 'string' || record.member_key.trim() === '' ||
+          typeof record.status !== 'string' || !VALID_EFFECTIVE_RULING_STATUSES.has(record.status)) {
+        throw new RecallKernelError('RECALL_INPUT_INVALID', '异常裁定记录会员键或状态枚举无效');
+      }
       const full: AnomalyRulingRecord = {
         ruling_id: `RUL-${randomUUID()}`,
         ...record,
@@ -198,10 +219,17 @@ export function openRecallStore(
     getEffectiveAnomalyStatusMap(): ReadonlyMap<string, Exclude<AnomalyRulingStatus, 'candidate'>> {
       const rows = db
         .prepare(`SELECT member_key, status FROM ao_recall_anomaly_ruling ORDER BY rowid ASC`)
-        .all() as Array<{ member_key: string; status: Exclude<AnomalyRulingStatus, 'candidate'> }>;
+        .all() as Array<{ member_key: unknown; status: unknown }>;
       const map = new Map<string, Exclude<AnomalyRulingStatus, 'candidate'>>();
       for (const row of rows) {
-        map.set(row.member_key, row.status);
+        if (typeof row.member_key !== 'string' || row.member_key.trim() === '' ||
+            typeof row.status !== 'string' || !VALID_EFFECTIVE_RULING_STATUSES.has(row.status)) {
+          throw new RecallKernelError(
+            'RECALL_INPUT_INVALID',
+            'ao_recall_anomaly_ruling 存在非法或非字符串枚举的裁定状态，拒绝静默忽略',
+          );
+        }
+        map.set(row.member_key, row.status as Exclude<AnomalyRulingStatus, 'candidate'>);
       }
       return map;
     },
@@ -235,6 +263,15 @@ export function openRecallStore(
       const row = db
         .prepare(`SELECT * FROM ao_recall_gate_token WHERE gate_token = ?`)
         .get(gateToken) as GateTokenRecord | undefined;
+      return row ?? null;
+    },
+
+    getGateTokenByBatchId(batchId): GateTokenRecord | null {
+      const row = db
+        .prepare(
+          `SELECT * FROM ao_recall_gate_token WHERE batch_id = ? ORDER BY rowid DESC LIMIT 1`,
+        )
+        .get(batchId) as GateTokenRecord | undefined;
       return row ?? null;
     },
 
@@ -309,6 +346,27 @@ export function openRecallStore(
       };
     },
 
+    listBatches(limit = 50): readonly StoredBatchRecord[] {
+      const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 50;
+      const rows = db
+        .prepare(
+          `SELECT status, summary_digest, payload_json FROM ao_recall_batch ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+        )
+        .all(safeLimit) as Array<{
+        status: RecallWorkOrderStatus;
+        summary_digest: string;
+        payload_json: string;
+      }>;
+      return rows.map((row) => {
+        const parsed = JSON.parse(row.payload_json) as StoredBatchRecord;
+        return {
+          ...parsed,
+          status: row.status,
+          summary_digest: row.summary_digest,
+        };
+      });
+    },
+
     updateBatchStatus(batchId, status, payload): void {
       if (payload !== undefined) {
         db.prepare(
@@ -340,7 +398,7 @@ export function openRecallStore(
 
     saveApproval(approval): RecallApprovalRecord {
       const full: RecallApprovalRecord = {
-        approval_id: `APR-${randomUUID()}`,
+        approval_id: `APR-${recallUuid()}`,
         ...approval,
       };
       db.prepare(

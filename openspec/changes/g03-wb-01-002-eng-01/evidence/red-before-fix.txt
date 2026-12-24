@@ -1,0 +1,122 @@
+=== RED-1：I6 静态边界（修前 recall-tools.test.ts） ===
+
+FAIL  packages/ao-mcp/src/runtime/recall-tools.test.ts > 召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01） > I6 静态边界：召回 MCP / CLI 生产源码不耦合 ao-host、apps/ao-workbench 或写审批绕过表
+AssertionError: <HOME>/Dev/Worktrees/g03-wb-01-002-eng-01/packages/ao-mcp/src/c02/preview-server.ts 不得直插 ao_recall_approval: expected '/**\n * G03-WB-01/002-C02 方案 A 专用隔离预览…' not to contain 'ao_recall_approval'
+
+- Expected
++ Received
+
+- ao_recall_approval
++ /**
++  * G03-WB-01/002-C02 方案 A 专用隔离预览 MCP 服务器。
++  *
++  * - 与正式日常、合成与旧 A/B 验收入口完全隔离。
++  * - 仅开放 dda_get_member_snapshot_meta、dka_get_recall_rules、ao_recall_issue_batch（限 preview）。
++  * - 首次读包前原子独占消费（c02-consumption-state.json），仅准一次预览与一次隔离库凭证写入。
++  * - 返回输出彻底剥离 gate_token 明文与门店明文编码，仅保留脱敏聚合与校验摘要。
++  * - 任何退出均关闭本次单次权限，不支持断点重跑或复用。
++  */
++ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
++ import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
++ import { resolve } from 'node:path';
++ import { DatabaseSync } from 'node:sqlite';
++ import {
++   C02_ALLOWED_TOOLS,
++   C02_RUNTIME_DB_PATH_ENV,
++   C02_STATE_ROOT_DEFAULT,
++   C02_TRUST_ROOT_DEFAULT,
++   PINNED_C02_TRUSTED_ISSUERS,
++   RecallKernelError,
++   assertC02ConsumptionActive,
++   assertC02PreviewParams,
++   claimC02SingleExecution,
++   closeC02Execution,
++   computeC02DbPathSha256,
++   openRecallStore,
++   recordC02PreviewCompleted,
++   recordC02PreviewStart,
++   sha256Hex,
++ } from '@ao/core';
++ import type { BatchSegmentSpec, LoadedC02Qualification, PinnedC02IssuerKey, RecallStore } from '@ao/core';
++ import { createMcpServer } from '../server.js';
++ import type { ToolDefinition, ToolInvocationResult } from '../server.js';
++ import { createSyntheticRuntimeBundleSource } from '../runtime/bundles.js';
++ import { createRecallRuntimeTools } from '../runtime/recall-tools.js';
++ import type { RecallParquetAdapter } from '../runtime/recall-parquet-adapter.js';
++ import { createRecallUpstreamTools } from '../upstream/recall-tools.js';
++ import { createUpstreamReadonlyProviderFromEnv } from '../upstream/server.js';
++ import type { UpstreamReadonlyProvider } from '../upstream/provider.js';
++ import { loadC02IsolatedPreviewProfileWithContext } from '../upstream/recall-c02-preview.js';
++
++ export const RECALL_C02_PREVIEW_SERVER_NAME = 'recall-c02-preview-mcp';
++ export const RECALL_C02_PREVIEW_SERVER_VERSION = '0.1.0';
++
++ const ALLOWED_TOOL_SET = new Set<string>(C02_ALLOWED_TOOLS);
++ const HIDDEN_DENY_TOOLS = [
++   'dda_search_stores',
++   'ao_recall_origi
+
+=== RED-2：Parquet 对照（修前 recall-parquet-adapter.test.ts） ===
+
+FAIL  packages/ao-mcp/src/runtime/recall-parquet-adapter.test.ts > RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与方案 A 护栏） > 真 DuckDB 引擎合成 Parquet 对照：与 @ao/core 内存内核 100% 零差异并命中首单/缺列毒丸
+AssertionError: expected { store_code: 'SHOP-PQ-01', …(6) } to match object { store_code: 'SHOP-PQ-01', …(5) }
+(1 matching property omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "bucket": "B1",
+    "control_count": 1,
+-   "control_returned": 1,
++   "control_returned": 0,
+    "store_code": "SHOP-PQ-01",
+    "treatment_count": 0,
+    "treatment_returned": 0,
+  }
+
+ ❯ packages/ao-mcp/src/runtime/recall-parquet-adapter.test.ts:1043:27
+    1041|         control_returned: 0,
+    1042|       });
+    1043|       expect(outcomes[1]).toMatchObject({
+       |                           ^
+    1044|         store_code: 'SHOP-PQ-01',
+    1045|         bucket: 'B1',
+
+=== RED-3/4：C02 时钟 2 项（修前 c02-isolated-preview.test.ts） ===
+
+--- 正向链 ---
+FAIL  packages/ao-mcp/src/c02/c02-isolated-preview.test.ts > G03-WB-01/002-C02 方案 A 专用隔离预览 > 正向链：预检不消费；11 月跨店换店截期、B2 边界 6/7/12/13、11→8/3 向上取整、脱敏输出、单次关闭
+AssertionError: expected true to be falsy
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ packages/ao-mcp/src/c02/c02-isolated-preview.test.ts:624:27
+    622|       },
+    623|     });
+    624|     expect(okRes.isError).toBeFalsy();
+       |                           ^
+    625|     const okText = ((okRes.content as { text: string }[])[0]!).text;
+    626|     // 不泄露 gate_token 或门店明文或会员键
+
+--- 拒绝撤回 ---
+FAIL  packages/ao-mcp/src/c02/c02-isolated-preview.test.ts > G03-WB-01/002-C02 方案 A 专用隔离预览 > 拒绝撤回与旧状态回放、缺账本不自建、非空库拒绝、跨通道隔离
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ packages/ao-mcp/src/c02/c02-isolated-preview.test.ts:800:65
+    798|     });
+    799|     expect(profile.receipt.daily_use).toBe(false);
+    800|     expect(monthlyAllowsTool(profile, 'ao_recall_issue_batch')).toBe(t…
+       |                                                                 ^
+    801|     expect(monthlyAllowsTool(profile, 'dda_search_stores')).toBe(false…
+    802|     expect(monthlyAllowsAction(profile, 'read', NOW)).toBe(true);

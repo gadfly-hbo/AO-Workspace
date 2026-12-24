@@ -8,6 +8,8 @@
  *   未注入时使用内置同一 `0.2.0-draft` 冻结 Shape 文档，绝不硬编码本机路径；
  * - 语义规则逐条对齐 DOA `tests/verify_ontology_schema.py`（96 个合成正反例 100% 一致）。
  */
+import { equalGaps } from './recall-monthly.js';
+import type { MonthlyProfile } from './recall-monthly.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deepFreeze } from '../schemas/upstream.js';
@@ -892,6 +894,15 @@ function validateAmountMetricBlocked(
     }
   }
 
+  validateMetricsAndScan(payload, shape.enumLists['metric_id'], out);
+}
+
+function validateMetricsAndScan(
+  payload: Record<string, unknown>,
+  metricIds: readonly string[] | undefined,
+  out: ViolationCollector,
+  original = payload,
+): void {
   const metrics = payload['metrics'];
   if (!Array.isArray(metrics)) {
     out.add('AMOUNT_METRICS', '/metrics', 'metrics 必须是数组');
@@ -902,7 +913,7 @@ function validateAmountMetricBlocked(
   }
 
   const allowedMetrics = new Set(
-    shape.enumLists['metric_id'] ?? [
+    metricIds ?? [
       'member_count',
       'recall_rate',
       'incremental_recall_rate',
@@ -940,7 +951,8 @@ function validateAmountMetricBlocked(
   function scanPayload(value: unknown, isRoot: boolean, path: string): void {
     if (isRecord(value)) {
       for (const [k, child] of Object.entries(value)) {
-        if (isRoot && (k === '@context' || k === '@type' || k === 'declared_gaps' || k === 'metrics')) {
+        if ((isRoot && (k === '@context' || k === '@type' || k === 'metrics')) ||
+            k === 'declared_gaps' || k === 'monthly_unsupported') {
           continue;
         }
         if (hasBlockedAmountKeyword(k)) {
@@ -957,7 +969,39 @@ function validateAmountMetricBlocked(
     }
   }
 
-  scanPayload(payload, true, '');
+  scanPayload(original, true, '');
+}
+
+/** 仅实现已核验的 002 闭合形状，继续扫描投影前的完整出参。 */
+export function validateMonthlyAmount(
+  payload: Record<string, unknown>, profile: MonthlyProfile, original = payload,
+): ShaclValidationOutput {
+  const out = createCollector();
+  const r = profile.receipt;
+  const keys = ['@context', '@type', 'doa_contract_version', 'dda_contract_version', 'declared_gaps',
+    'package_id', 'snapshot_contract_version', 'processing_version', 'metrics'];
+  if (Object.keys(payload).length !== keys.length || !keys.every((k) => Object.hasOwn(payload, k)) ||
+      payload['@type'] !== 'MonthlyAmountMetricBlockedPayload' ||
+      JSON.stringify(payload['@context']) !== JSON.stringify({ '@vocab': 'urn:doa:member-recall:' })) {
+    out.add('FIELDS', '/', '月度约束载荷字段或类型不符');
+    return deepFreeze({ conforms: false, doa_contract_version: r.doa_contract_version, violations: out.list() });
+  }
+  if (payload['doa_contract_version'] !== r.doa_contract_version ||
+      payload['dda_contract_version'] !== r.dda_contract_version) {
+    out.add('VERSION', '/', '月度版本与选用契约不符');
+  }
+  if (payload['package_id'] !== r.package_id || payload['processing_version'] !== r.processing_version ||
+      payload['snapshot_contract_version'] !== r.snapshot_contract_version) {
+    out.add('PACKAGE', '/', '月度发布身份不符');
+  }
+  if (!equalGaps(payload['declared_gaps'], r.declared_gaps)) {
+    out.add('GAPS', '/declared_gaps', '原始缺口与选用契约不符');
+  }
+  const checks = createCollector();
+  validateMetricsAndScan(payload, profile.metricIds, checks, original);
+  if (checks.list().length) out.add('METRIC', '/metrics', '月度指标越界或重复');
+  const violations = out.list();
+  return deepFreeze({ conforms: violations.length === 0, doa_contract_version: r.doa_contract_version, violations });
 }
 
 /** 校验 DOA 4 新 Shape（支持 `DOA_ROOT` 加载真实 JSON-LD SHACL 文档）。 */

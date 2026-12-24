@@ -2,6 +2,9 @@ import { successEnvelope } from '../envelope.js';
 import type { AoEnvelope } from '../envelope.js';
 import { createTraceability } from '../traceability.js';
 import { RecallKernelError } from './errors.js';
+import { canonicalJson } from './guards.js';
+import { isRecall002Binding } from './synthetic-test.js';
+import { assertDailyStoreScope, isHistoricalDailyBatchSourceCompatible, isRecall002DailyBinding } from './daily-qualification.js';
 import {
   assertAllowlistedMetrics,
   assertMonthFormat,
@@ -89,11 +92,60 @@ export function computeDynamicSampleSize(
 
 export function reviewRecallBatch(
   input: ReviewBatchInput,
-  deps: RecallKernelDeps & { readonly store: RecallStore },
+  deps: RecallKernelDeps & {
+    readonly store: RecallStore;
+    /** 复盘锁定落库前的同线程钩子；抛错则不写锁。返回函数用于落库失败时回滚副作用。 */
+    readonly beforeReviewCommit?: (data: ReviewBatchData) => void | (() => void);
+  },
 ): AoEnvelope<ReviewBatchData> {
   assertNoPiiPayload(input, 'review_batch_input');
   assertAllowlistedMetrics(input.requested_metrics, input.review_snapshot.declared_gaps);
   assertSnapshotQuality(input.review_snapshot);
+  const reviewNow = deps.now ? deps.now() : new Date();
+  if (input.review_snapshot.c02_preview_binding !== undefined ||
+      deps.traceability.c02_preview_binding !== undefined) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', 'C02 专用隔离预览资格严禁执行次月复盘写入');
+  }
+  const legacyReviewBatch = input.issue_snapshot_id !== 'SNAP-202611-002' && input.issue_snapshot_id !== 'SNAP-202611-003' &&
+    input.review_snapshot.snapshot_id !== 'SNAP-202611-002' && input.review_snapshot.snapshot_id !== 'SNAP-202611-003' &&
+    input.review_snapshot.dda_contract_version === '1.1.0';
+  const syntheticReviewBatch = input.issue_snapshot_id === 'SNAP-202611-002' &&
+    input.review_snapshot.snapshot_id === 'SNAP-202611-002' &&
+    input.review_snapshot.dda_contract_version === '1.3.1' &&
+    isRecall002Binding(input.review_snapshot.synthetic_test_binding, {
+      snapshotId: 'SNAP-202611-002', now: reviewNow, requiredActions: ['review_run'],
+    }) &&
+    isRecall002Binding(deps.traceability.synthetic_test_binding, {
+      snapshotId: 'SNAP-202611-002', now: reviewNow, requiredActions: ['review_run'],
+    }) &&
+    canonicalJson(input.review_snapshot.synthetic_test_binding) === canonicalJson(deps.traceability.synthetic_test_binding);
+  const dailyReviewBatch = input.issue_snapshot_id === 'SNAP-202611-002' &&
+    input.review_snapshot.snapshot_id === 'SNAP-202611-002' &&
+    input.review_snapshot.dda_contract_version === '1.3.1' &&
+    input.review_snapshot.synthetic_test_binding === undefined &&
+    isRecall002DailyBinding(input.review_snapshot.daily_binding, {
+      snapshotId: 'SNAP-202611-002', now: reviewNow, requiredActions: ['review_run'],
+    }) &&
+    isRecall002DailyBinding(deps.traceability.daily_binding, {
+      snapshotId: 'SNAP-202611-002', now: reviewNow, requiredActions: ['review_run'],
+    }) &&
+    canonicalJson(input.review_snapshot.daily_binding) === canonicalJson(deps.traceability.daily_binding);
+  if (!legacyReviewBatch && !syntheticReviewBatch && !dailyReviewBatch) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '002/003 未获准执行次月复盘写入');
+  }
+  if (dailyReviewBatch) {
+    const binding = input.review_snapshot.daily_binding!;
+    assertDailyStoreScope(binding, input.strata_outcomes.map((item) => item.store_code));
+    const stored = deps.store.getBatch(input.batch_id);
+    if (stored === null || stored.snapshot_id !== 'SNAP-202611-002' ||
+        stored.traceability.synthetic_test_binding !== undefined ||
+        !isHistoricalDailyBatchSourceCompatible(stored.traceability.daily_binding, binding, {
+          snapshotId: 'SNAP-202611-002', batchCreatedAt: stored.created_at, now: reviewNow,
+          requiredActions: ['review_run'],
+        })) {
+      throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '批次与当前 002 日常正式资格不一致');
+    }
+  }
 
   const statMonth = assertMonthFormat(input.stat_month, 'stat_month');
   const observationMonth = shiftMonth(statMonth, 1);
@@ -251,6 +303,18 @@ export function reviewRecallBatch(
   };
 
   assertNoPiiPayload(data, 'review_batch_data');
-  deps.store.saveReview(data, nowDate.toISOString());
+  let rollbackBeforeCommit: (() => void) | undefined;
+  try {
+    const rollback = deps.beforeReviewCommit?.(data);
+    if (typeof rollback === 'function') rollbackBeforeCommit = rollback;
+  } catch (error) {
+    throw error;
+  }
+  try {
+    deps.store.saveReview(data, nowDate.toISOString());
+  } catch (error) {
+    try { rollbackBeforeCommit?.(); } catch { /* ignore */ }
+    throw error;
+  }
   return successEnvelope(data, traceability);
 }

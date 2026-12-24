@@ -28,6 +28,7 @@ import type {
   UpstreamReadonlyProvider,
 } from './provider.js';
 import type { ToolDefinition, ToolHandler, ToolInvocationResult } from '../server.js';
+import type { QualificationProfileLoader } from './recall-monthly.js';
 
 type ToolArgs = Readonly<Record<string, unknown>>;
 
@@ -75,6 +76,7 @@ function createHandlers(
 export interface CreateUpstreamToolsOptions {
   readonly includeRecall?: boolean;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly profileLoader?: QualificationProfileLoader;
 }
 
 /**
@@ -102,6 +104,8 @@ export function createUpstreamTools(
   if (!includeRecall) {
     return Object.freeze(tools);
   }
-  const recallTools = createRecallUpstreamTools(provider, options.env ?? {});
+  const recallTools = createRecallUpstreamTools(provider, options.env ?? {}, {
+    ...(options.profileLoader === undefined ? {} : { profileLoader: options.profileLoader }),
+  });
   return Object.freeze([...tools, ...recallTools]);
 }

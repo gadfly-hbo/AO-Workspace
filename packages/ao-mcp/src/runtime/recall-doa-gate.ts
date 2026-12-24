@@ -6,13 +6,16 @@
  * - 未注入 `DOA_ROOT` 时使用 `doa-recall-shacl.ts` 内置同构冻结文档（显式标注 `source: 'synthetic'`）；
  * - 公开类型声明保持平台无关纯 TS 接口。
  */
-import type { OriginMatrixRow } from '@ao/core';
+import type { MonthlyProfile } from '../upstream/recall-monthly.js';
+import { equalGaps } from '../upstream/recall-monthly.js';
+import type { OriginMatrixRow, RecallSnapshotMeta } from '@ao/core';
 import type { RecallShaclShapeId, ShaclValidationOutput, ShaclViolation } from '../upstream/provider.js';
 import {
   DOA_RECALL_CONTRACT_VERSION,
   DOA_ROOT_ENV,
   parseDoaRecallShapesDocument,
   validateRecallShacl,
+  validateMonthlyAmount,
 } from '../upstream/doa-recall-shacl.js';
 import type { DoaRecallShaclOptions } from '../upstream/doa-recall-shacl.js';
 
@@ -20,14 +23,21 @@ export const DOA_SHACL_GATE_ERROR_CODE = 'DOA_SHACL_VALIDATION_FAILED' as const;
 
 export type DoaValidationSource = 'real' | 'synthetic';
 
+type CheckedShape = RecallShaclShapeId | 'MonthlyAmountMetricBlocked';
+
 export interface RecallDoaValidationReceipt {
+  readonly dda_contract_version?: string;
+  readonly monthly?: MonthlyProfile['receipt'];
   readonly doa_shacl_validated: true;
   readonly doa_shacl_source: DoaValidationSource;
   readonly doa_contract_version: string;
-  readonly doa_shapes_checked: readonly RecallShaclShapeId[];
+  readonly doa_shapes_checked: readonly CheckedShape[];
 }
 
 export interface RecallDoaShaclContext {
+  readonly snapshot?: RecallSnapshotMeta;
+  readonly monthly?: MonthlyProfile;
+  readonly unmatchedGeoStoreCount?: number;
   readonly source: DoaValidationSource;
   readonly contractVersion: string;
   readonly doaRoot?: string;
@@ -60,7 +70,6 @@ const SYSTEM_UUID_RE =
 const MEMBER_KEY_REDACT_RE = /mk_[0-9a-f]{64}/gi;
 const PHONE_REDACT_RE = /(?<!\d)1[3-9]\d{9}(?!\d)/g;
 const PHONE_FORMATTED_REDACT_RE = /(?<!\d)1[3-9]\d[-.\s]\d{4}[-.\s]\d{4}(?!\d)/g;
-const FROZEN_DECLARED_GAPS = ['transaction_amount', 'refund', 'coupon_redemption'] as const;
 
 function sanitizeDiagnosticText(text: string): string {
   const tokens: string[] = [];
@@ -170,12 +179,33 @@ function assertShaclConforms(
   return result;
 }
 
+// 适配器只能提交顶层选用版本、原始缺口和业务字段。发布身份及回执由门禁独立生成。
+const RESERVED_EVIDENCE = new Set([
+  'receipt', 'traceability', 'doa_validation', 'monthly', 'package_id', 'snapshot_contract_version',
+  'processing_version', 'manifest_sha256', 'contract_sha256', 'shape_sha256', 'extension_sha256',
+  'dda_snapshot_id', 'doa_contract_version', 'base_contract_version', 'schema_migration',
+  'dka_tag', 'dka_commit', 'monthly_unsupported', 'snapshot_kind', 'contract_version',
+]);
+
+function assertNoEmbeddedEvidence(value: unknown, root = true): void {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    if (RESERVED_EVIDENCE.has(key) ||
+        (!root && ['dda_contract_version', 'declared_gaps', 'snapshot_id', 'metrics'].includes(key))) {
+      throw new RecallDoaGateError('适配器出参不得附加版本证据或回执');
+    }
+    assertNoEmbeddedEvidence(child, false);
+  }
+}
+
 function runCommonPiiAndAmountCheck(
   data: Record<string, unknown>,
   ctx: RecallDoaShaclContext,
   metricValue: number,
   enforceDeclaredGapsFromData: boolean,
-): RecallShaclShapeId[] {
+  allowRootVersionEvidence = false,
+): CheckedShape[] {
+  if (!allowRootVersionEvidence && (ctx.monthly || enforceDeclaredGapsFromData)) assertNoEmbeddedEvidence(data);
   const masked = maskDigestsForShacl(data) as Record<string, unknown>;
   assertShaclConforms(
     'PublicPayloadNoPII',
@@ -185,33 +215,47 @@ function runCommonPiiAndAmountCheck(
     },
     ctx,
   );
-  const gaps =
-    enforceDeclaredGapsFromData || Array.isArray(data['declared_gaps'])
-      ? data['declared_gaps']
-      : [...FROZEN_DECLARED_GAPS];
-  const { declared_gaps: _ignoredGaps, ...restMasked } = masked;
-  assertShaclConforms(
-    'AmountMetricBlocked',
-    {
-      ...restMasked,
-      doa_contract_version: ctx.contractVersion,
-      dda_contract_version: '1.1.0',
-      declared_gaps: gaps,
-      metrics: [{ metric_id: 'member_count', value: metricValue }],
-    },
-    ctx,
-  );
+  const snapshot = ctx.snapshot;
+  const version = Object.hasOwn(data, 'dda_contract_version') || enforceDeclaredGapsFromData
+    ? data['dda_contract_version'] : snapshot?.dda_contract_version;
+  const gaps = Object.hasOwn(data, 'declared_gaps') || enforceDeclaredGapsFromData
+    ? data['declared_gaps'] : snapshot?.declared_gaps;
+  const receipt = ctx.monthly?.receipt;
+  const expectedDoa = receipt?.doa_contract_version ?? ctx.contractVersion;
+  if ((snapshot && (version !== snapshot.dda_contract_version || !equalGaps(gaps, snapshot.declared_gaps))) ||
+      (Object.hasOwn(data, 'doa_contract_version') && data['doa_contract_version'] !== expectedDoa) ||
+      (Object.hasOwn(data, 'snapshot_id') && data['snapshot_id'] !== snapshot?.snapshot_id)) {
+    throw new RecallDoaGateError('月度载荷与选用身份冲突');
+  }
+  const metrics = Object.hasOwn(data, 'metrics') ? data['metrics'] : [{ metric_id: 'member_count', value: metricValue }];
+  if (ctx.monthly && receipt) {
+    const result = validateMonthlyAmount({
+      '@context': { '@vocab': 'urn:doa:member-recall:' },
+      '@type': 'MonthlyAmountMetricBlockedPayload',
+      doa_contract_version: expectedDoa, dda_contract_version: version, declared_gaps: gaps,
+      package_id: snapshot?.snapshot_id, snapshot_contract_version: receipt.snapshot_contract_version,
+      processing_version: receipt.processing_version, metrics,
+    }, ctx.monthly, masked);
+    if (!result.conforms) throw new RecallDoaGateError('月度 002 指标校验失败', { violations: result.violations });
+    return ['PublicPayloadNoPII', 'MonthlyAmountMetricBlocked'];
+  }
+  assertShaclConforms('AmountMetricBlocked', {
+    ...masked, doa_contract_version: ctx.contractVersion,
+    dda_contract_version: version, declared_gaps: gaps, metrics,
+  }, ctx);
   return ['PublicPayloadNoPII', 'AmountMetricBlocked'];
 }
 
 function makeReceipt(
   ctx: RecallDoaShaclContext,
-  shapes: readonly RecallShaclShapeId[],
+  shapes: readonly CheckedShape[],
 ): RecallDoaValidationReceipt {
   return {
     doa_shacl_validated: true,
     doa_shacl_source: ctx.source,
-    doa_contract_version: ctx.contractVersion,
+    doa_contract_version: ctx.monthly?.receipt.doa_contract_version ?? ctx.contractVersion,
+    ...(ctx.snapshot ? { dda_contract_version: ctx.snapshot.dda_contract_version } : {}),
+    ...(ctx.monthly ? { monthly: ctx.monthly.receipt } : {}),
     doa_shapes_checked: [...new Set(shapes)],
   };
 }
@@ -368,6 +412,9 @@ export function validateDeliveryManifestWithDoa(
   manifest: Record<string, unknown>,
   ctx: RecallDoaShaclContext,
 ): RecallDoaValidationReceipt {
+  if (ctx.snapshot) {
+    return makeReceipt(ctx, runCommonPiiAndAmountCheck(manifest, ctx, 0, true, true));
+  }
   const masked = maskDigestsForShacl(manifest) as Record<string, unknown>;
   assertShaclConforms(
     'PublicPayloadNoPII',

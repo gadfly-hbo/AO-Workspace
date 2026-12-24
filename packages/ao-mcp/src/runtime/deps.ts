@@ -14,9 +14,12 @@ import {
   openRuntimeStoreFromEnv,
 } from '@ao/core';
 import type {
+  C02IsolatedPreviewBinding,
   M7ExternalPortraitProvider,
   OpenRuntimeStoreFromEnvDeps,
+  DailyRecallBinding,
   RuntimeStore,
+  SyntheticRecallBinding,
   TraceabilityInput,
 } from '@ao/core';
 import { SYNTHETIC_DDA_CONTRACT } from '../upstream/contract.js';
@@ -31,6 +34,9 @@ export interface RuntimeTraceabilityOptions {
   readonly doa_contract_version?: string;
   readonly ao_rule_version?: string;
   readonly external_model_version?: string;
+  readonly synthetic_test_binding?: SyntheticRecallBinding;
+  readonly daily_binding?: DailyRecallBinding;
+  readonly c02_preview_binding?: C02IsolatedPreviewBinding;
 }
 
 export type RuntimeStoreEnv = Readonly<Record<string, string | undefined>>;
@@ -50,6 +56,9 @@ export function buildRuntimeTraceability(
       options.doa_contract_version ?? SYNTHETIC_RUNTIME_TRACEABILITY_DEFAULTS.doa_contract_version,
     ao_rule_version: options.ao_rule_version ?? AO_RULE_VERSION,
     external_model_version: options.external_model_version ?? NO_EXTERNAL_MODEL_VERSION,
+    ...(options.synthetic_test_binding === undefined ? {} : { synthetic_test_binding: options.synthetic_test_binding }),
+    ...(options.daily_binding === undefined ? {} : { daily_binding: options.daily_binding }),
+    ...(options.c02_preview_binding === undefined ? {} : { c02_preview_binding: options.c02_preview_binding }),
   });
 }
 

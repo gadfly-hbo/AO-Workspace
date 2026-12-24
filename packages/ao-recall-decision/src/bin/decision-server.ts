@@ -2,11 +2,12 @@
 /**
  * `ao-recall-decision` 独立进程入口（仅绑定 `127.0.0.1`）。
  */
-import { createRecallDecisionServer } from '../server.js';
+import { parseDecisionServerCliArgs, startRecallDecisionServerFromCli } from '../cli-start.js';
 
-const handle = await createRecallDecisionServer({ env: process.env });
+const { readOnlyPreview } = parseDecisionServerCliArgs(process.argv.slice(2));
+const handle = await startRecallDecisionServerFromCli(process.argv.slice(2), process.env);
 process.stdout.write(
-  `[ao-recall-decision] listening on ${handle.baseUrl} (loopback only)\n`,
+  `[ao-recall-decision] listening on ${handle.baseUrl} (loopback only${readOnlyPreview ? ', read-only preview' : ''})\n`,
 );
 
 let shuttingDown = false;

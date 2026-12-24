@@ -1,7 +1,7 @@
 /**
  * `@ao/recall-decision` 公开结构化类型（零 Node 内置类型泄漏）。
  */
-import type { RecallApprovalRecord, RecallWorkOrderStatus, UpstreamRef } from '@ao/core';
+import type { DailyExternalKnowledgeWindow, DailyRecallBinding, RecallApprovalRecord, RecallWorkOrderStatus, SyntheticRecallBinding, UpstreamRef } from '@ao/core';
 
 export type DecisionTicketState = 'pending' | 'approved' | 'rejected' | 'expired' | 'invalid';
 
@@ -35,6 +35,7 @@ export interface DecisionViewModel {
   readonly created_at: string | null;
   readonly expires_at: string | null;
   readonly holdout_ratio: number;
+  readonly is_daily_operational_list?: boolean;
   readonly total_eligible_count: number;
   readonly total_treatment_count: number;
   readonly total_control_count: number;
@@ -53,14 +54,30 @@ export interface DecisionViewModel {
   > | null;
 }
 
+export interface DecisionCurrentQualification {
+  readonly syntheticTest?: SyntheticRecallBinding;
+  readonly dailyGrant?: DailyRecallBinding;
+  readonly externalKnowledgeWindow?: DailyExternalKnowledgeWindow;
+}
+
+export type DecisionQualificationProfileLoader = (
+  env: Readonly<Record<string, string | undefined>>,
+) => DecisionCurrentQualification;
+
 export interface DecisionServerOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** 只读报告预览模式：仅挂载 /health 与 /reports，不挂载终审写路由、不打开业务库。 */
+  readonly readOnlyPreview?: boolean;
   readonly host?: string;
   readonly port?: number;
   readonly ticketTtlSeconds?: number;
   readonly deliveryDir?: string;
   readonly now?: () => Date;
   readonly resolveApprover?: () => string;
+  /** 临时验收入口的逐请求复核钩子；抛错即拒绝请求。 */
+  readonly requestGuard?: () => void | Promise<void>;
+  /** 仅测试/受控入口注入的当前合成资格加载器；002 合成批次无此守卫时 Fail-Closed。 */
+  readonly qualificationProfileLoader?: DecisionQualificationProfileLoader;
 }
 
 export interface DecisionServerHandle {

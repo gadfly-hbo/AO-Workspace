@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as monthly from '../upstream/recall-monthly.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -46,6 +47,8 @@ function parseJson(result: Awaited<ReturnType<Client['callTool']>>): Record<stri
   return JSON.parse(firstText(result)) as Record<string, unknown>;
 }
 
+const fixtures = { AO_RECALL_SYNTHETIC_FIXTURES: '1' };
+
 function writeSnapshotFixture(
   snapshotsDir: string,
   snapshotId: string,
@@ -66,6 +69,7 @@ function writeSnapshotFixture(
     writeFileSync(
       join(snapDir, 'manifest.json'),
       JSON.stringify({
+        synthetic: true,
         contract_version: '1.1.0',
         coverage_min_month: overrides.coverage_min_month ?? '2024-01',
         coverage_max_month: overrides.coverage_max_month ?? '2026-11',
@@ -171,16 +175,51 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
     expect(() => readSnapshotManifest(snapshotsDir, 'SNAP-BAD-JSON')).toThrow(/manifest/);
     expect(() => readSnapshotManifest(snapshotsDir, 'SNAP-NO-PARQUET')).toThrow(/parquet/);
 
-    const okMeta = readSnapshotManifest(snapshotsDir, 'SNAP-REAL-OK');
+    expect(() => readSnapshotManifest(snapshotsDir, 'SNAP-REAL-OK')).toThrow();
+    const okMeta = readSnapshotManifest(snapshotsDir, 'SNAP-REAL-OK', fixtures);
     expect(okMeta.snapshot.snapshot_id).toBe('SNAP-REAL-OK');
     expect(okMeta.snapshot.published).toBe(true);
     expect(okMeta.snapshot.quality_passed).toBe(true);
 
-    const badGate = readSnapshotManifest(snapshotsDir, 'SNAP-BAD-GATE');
+    const badGate = readSnapshotManifest(snapshotsDir, 'SNAP-BAD-GATE', fixtures);
     expect(badGate.snapshot.quality_passed).toBe(false);
 
-    const badRec = readSnapshotManifest(snapshotsDir, 'SNAP-BAD-REC');
+    const badRec = readSnapshotManifest(snapshotsDir, 'SNAP-BAD-REC', fixtures);
     expect(badRec.snapshot.quality_passed).toBe(false);
+  });
+
+  it('拒绝错包、无身份、撤回和订单伪装，默认选择不回退无效目录', () => {
+    const id = 'SNAP-INVALID';
+    const file = join(writeSnapshotFixture(snapshotsDir, id), 'manifest.json');
+    const base = JSON.parse(readFileSync(file, 'utf8'));
+    for (const delta of [
+      { snapshot_id: 'OTHER' }, { snapshot_id: undefined }, { contract_version: undefined },
+      { snapshot_kind: 'member_order_fact' }, { published: false }, { status: 'withdrawn' },
+      { revoked: true }, { synthetic: false }, { contract_version: '9.9.9' },
+    ]) {
+      writeFileSync(file, JSON.stringify({ ...base, ...delta }));
+      expect(() => readSnapshotManifest(snapshotsDir, id, fixtures), JSON.stringify(delta)).toThrow();
+    }
+    const adapter = createParquetRecallAdapter({ env: fixtures, snapshotsDir });
+    expect(adapter.resolveLatestSnapshotId()).toBeNull();
+    writeSnapshotFixture(snapshotsDir, 'SNAP-202611-003');
+    expect(adapter.resolveLatestSnapshotId()).toBeNull();
+    writeSnapshotFixture(snapshotsDir, 'SNAP-202611-001');
+    writeSnapshotFixture(snapshotsDir, 'SNAP-202611-002');
+    expect(adapter.resolveLatestSnapshotId()).toBeNull();
+  });
+
+  it('003 精确、大小写与空白标识均在读取文件内容前按标识拒绝（含目录存在但 manifest 损坏）', () => {
+    const brokenRoot = join(tempRoot, 'broken-003-snapshots');
+    const broken003 = join(brokenRoot, 'SNAP-202611-003');
+    mkdirSync(broken003, { recursive: true });
+    writeFileSync(join(broken003, 'manifest.json'), '{broken-json');
+    for (const variant of ['SNAP-202611-003', 'snap-202611-003', ' SNAP-202611-003 ', 'snap-202611-003 ']) {
+      expect(() => readSnapshotManifest(brokenRoot, variant, fixtures), variant).toThrow(/按标识拒绝/);
+      expect(() => readSnapshotManifest(join(snapshotsDir, 'no-such-dir'), variant, fixtures), variant).toThrow(
+        /按标识拒绝/,
+      );
+    }
   });
 
   it('上游 dda_get_member_snapshot_meta 支持读取真实快照 manifest 并在坏质量/未知快照时 Fail-Closed', async () => {
@@ -195,7 +234,7 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
 
     const up = await connect(
       createUpstreamReadonlyServer({
-        env: { [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
+        env: { ...fixtures, [AO_RECALL_SNAPSHOTS_DIR_ENV]: snapshotsDir },
         includeRecall: true,
       }),
     );
@@ -207,7 +246,7 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
     expect(metaDefault.isError).toBe(false);
     const defaultJson = parseJson(metaDefault);
     expect(defaultJson['snapshot_id']).toBe('SNAP-202611-001');
-    expect(defaultJson['source']).toBe('real');
+    expect(defaultJson['source']).toBe('synthetic');
     expect(defaultJson['coverage_min_month']).toBe('2024-01');
     expect(defaultJson['quality_passed']).toBe(true);
 
@@ -242,7 +281,7 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
     let simulateFirstOrderConflict = false;
 
     const adapter = createParquetRecallAdapter({
-      snapshotsDir,
+      env: fixtures, snapshotsDir,
       runDuckDbQuery: (req) => {
         seenOps.push(req);
         if (req.operation === 'origin_matrix') {
@@ -518,6 +557,102 @@ describe('RecallParquetSnapshotAdapter（R5 / #39：只读 Parquet 适配器与�
   });
 
   const maybeDuckDbIt = hasPythonDuckDb() ? it : it.skip;
+
+  it('身份断档仅在资格画像通过时生效，环境开关与缺少月度凭据无效', () => {
+    expect(monthly.identityGapFor({}, undefined)).toBeUndefined();
+    expect(monthly.identityGapFor({ AO_IDENTITY_GAP: 'true' }, undefined)).toBeUndefined();
+    expect(() => monthly.loadMonthlyProfile({})).toThrow();
+    const fake = {
+      receipt: { status: 'adopted', daily_use: false, business_writes: false },
+      allowedTools: monthly.MONTHLY_READ_TOOLS,
+    } as unknown as monthly.MonthlyProfile;
+    expect(monthly.monthlyAllowsTool(fake, 'ao_recall_origin_matrix')).toBe(false);
+  });
+
+  it('适配器直接拒绝显式空 store_codes（来源/沉睡池/异常），不执行查询', () => {
+    const id = 'SNAP-EMPTY-STORE';
+    writeSnapshotFixture(snapshotsDir, id);
+    const runner = vi.fn(() => {
+      throw new Error('不应执行查询');
+    });
+    const adapter = createParquetRecallAdapter({ snapshotsDir, env: fixtures, runDuckDbQuery: runner });
+    expect(() => adapter.queryOriginMatrix({
+      snapshotId: id, startMode: 'fixed', startMonth: '2024-01', analysisMonths: ['2026-11'], storeCodes: [], excludedMemberKeys: [],
+    })).toThrow(expect.objectContaining({ code: 'RECALL_INPUT_INVALID' }));
+    expect(() => adapter.queryDormantPool({
+      snapshotId: id, statMonth: '2026-11', storeCodes: [], excludedMemberKeys: [], anomalyThreshold: 11, confirmedOrExcludedAnomalyKeys: [],
+    })).toThrow(expect.objectContaining({ code: 'RECALL_INPUT_INVALID' }));
+    expect(() => adapter.queryAnomalyCandidates({
+      snapshotId: id, statMonth: '2026-11', storeCodes: [], anomalyThreshold: 11,
+    })).toThrow(expect.objectContaining({ code: 'RECALL_INPUT_INVALID' }));
+    expect(runner).not.toHaveBeenCalled();
+  });
+
+  it('异常候选拒绝越界统计月与不足 12 个月观察窗口（专用覆盖检查）', () => {
+    const id = 'SNAP-ANOM-COV';
+    writeSnapshotFixture(snapshotsDir, id, { coverage_min_month: '2024-01', coverage_max_month: '2026-11' });
+    const runner = vi.fn(() => ({
+      total_candidates: 0, candidates_by_store: [], status_counts: { candidate: 0, excluded: 0, kept: 0, revoked: 0 },
+    }));
+    const adapter = createParquetRecallAdapter({ snapshotsDir, env: fixtures, runDuckDbQuery: runner });
+    for (const statMonth of ['2023-12', '2026-12', '2024-06']) {
+      expect(() => adapter.queryAnomalyCandidates({ snapshotId: id, statMonth, anomalyThreshold: 11 }), statMonth)
+        .toThrow(expect.objectContaining({ code: 'COVERAGE_INSUFFICIENT' }));
+    }
+    expect(runner).not.toHaveBeenCalled();
+    expect(adapter.queryAnomalyCandidates({ snapshotId: id, statMonth: '2024-12', anomalyThreshold: 11 }).stat_month).toBe('2024-12');
+    expect(runner).toHaveBeenCalledTimes(1);
+  });
+
+  maybeDuckDbIt('身份断档只接受精确组合，保留活跃分母、历史归属和独立待核', () => {
+    const id = 'SNAP-GAP-SYN';
+    const dir = writeSnapshotFixture(snapshotsDir, id, { createParquets: false });
+    const py = process.env[AO_DUCKDB_PYTHON_ENV] || 'python3';
+    execFileSync(py, ['-c', `
+import sys, duckdb
+con = duckdb.connect()
+con.execute("create table d as select 'X' || i as member_key, date '2026-07-01' as first_order_date, 'S' as latest_service_store_code from range(20001) t(i)")
+con.execute("insert into d values ('Return', '2025-02-01','S'),('Pending','2025-03-01','S'),('Early','2026-10-01','S')")
+con.execute("create table f as select member_key,'2026-07' as stat_month from d where member_key like 'X%'")
+con.execute("insert into f values ('Return','2026-06'),('Return','2026-07'),('Pending','2026-07'),('Early','2026-08')")
+con.table("d").write_parquet(sys.argv[1])
+con.table("f").write_parquet(sys.argv[2])
+`, join(dir, 'dim_member_profile.parquet'), join(dir, 'fact_member_monthly_active.parquet')]);
+    const adapter = createParquetRecallAdapter({ env: fixtures, snapshotsDir, pythonBin: py });
+    const query = (month: string, start = '2024-01', storeCodes?: string[]) => adapter.queryOriginMatrix({
+      snapshotId: id, startMode: 'fixed', startMonth: start, analysisMonths: [month],
+      ...(storeCodes ? { storeCodes } : {}), excludedMemberKeys: [],
+    });
+    expect(() => query('2026-07')).toThrow(/首单/);
+    // 仅替代已核的策略选择，SQL、汇总和拒绝逻辑用真实 DuckDB。
+    const accepted: monthly.MonthlyGapPolicy = { id: 'test-only', sha256: 'test-only', triples: [
+      ['2026-07', '2025-02', '2026-06'] as const, ['2026-07', '2025-03', '2026-07'] as const,
+    ] };
+    const proof = vi.spyOn(monthly, 'identityGapFor').mockReturnValue(accepted);
+    try {
+      const wide = query('2026-07');
+      expect(wide.data_readiness).toBe('degraded');
+      expect(wide.rows[0]).toMatchObject({ total_members: 20003, pending_count: 1,
+        matrix_status: 'pending_review', identity_check: 'pass', identity_gap: { policy_id: 'test-only' } });
+      const counts = (d: typeof wide) => Object.fromEntries(d.rows[0]!.sources.map(s => [s.category, s.count]));
+      expect(counts(wide)).toEqual({ '2026-06': 1, pure_new: 20001, pending_verification: 1 });
+      expect(counts(query('2026-07', '2026-07'))).toEqual({
+        pre_start_history: 1, pure_new: 20001, pending_verification: 1,
+      });
+      expect(() => query('2026-08')).toThrow(/首单/);
+      expect(() => query('2026-07', '2024-01', ['S'])).toThrow(/首单/);
+      const variants: readonly (readonly (readonly [string, string, string])[])[] = [
+        [],
+        accepted.triples.slice(1),
+        [...accepted.triples, ['2026-07', '2025-01', '2026-07'] as const],
+        [['2026-07', '2025-03', '2026-06'] as const, ['2026-07', '2025-02', '2026-07'] as const],
+      ];
+      for (const triples of variants) {
+        proof.mockReturnValue({ ...accepted, triples });
+        expect(() => query('2026-07', '2026-07')).toThrow(/首单/);
+      }
+    } finally { proof.mockRestore(); }
+  });
   maybeDuckDbIt(
     '真 DuckDB 引擎合成 Parquet 对照：与 @ao/core 内存内核 100% 零差异并命中首单/缺列毒丸',
     () => {
@@ -616,7 +751,8 @@ def write_snap(snap_dir, members, bad_schema=False):
     for m in members:
         con.execute("INSERT INTO dim VALUES (?, CAST(? AS DATE), ?)", [m["member_key"], m["first_order_date"], m["latest_store_code"]])
         for ym in m["active_months"]:
-            con.execute("INSERT INTO fact VALUES (?, ?, ?)", [m["member_key"], ym, m["latest_store_code"]])
+            per_month_store = (m.get("month_stores") or {}).get(ym, m["latest_store_code"])
+            con.execute("INSERT INTO fact VALUES (?, ?, ?)", [m["member_key"], ym, per_month_store])
     con.execute(f"COPY dim TO '{snap_dir}/dim_member_profile.parquet' (FORMAT PARQUET)")
     if bad_schema:
         con.execute(f"COPY (SELECT member_key FROM fact) TO '{snap_dir}/fact_member_monthly_active.parquet' (FORMAT PARQUET)")
@@ -630,7 +766,9 @@ for idx_m, m in enumerate(req["clean_members"]):
     copy_m["active_months"] = list(m["active_months"])
     # mk_4（实验组）和 mk_5（对照组）在观察月 2026-12 到他店复购，验证跨店复购不丢失归因
     if copy_m["member_key"] in ("mk_" + "4" * 64, "mk_" + "5" * 64):
+        original_store = copy_m["latest_store_code"]
         copy_m["active_months"].append("2026-12")
+        copy_m["month_stores"] = {ym: ("SHOP-PQ-99" if ym == "2026-12" else original_store) for ym in copy_m["active_months"]}
         copy_m["latest_store_code"] = "SHOP-PQ-99"
     review_members.append(copy_m)
 write_snap(req["review_dir"], review_members)
@@ -687,7 +825,7 @@ write_snap(req["bad_col_dir"], req["clean_members"], bad_schema=True)
         encoding: 'utf8',
       });
 
-      const adapter = createParquetRecallAdapter({ snapshotsDir, pythonBin: pyBin });
+      const adapter = createParquetRecallAdapter({ env: fixtures, snapshotsDir, pythonBin: pyBin });
       const cleanSnap: RecallSnapshotMeta = {
         snapshot_id: cleanId,
         published: true,
@@ -938,6 +1076,95 @@ write_snap(req["bad_col_dir"], req["clean_members"], bad_schema=True)
           excludedMemberKeys: [],
         }),
       ).toThrow();
+    },
+  );
+  maybeDuckDbIt(
+    'review_outcomes 独立手算对照：换店归历史服务店、原组覆盖、对照回流、去重与越界月份',
+    () => {
+      const pyBin = process.env[AO_DUCKDB_PYTHON_ENV] || 'python3';
+      const handId = 'SNAP-PARQUET-REVIEW-HAND-2026-12';
+      const handDir = writeSnapshotFixture(snapshotsDir, handId, {
+        coverage_min_month: '2024-09',
+        coverage_max_month: '2026-12',
+      });
+      const mkTreatSwitch = 'mk_' + '1'.repeat(64);
+      const mkControlReturn = 'mk_' + '2'.repeat(64);
+      const mkTreatGroup = 'mk_' + '3'.repeat(64);
+      const factRows: [string, string, string][] = [
+        // mk_1（实验组·换店）：统计月 2026-11 前最近活跃 2026-03 在 SHOP-A；观察月 2026-12 换店到 SHOP-B（并重复一行验证去重）
+        [mkTreatSwitch, '2026-03', 'SHOP-A'],
+        [mkTreatSwitch, '2026-12', 'SHOP-B'],
+        [mkTreatSwitch, '2026-12', 'SHOP-B'],
+        // mk_2（对照组·回流）：统计月前最近活跃 2026-01 在 SHOP-A；观察月 2026-12 在 SHOP-B 回流
+        [mkControlReturn, '2026-01', 'SHOP-A'],
+        [mkControlReturn, '2026-12', 'SHOP-B'],
+        // mk_3（实验组·原组）：历史活跃 2026-02 在 SHOP-A；treatmentByStore 冻结原组 SHOP-G；观察月 2026-12 换店 SHOP-B 回流
+        [mkTreatGroup, '2026-02', 'SHOP-A'],
+        [mkTreatGroup, '2026-12', 'SHOP-B'],
+      ];
+      const dimRows: [string, string, string][] = [
+        [mkTreatSwitch, '2024-09-01', 'SHOP-B'],
+        [mkControlReturn, '2024-09-01', 'SHOP-B'],
+        [mkTreatGroup, '2024-09-01', 'SHOP-B'],
+      ];
+      execFileSync(pyBin, ['-c', `
+import json, sys, duckdb
+p = json.loads(sys.stdin.read())
+con = duckdb.connect()
+con.execute("CREATE TABLE dim (member_key VARCHAR, first_order_date DATE, latest_service_store_code VARCHAR)")
+con.executemany("INSERT INTO dim VALUES (?, CAST(? AS DATE), ?)", p["dim"])
+con.execute(f"COPY dim TO '{p['dir']}/dim_member_profile.parquet' (FORMAT PARQUET)")
+con.execute("CREATE TABLE fact (member_key VARCHAR, stat_month VARCHAR, service_store_code VARCHAR)")
+con.executemany("INSERT INTO fact VALUES (?, ?, ?)", p["fact"])
+con.execute(f"COPY fact TO '{p['dir']}/fact_member_monthly_active.parquet' (FORMAT PARQUET)")
+`], { input: JSON.stringify({ dir: handDir, fact: factRows, dim: dimRows }), encoding: 'utf8' });
+      const adapter = createParquetRecallAdapter({ env: fixtures, snapshotsDir, pythonBin: pyBin });
+      const strata = [
+        { store_code: 'SHOP-A', bucket: 'B2' as const, eligible_count: 2, treatment_count: 1, control_count: 1, no_lift: true },
+        { store_code: 'SHOP-G', bucket: 'B2' as const, eligible_count: 1, treatment_count: 1, control_count: 0, no_lift: true },
+        { store_code: 'SHOP-B', bucket: 'B2' as const, eligible_count: 1, treatment_count: 0, control_count: 0, no_lift: true },
+      ];
+      const hand = adapter.queryReviewStrataOutcomes({
+        reviewSnapshotId: handId,
+        statMonth: '2026-11',
+        observationMonth: '2026-12',
+        strata,
+        treatmentMemberKeys: [mkTreatSwitch, mkTreatGroup],
+        controlMemberKeys: [mkControlReturn],
+        treatmentByStore: { 'SHOP-G': [mkTreatGroup] },
+      });
+      // 手算：
+      // - SHOP-A/B2：mk_1（实验，2026-03→R=8 B2，去重后 1 人，观察月回流 1）与 mk_2（对照，2026-01→R=10 B2，观察月换店回流仍归原服务店 1）
+      // - SHOP-G/B2：mk_3 由 treatmentByStore 锁定原组/原店 SHOP-G（R=9 B2），观察月换店回流仍记 SHOP-G
+      // - SHOP-B/B2：新店不吸收换店成员（0/0）
+      expect(hand).toEqual([
+        expect.objectContaining({ store_code: 'SHOP-A', bucket: 'B2', treatment_count: 1, control_count: 1, treatment_returned: 1, control_returned: 1 }),
+        expect.objectContaining({ store_code: 'SHOP-G', bucket: 'B2', treatment_count: 1, control_count: 0, treatment_returned: 1, control_returned: 0 }),
+        expect.objectContaining({ store_code: 'SHOP-B', bucket: 'B2', treatment_count: 0, control_count: 0, treatment_returned: 0, control_returned: 0 }),
+      ]);
+      // 越界观察月（超出复盘快照 coverage_max 2026-12）：不产生虚构回流，人数归属不变
+      const beyondObs = adapter.queryReviewStrataOutcomes({
+        reviewSnapshotId: handId,
+        statMonth: '2026-11',
+        observationMonth: '2027-01',
+        strata,
+        treatmentMemberKeys: [mkTreatSwitch, mkTreatGroup],
+        controlMemberKeys: [mkControlReturn],
+        treatmentByStore: { 'SHOP-G': [mkTreatGroup] },
+      });
+      expect(beyondObs[0]).toMatchObject({ store_code: 'SHOP-A', bucket: 'B2', treatment_count: 1, control_count: 1, treatment_returned: 0, control_returned: 0 });
+      expect(beyondObs[1]).toMatchObject({ store_code: 'SHOP-G', bucket: 'B2', treatment_count: 1, treatment_returned: 0 });
+      // 越界统计月（早于 coverage_min 2024-09）：历史对照与回流均不伪造，返回 0 回流
+      const beforeCoverage = adapter.queryReviewStrataOutcomes({
+        reviewSnapshotId: handId,
+        statMonth: '2024-08',
+        observationMonth: '2024-09',
+        strata,
+        treatmentMemberKeys: [mkTreatSwitch, mkTreatGroup],
+        controlMemberKeys: [mkControlReturn],
+        treatmentByStore: { 'SHOP-G': [mkTreatGroup] },
+      });
+      expect(beforeCoverage.every((x) => x.treatment_returned === 0 && x.control_returned === 0)).toBe(true);
     },
   );
 });

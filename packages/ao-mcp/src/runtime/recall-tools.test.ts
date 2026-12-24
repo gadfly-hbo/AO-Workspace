@@ -18,6 +18,8 @@ import {
   RECALL_UPSTREAM_TOOL_NAMES,
   RECALL_UPSTREAM_TOOL_SCHEMAS,
 } from '../schemas/recall.js';
+import { createReportId, reportManifestForDoaValidation } from './recall-tools.js';
+import { resolveDoaShaclContext, validateDeliveryManifestWithDoa } from './recall-doa-gate.js';
 import { AO_RECALL_DELIVERY_DIR_ENV, exportRecallDeliveryPack } from './recall-delivery.js';
 
 const FORBIDDEN_APPROVAL_ACTIONS = new Set([
@@ -195,6 +197,33 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     }
     const forbiddenModuleImportRe =
       /(?:from\s+['"][^'"]*(?:ao-host|ao-workbench)|import\s*\(\s*['"][^'"]*(?:ao-host|ao-workbench)|require\s*\(\s*['"][^'"]*(?:ao-host|ao-workbench))/;
+    const c02PreviewServer = join(mcpSrc, 'c02', 'preview-server.ts');
+    const approvalBypassViolation = (file: string, text: string): boolean => {
+      // 归一化去掉空白、引号与字符串拼接符：既允许 C02 只读空计数，也能抓住拼接字符串规避扫描的写入
+      const compact = text.replace(/[\s'"`+]/g, '');
+      if (!compact.includes('ao_recall_approval')) return false;
+      const writeRe = /(?:insert(?:or[a-z]+)?into|update|deletefrom|replaceinto|createtable(?:ifnotexists)?|altertable)ao_recall_approval/i;
+      if (writeRe.test(compact)) return true;
+      // 仅 C02 preview-server 允许以只读空计数方式引用审批表；其余生产源码任何引用均视为越权
+      return file !== c02PreviewServer;
+    };
+    // 自测：篡改后（写入或拼接字符串）仍被抓；C02 只读空计数放行
+    expect(approvalBypassViolation(
+      'packages/ao-mcp/src/runtime/recall-tools.ts',
+      "db.exec('INSERT INTO ao_recall_approval (approval_id) VALUES (1)');",
+    )).toBe(true);
+    expect(approvalBypassViolation(
+      'packages/ao-mcp/src/runtime/recall-tools.ts',
+      "const table = 'ao_recall_' + 'approval';",
+    )).toBe(true);
+    expect(approvalBypassViolation(
+      c02PreviewServer,
+      "db.exec(\"UPDATE ao_recall_approval SET status = 'approved'\");",
+    )).toBe(true);
+    expect(approvalBypassViolation(
+      c02PreviewServer,
+      "const tables = ['ao_recall_approval']; counts['ao_recall_approval'] = 0;",
+    )).toBe(false);
     for (const file of scanFiles) {
       const text = readFileSync(file, 'utf8');
       expect(text, `${file} 不得依赖 ao-host 或 ao-workbench 模块`).not.toMatch(
@@ -203,7 +232,7 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
       expect(text, `${file} 不得调用 recordHumanBatchDecision 绕过终审页`).not.toContain(
         'recordHumanBatchDecision',
       );
-      expect(text, `${file} 不得直插 ao_recall_approval`).not.toContain('ao_recall_approval');
+      expect(approvalBypassViolation(file, text), `${file} 不得写入或越权引用 ao_recall_approval`).toBe(false);
     }
   });
 
@@ -956,6 +985,56 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     }
   });
 
+  it('报告编号重抽避开 DOA 11 位数字/手机号模式，且不改变正常编号格式', () => {
+    const values = ['01234567890aaaaa', '13000000000aaaaa', 'abcdef0123456789'];
+    const id = createReportId(() => values.shift()!);
+    expect(id).toBe('RPT-abcdef0123456789');
+    expect(id).toMatch(/^RPT-[0-9a-f]{16}$/);
+    expect(createReportId(() => 'abcdef0123456789')).toBe('RPT-abcdef0123456789');
+    expect(() => createReportId(() => '01234567890aaaaa')).toThrow(/报告编号生成失败/);
+  });
+
+  it('固定合成误报例：重抽编号过 DOA 门，业务字段含手机号仍被拒绝', () => {
+    const values = ['01234567890aaaaa', '13000000000aaaaa', 'abcdef0123456789'];
+    const id = createReportId(() => values.shift()!);
+    const payload = {
+      report_id: id,
+      stat_month: '2026-10', scope_label: '全网门店', headline_summary: '合成',
+      action_suggestions: [], active_total_members: 1, returning_old_count: 1, pure_new_count: 0,
+      pool_total_members: 1, pool_pending_review_count: 0, data_readiness: 'full', pending_origin_count: 0,
+      pools: [], critical_warning_summary: [],
+      report_html_path: `/tmp/${id}-diagnosis-report.html`,
+      report_html_sha256: 'a'.repeat(63) + '1',
+      report_url: `http://127.0.0.1:18999/reports/${id}-diagnosis-report.html`,
+      dda_contract_version: '1.3.1', declared_gaps: ['coupon_redemption'],
+    };
+    const ctx = resolveDoaShaclContext({});
+    expect(() => validateDeliveryManifestWithDoa(payload, ctx)).not.toThrow();
+    expect(() => validateDeliveryManifestWithDoa({ ...payload, headline_summary: '联系 13800138000' }, ctx))
+      .toThrow(/DOA_SHACL_VALIDATION_FAILED/);
+  });
+
+  it('报告随机字段不进入 PII 形状扫描，避免随机摘要触发手机号误报', () => {
+    const payload = {
+      report_id: 'RPT-11111111111aaaa',
+      report_html_path: '/tmp/RPT-11111111111aaaa-diagnosis-report.html',
+      report_html_sha256: '1'.repeat(64),
+      report_url: 'http://127.0.0.1:18799/reports/RPT-11111111111aaaa-diagnosis-report.html',
+      active_total_members: 1,
+      pool_total_members: 1,
+      pools: [],
+      critical_warning_summary: [],
+      dda_contract_version: '1.2.2',
+      declared_gaps: ['coupon_redemption'],
+    };
+    const validationPayload = reportManifestForDoaValidation(payload);
+    expect(validationPayload).not.toHaveProperty('report_id');
+    expect(validationPayload).not.toHaveProperty('report_html_path');
+    expect(validationPayload).not.toHaveProperty('report_html_sha256');
+    expect(validationPayload).not.toHaveProperty('report_url');
+    expect(validationPayload).toMatchObject({ active_total_members: 1, pool_total_members: 1, pools: [] });
+  });
+
   it('Issue #57：ao_recall_diagnosis_report 生成运营白话 HTML 诊断报告，防伪造入参、能力边界与 PII 阻断', async () => {
     const rt = createAoRuntimeServer({ env: runtimeEnv(), includeRecall: true, now: NOW });
     const client = await connect(rt.server);
@@ -968,8 +1047,6 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
         start_mode: 'fixed',
         start_month: '2026-08',
         store_codes: ['SHOP-SYN-KM-01'],
-        scope_label: '华东示范单店',
-        unmatched_geo_store_count: 3,
       },
     });
     expect(res.isError, firstText(res)).toBe(false);
@@ -995,7 +1072,8 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     expect(html).toContain('本月消费来源构成');
     expect(html).toContain('沉睡存量结构与自然回流率');
     expect(html).toContain('<details class="tech-details">');
-    expect(html).toContain('华东示范单店');
+    expect(html).toContain('已选 1 家门店');
+    expect(html).not.toContain('华东示范单店');
     expect(html).toContain('<svg ');
     expect(html).not.toMatch(/<script/i);
     expect(html).not.toMatch(/https?:\/\//i);
@@ -1014,8 +1092,8 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
     expect(roiBlocked.isError).toBe(true);
     expect(firstText(roiBlocked)).toContain('CAPABILITY_GAP_BLOCKED');
 
-    // scope_label PII 注入阻断
-    const piiBlocked = await client.callTool({
+    // 调用方自报 scope_label 不得作为事实（协议拒绝该参数）
+    const scopeLabelRejected = await client.callTool({
       name: 'ao_recall_diagnosis_report',
       arguments: {
         snapshot_id: 'SNAP-SYN-RECALL-2026-11',
@@ -1023,8 +1101,40 @@ describe('召回 MCP 工具集（I1–I8 / RH-HL-01 / RH-AUR-01 / RH-GOV-01）',
         scope_label: '紧急联系 13800138000',
       },
     });
-    expect(piiBlocked.isError).toBe(true);
-    expect(firstText(piiBlocked)).toContain('PII_LEAK_BLOCKED');
+    expect(scopeLabelRejected.isError).toBe(true);
+    expect(firstText(scopeLabelRejected)).toContain('不支持参数');
+
+    // 显式空数组不得扩大为全店，且拒绝路径不落新报告
+    const deliveryDirForEmpty = join(tempRoot, 'delivery');
+    const existingReports = existsSync(deliveryDirForEmpty)
+      ? readdirSync(deliveryDirForEmpty).length
+      : 0;
+    const emptyStoresBlocked = await client.callTool({
+      name: 'ao_recall_diagnosis_report',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        store_codes: [],
+      },
+    });
+    expect(emptyStoresBlocked.isError).toBe(true);
+    expect(firstText(emptyStoresBlocked)).toContain('store_codes 不能为空数组');
+    expect(existsSync(deliveryDirForEmpty) ? readdirSync(deliveryDirForEmpty).length : 0).toBe(existingReports);
+
+    // 省略筛选才是全店：范围文字由服务端生成
+    const fullStore = await client.callTool({
+      name: 'ao_recall_diagnosis_report',
+      arguments: {
+        snapshot_id: 'SNAP-SYN-RECALL-2026-11',
+        stat_month: '2026-11',
+        start_mode: 'fixed',
+        start_month: '2026-08',
+      },
+    });
+    expect(fullStore.isError, firstText(fullStore)).toBe(false);
+    const fullHtml = readFileSync((parsedPayload(fullStore)['data'] as { report_html_path: string }).report_html_path, 'utf8');
+    expect(fullHtml).toContain('全网门店');
+    expect(fullHtml).not.toContain('0 家门店');
 
     // 禁止大模型通过额外字段伪造报告数字
     const forgedArg = await client.callTool({

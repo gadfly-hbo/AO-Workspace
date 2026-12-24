@@ -477,6 +477,8 @@ export function validateMcpConfig({
       ['ao-upstream-readonly.env.DOA_ROOT', upEnv.DOA_ROOT],
       ['ao-upstream-readonly.env.AO_RECALL_SNAPSHOTS_DIR', upEnv.AO_RECALL_SNAPSHOTS_DIR],
       ['ao-upstream-readonly.env.AO_DUCKDB_PYTHON', upEnv.AO_DUCKDB_PYTHON],
+      ['ao-runtime.env.DDA_CONTRACT_PATH', rtEnv.DDA_CONTRACT_PATH],
+      ['ao-runtime.env.DKA_ROOT', rtEnv.DKA_ROOT],
       ['ao-runtime.env.DOA_ROOT', rtEnv.DOA_ROOT],
       ['ao-runtime.env.AO_RECALL_SNAPSHOTS_DIR', rtEnv.AO_RECALL_SNAPSHOTS_DIR],
       ['ao-runtime.env.AO_DUCKDB_PYTHON', rtEnv.AO_DUCKDB_PYTHON],
@@ -493,7 +495,7 @@ export function validateMcpConfig({
     }
 
     // 双服务共享配置一致性检查
-    for (const sharedKey of ['DOA_ROOT', 'AO_RECALL_SNAPSHOTS_DIR', 'AO_DUCKDB_PYTHON']) {
+    for (const sharedKey of ['DDA_CONTRACT_PATH', 'DKA_ROOT', 'DOA_ROOT', 'AO_RECALL_SNAPSHOTS_DIR', 'AO_DUCKDB_PYTHON']) {
       const upVal = upEnv[sharedKey];
       const rtVal = rtEnv[sharedKey];
       if (
@@ -504,6 +506,36 @@ export function validateMcpConfig({
         !safeCanonicalEqual(upVal, rtVal, errors, sharedKey)
       ) {
         errors.push(`路线 B 双服务 ${sharedKey} 配置不一致`);
+      }
+    }
+
+    // 隔离候选资格注入（可选）：任一端配置即要求双端同源、绝对路径存在且位于仓库外
+    for (const key of ['AO_RECALL_QUALIFICATION_PATH', 'AO_G03_HANDOVER_ROOT']) {
+      const upVal = upEnv[key];
+      const rtVal = rtEnv[key];
+      const upSet = typeof upVal === 'string' && upVal.trim() !== '';
+      const rtSet = typeof rtVal === 'string' && rtVal.trim() !== '';
+      if (!upSet && !rtSet) continue;
+      for (const [label, value] of [
+        [`ao-upstream-readonly.env.${key}`, upVal],
+        [`ao-runtime.env.${key}`, rtVal],
+      ]) {
+        if (typeof value !== 'string' || value.trim() === '') {
+          errors.push(`路线 B 缺少配置：${label}`);
+        } else if (!isAbsolute(value)) {
+          errors.push(`路线 B 配置必须是绝对路径：${label}`);
+        } else if (!existsSync(value)) {
+          errors.push(`路线 B 配置路径不存在：${label}`);
+        } else if (safeIsOverlap(value, canonicalRepo, errors, label)) {
+          errors.push(`路线 B 配置不得位于代码仓库目录内或包含仓库：${label}`);
+        }
+      }
+      if (
+        typeof upVal === 'string' && isAbsolute(upVal) &&
+        typeof rtVal === 'string' && isAbsolute(rtVal) &&
+        !safeCanonicalEqual(upVal, rtVal, errors, key)
+      ) {
+        errors.push(`路线 B 双服务 ${key} 配置不一致`);
       }
     }
   }

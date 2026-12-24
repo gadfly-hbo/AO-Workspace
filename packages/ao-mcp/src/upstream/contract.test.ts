@@ -281,6 +281,35 @@ describe('DDA 契约本地校验（AO-P2-03 / dda-collaboration §2）', () => {
     );
   });
 
+  it('按月度引用与订单范围核 1.3.x，拒绝伪装的旧缺口与 003', () => {
+    const contract = cloneSyntheticContract();
+    Object.assign(contract, {
+      version: '1.3.1', schema_migration: '011',
+      member_semantics: { coverage_snapshot_id: 'SNAP-202611-002' },
+      member_order_semantics: { snapshot_kind: 'member_order_fact', coverage_snapshot_id: 'SNAP-202611-003',
+        amount_rule: 'signed', refund_rule: 'display only' },
+      declared_gaps: ['coupon_redemption', 'inventory_availability'],
+    });
+    for (const id of ['fact_member_monthly_active', 'dim_member_profile', 'fact_member_order_line']) {
+      arrayField(contract, 'assets').push({ asset_id: id, table: id, domain: 'member', kind: id.startsWith('dim') ? 'dimension' : 'fact' });
+    }
+    // 只有两个非空描述的伪造订单声明不具备完整范围。
+    expect(() => validateDdaContract(contract)).toThrow(/订单事实口径/);
+    contract['version'] = '1.2.2';
+    contract['schema_migration'] = '009';
+    contract['declared_gaps'] = ['transaction_amount', 'refund', 'coupon_redemption'];
+    delete contract['member_order_semantics'];
+    arrayField(contract, 'assets').pop();
+    arrayField(contract, 'assets').push({ asset_id: 'shop', table: 'dim_shop', domain: 'channel', kind: 'dimension' });
+    expect(validateDdaContract(contract).declared_gaps).toEqual(contract['declared_gaps']);
+    for (const delta of [
+      { member_semantics: { coverage_snapshot_id: 'SNAP-202611-003' } },
+      { declared_gaps: ['coupon_redemption', 'inventory_availability'] },
+      { declared_gaps: ['coupon_redemption'] }, { version: '1.3.7' },
+      { version: '1.3.1', member_order_semantics: {} }, { schema_migration: '007' },
+    ]) expect(() => validateDdaContract({ ...contract, ...delta })).toThrow();
+  });
+
   it('DDA 1.1.0 兼容（R0 修复）：逐资产省略 status 时归一为 available 并透传 declared_gaps', () => {
     const contract = cloneSyntheticContract();
     contract['version'] = '1.1.0';

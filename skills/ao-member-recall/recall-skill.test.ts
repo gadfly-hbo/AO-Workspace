@@ -208,6 +208,10 @@ describe('ao-member-recall 独立 Skill 静态契约（R4 / #38）', () => {
     }
 
     expect(raw).toContain('decision_url');
+    expect(raw).toContain('decision_nav_url');
+    expect(raw).toContain('严禁展示旧含票链接');
+    expect(raw).toContain('严禁要求模型或用户传入/转述 `gate_token`');
+    expect(raw).toContain('严禁声称“重新预览可以恢复旧批次”');
     expect(raw).toContain('127.0.0.1');
     expect(raw).toContain('rejected');
     expect(raw).toContain('upstream_ref');

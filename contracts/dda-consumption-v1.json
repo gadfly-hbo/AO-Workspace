@@ -21,6 +21,15 @@
     "refund",
     "coupon_redemption"
   ],
+  "recall_monthly": {
+    "SNAP-202611-001": {"1.1.0": "007", "1.2.0": "008", "1.2.1": "009"},
+    "SNAP-202611-002": {"1.2.2": "009", "1.2.3": "010", "1.3.0": "011", "1.3.1": "011"}
+  },
+  "member_order_semantics_sha256": {
+    "1.3.0": "72887f4b50b0362daf1fb7544c05dd1bd195ab0c04d99e71ca26c2bcbe6124ec",
+    "1.3.1": "6e48dc871a04d1ff1b1933330b79526538aa37a565c66cfe36f00f0d5fe31073"
+  },
+  "member_order_declared_gaps": ["coupon_redemption", "inventory_availability"],
   "forbidden_public_tables": [
     "ods_ezr_member_monthly_raw",
     "map_member_phone_vault"

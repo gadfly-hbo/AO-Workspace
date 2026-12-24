@@ -336,6 +336,8 @@ pnpm headless:sync-skill
         "AO_RECALL_EXPORT_DIR": "/ABSOLUTE/HOME/.ao/recall-pilot/exports",
         "AO_RECALL_DELIVERY_DIR": "/ABSOLUTE/HOME/.ao/recall-pilot/delivery",
         "AO_RECALL_HMAC_KEY_PATH": "/ABSOLUTE/HOME/.ao/secrets/recall_request_hmac.bin",
+        "DDA_CONTRACT_PATH": "/ABSOLUTE/HOME/Dev/Domain-Data-Assets/contracts/domain-data-contract-v1.json",
+        "DKA_ROOT": "/ABSOLUTE/HOME/Dev/Domain-Knowledge-Assets",
         "DOA_ROOT": "/ABSOLUTE/HOME/Dev/Domain-Ontology-Assets",
         "AO_RECALL_SNAPSHOTS_DIR": "/ABSOLUTE/HOME/Dev/Domain-Data-Assets/data/snapshots",
         "AO_DUCKDB_PYTHON": "/ABSOLUTE/PATH/TO/PYTHON3"
@@ -344,6 +346,14 @@ pnpm headless:sync-skill
   }
 }
 ```
+
+> **双服务同源约束（路线 B）**：`DDA_CONTRACT_PATH`、`DKA_ROOT`、`DOA_ROOT`、`AO_RECALL_SNAPSHOTS_DIR`（以及 `AO_DUCKDB_PYTHON`）必须同时注入 `ao-upstream-readonly` 与 `ao-runtime`，且两端取值一致；`pnpm headless:doctor` 会对此做强一致校验。通用入口恢复原 10/14 工具链（含圈选、签发、本机终审、受控导出与次月复盘）；002 只读专用 `ao-recall-upstream-mcp`（3 项）/`ao-recall-runtime-mcp`（3 项）仅保留作只读核验，不作为本次产品默认入口。
+
+#### 002 隔离候选资格（G03-WB-01 第一阶段，非日常放行）
+
+在隔离启动环境中，除上述四项来源外，还可受控注入 `AO_RECALL_QUALIFICATION_PATH`（DOA 资格附件 `recall-002-readonly.json` 的绝对路径）与 `AO_G03_HANDOVER_ROOT`（DAPM 本机交接根绝对路径，仅用于校验证据引用）。资格附件原字节摘要被固定钉住，`isolated_candidate`、`daily_use=false`、`business_writes=false`；仅在双端同源且校验通过后开放六项只读（快照元信息、DKA 原文按节检索、标准地域查店、L1 来源矩阵、L2 沉睡池、隔离脱敏诊断报告）。异常列表、L3 签发/导出、L4 复盘 `run/get` 及任何业务写入仍受控拒绝；不得以请求参数、环境布尔开关或演练启动器自授资格，也不得把资格路径或证据文件放进仓库或随发布包传播。
+
+门店范围口径：省略 `store_codes` 才表示全店并适用全店断档规则；显式空数组、空白条目、未在 `dim_shop` 登记或混合无效编码一律拒绝，不执行全店查询、不套用断档例外、不生成报告。报告范围文字由服务端已核范围生成（全店=「全网门店」，筛选=「已选 N 家门店」），不接受调用方自报 `scope_label` / `unmatched_geo_store_count`。隔离报告预览服务应以 `--read-only-preview` 启动：仅提供 `/health` 与 `/reports/<filename>.html`（保留 `script-src 'none'` CSP），不挂载终审写路由、不打开或初始化业务库。
 
 ### 第 6 步：托管启动本机终审与报告预览服务（C1）
 
@@ -397,9 +407,11 @@ pnpm headless:service check --json
 
 | 环境变量名 | 所属服务 | 必填性 | 说明 |
 |---|---|---|---|
-| `DDA_CONTRACT_PATH` | `ao-upstream-readonly` | 路线 A 留空；路线 B 必填 | DDA 只读契约 JSON 文件绝对路径（仓外） |
-| `DKA_ROOT` | `ao-upstream-readonly` | 路线 A 留空；路线 B 必填 | DKA 领域知识仓库根目录绝对路径（仓外） |
+| `DDA_CONTRACT_PATH` | `ao-upstream-readonly` & `ao-runtime`（须一致） | 路线 A 留空；路线 B 必填 | DDA 只读契约 JSON 文件绝对路径（仓外） |
+| `DKA_ROOT` | `ao-upstream-readonly` & `ao-runtime`（须一致） | 路线 A 留空；路线 B 必填 | DKA 领域知识仓库根目录绝对路径（仓外） |
 | `DOA_ROOT` | 上游 & 运行态 MCP（两者一致） | 路线 A 留空；路线 B 必填 | DOA 领域本体仓库根目录绝对路径；开启 L1–L4 运行时 SHACL 自动校验 |
+| `AO_RECALL_QUALIFICATION_PATH` | 上游 & 运行态 MCP（两者一致） | 仅 002 隔离候选验证必填 | DOA 资格附件 `recall-002-readonly.json` 绝对路径（仓外，固定摘要校验，不随发布包传播） |
+| `AO_G03_HANDOVER_ROOT` | 上游 & 运行态 MCP（两者一致） | 仅 002 隔离候选验证必填 | DAPM 本机交接根绝对路径，仅用于校验资格附件引用的证据文件摘要 |
 | `AO_RECALL_SNAPSHOTS_DIR` | 上游 & 运行态 MCP（两者一致） | 路线 A 留空；路线 B 必填 | 只读 Parquet 快照根目录（仓外） |
 | `AO_DUCKDB_PYTHON` | 上游 & 运行态 MCP（两者一致） | 路线 B 必填 | 已安装 `duckdb` 的 Python 3 解释器绝对路径 |
 | `AO_RUNTIME_DB_PATH` | `ao-runtime` & 终审页 | **必填（且须一致）** | AO 运行态 SQLite 库绝对路径（仓外） |

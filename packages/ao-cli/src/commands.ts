@@ -346,6 +346,7 @@ const RECALL_UPSTREAM_COMMAND_SEEDS: readonly CommandSeed<RecallUpstreamToolName
       stringFlag('region', 'region'),
       listFlag('store-codes', 'store_codes'),
       numberFlag('limit', 'limit'),
+      numberFlag('offset', 'offset'),
     ],
   },
   {
@@ -452,8 +453,6 @@ const RECALL_RUNTIME_COMMAND_SEEDS: readonly CommandSeed<RecallRuntimeToolName>[
       stringFlag('start-month', 'start_month'),
       numberFlag('rolling-months', 'rolling_months'),
       listFlag('store-codes', 'store_codes'),
-      stringFlag('scope-label', 'scope_label'),
-      numberFlag('unmatched-geo-store-count', 'unmatched_geo_store_count'),
       listFlag('requested-metrics', 'requested_metrics'),
     ],
   },

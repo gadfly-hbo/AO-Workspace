@@ -1,0 +1,15 @@
+{
+  "contract_id": "recall-monthly",
+  "version": "0.3.0-draft",
+  "status": "synthetic_fixture",
+  "base_contract_version": "0.2.0-draft",
+  "shape": {
+    "name": "MonthlyAmountMetricBlocked",
+    "path": "ontology/validation/recall-monthly-shapes.json",
+    "sha256": "bd84fa19c461ab378dead5010311f8d052d228c9a9b402fbc8b6b670d650a0a8"
+  },
+  "locks": {
+    "path": "contracts/recall-monthly-locks.json",
+    "sha256": "e4af0bd5a5ae63722264a945b189ea0891c1fcded4c1a8b9e6a2da8ce26df5c1"
+  }
+}

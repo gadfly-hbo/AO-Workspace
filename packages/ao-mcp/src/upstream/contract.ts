@@ -6,6 +6,7 @@
  * （`contract_id` / `supported_major=1` / `read_only` / 5 项必需资产）。
  * 契约路径由 `DDA_CONTRACT_PATH` 或显式参数注入；源码不含任何本机路径。
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { deepFreeze } from '../schemas/upstream.js';
 import { UpstreamReadonlyError, isNonPublicTable } from './security.js';
@@ -377,6 +378,60 @@ function buildAssetSummary(record: JsonObject): DdaAssetSummary {
  * 顺序对齐 Python 消费方检查：ID → 版本 → 状态 → 只读 → 资产清单 → 资产 ID →
  * 表名 → 必需资产 → ODS/元数据表 → 与非公开表交集。
  */
+const MONTHLY_MIGRATIONS: Readonly<Record<string, string>> = {
+  '1.1.0': '007', '1.2.0': '008', '1.2.1': '009', '1.2.2': '009', '1.2.3': '010',
+  '1.3.0': '011', '1.3.1': '011',
+};
+
+// 订单语义为扁平字符串映射。与 Python 一样按键排序后取紧凑 UTF-8 JSON 摘要。
+const ORDER_SEMANTICS: Readonly<Record<string, string>> = {
+  '1.3.0': '72887f4b50b0362daf1fb7544c05dd1bd195ab0c04d99e71ca26c2bcbe6124ec',
+  '1.3.1': '6e48dc871a04d1ff1b1933330b79526538aa37a565c66cfe36f00f0d5fe31073',
+};
+
+export const MONTHLY_UNSUPPORTED = Object.freeze(['transaction_amount', 'refund', 'coupon_redemption']);
+
+function verifyMemberScope(raw: JsonObject, version: string, records: readonly JsonObject[], gaps?: readonly string[]): void {
+  const member = raw['member_semantics'];
+  if (!member && !records.some((item) => item['asset_id'] === 'fact_member_monthly_active' ||
+      item['asset_id'] === 'dim_member_profile') && !version.startsWith('1.3.') && !version.startsWith('1.2.')) return;
+  const orderVersion = Object.hasOwn(ORDER_SEMANTICS, version);
+  const expected = orderVersion ? ['coupon_redemption', 'inventory_availability'] : MONTHLY_UNSUPPORTED;
+  if (!gaps || gaps.length !== expected.length || !expected.every((item) => gaps.includes(item))) {
+    throw shapeError('会员契约的原始缺口与版本不匹配');
+  }
+  const required = ['fact_member_monthly_active', 'dim_member_profile'];
+  if (orderVersion) {
+    required.push('fact_member_order_line');
+    const order = raw['member_order_semantics'];
+    if (!isJsonObject(order) || !['amount_rule', 'refund_rule'].every((key) =>
+      typeof order[key] === 'string' && order[key].trim()) ||
+      (version === '1.3.1' && (order['snapshot_kind'] !== 'member_order_fact' ||
+        order['coverage_snapshot_id'] !== 'SNAP-202611-003'))) {
+      throw shapeError('会员订单事实范围或快照不匹配');
+    }
+    const canonical = JSON.stringify(order, Object.keys(order).sort());
+    if (createHash('sha256').update(canonical).digest('hex') !== ORDER_SEMANTICS[version]) {
+      throw shapeError('订单事实口径或适用范围变更，须重新核验');
+    }
+  }
+  if (!required.every((id) => records.some((item) => item['asset_id'] === id &&
+      item['table'] === id && (item['status'] === undefined || item['status'] === 'available')))) {
+    throw shapeError('会员资产缺失、不可用或表名不符');
+  }
+  // 旧通用合成样本没有包身份，不能用作实际月度选择。
+  if (version === '1.1.0' && member === undefined && raw['synthetic'] === true) return;
+  const id = ['1.1.0', '1.2.0', '1.2.1'].includes(version) ? 'SNAP-202611-001' : 'SNAP-202611-002';
+  if (id === 'SNAP-202611-002' && !records.some((a) => a['asset_id'] === 'shop' &&
+      a['table'] === 'dim_shop' && (a['status'] === undefined || a['status'] === 'available'))) {
+    throw shapeError('002 缺少可用的门店维度');
+  }
+  if (!Object.hasOwn(MONTHLY_MIGRATIONS, version) || raw['schema_migration'] !== MONTHLY_MIGRATIONS[version] ||
+      !isJsonObject(member) || member['coverage_snapshot_id'] !== id) {
+    throw shapeError('月度契约、迁移与快照组合不在已核范围');
+  }
+}
+
 export function validateDdaContract(raw: unknown): DdaContractSummary {
   if (!isJsonObject(raw)) {
     throw shapeError('契约必须是 JSON 对象');
@@ -448,6 +503,7 @@ export function validateDdaContract(raw: unknown): DdaContractSummary {
 
   const declaredGaps = collectDeclaredGaps(raw['declared_gaps']);
   const assets = Object.freeze(records.map((record) => buildAssetSummary(record)));
+  verifyMemberScope(raw, parsedVersion.version, records, declaredGaps);
   const incrementalGaps = Object.freeze(
     assets.filter((asset) => asset.status !== 'available').map((asset) => asset.asset_id),
   );

@@ -10,13 +10,17 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { assertNoPiiPayload } from '@ao/core';
+import { assertDailyStoreScope, assertNoPiiPayload, canonicalJson } from '@ao/core';
 import { isInsideDir } from '../runtime/recall-delivery.js';
 import {
   AO_DUCKDB_PYTHON_ENV,
   createParquetRecallAdapter,
   resolveSnapshotsDir,
 } from '../runtime/recall-parquet-adapter.js';
+import { MONTHLY_PACKAGE, analysisBasisDisclosure, monthlyAllowsAction, monthlyAllowsSyntheticAction, monthlyAllowsTool } from './recall-monthly.js';
+import { loadRuntimeQualificationProfile } from './recall-daily-formal.js';
+import { hasSyntheticSourceFiles, isSyntheticProfileEvidenceValid } from './synthetic-evidence.js';
+import type { MonthlyProfile, QualificationProfileLoader } from './recall-monthly.js';
 import { deepFreeze } from '../schemas/upstream.js';
 import type { DdaContractSummary } from './provider.js';
 import { UpstreamReadonlyError } from './security.js';
@@ -25,6 +29,7 @@ export type StoreGeoMatchMode = 'standard_geo' | 'name_keyword_fallback';
 
 export const DDA_STORE_SEARCH_DEFAULT_LIMIT = 50;
 export const DDA_STORE_SEARCH_MAX_LIMIT = 200;
+export const DDA_STORE_SEARCH_MAX_OFFSET = 100000;
 export const DDA_STORE_SEARCH_MAX_KEYWORD_LENGTH = 80;
 export const DDA_STORE_SEARCH_MAX_GEO_LENGTH = 40;
 export const DDA_STORE_SEARCH_MAX_CODES = 200;
@@ -49,6 +54,7 @@ export interface DdaStoreSearchQuery {
   readonly region?: string;
   readonly store_codes?: readonly string[];
   readonly limit?: number;
+  readonly offset?: number;
 }
 
 export interface DdaStoreSearchOutput {
@@ -64,8 +70,11 @@ export interface DdaStoreSearchOutput {
   readonly match_notice: string;
   readonly total_matched: number;
   readonly returned_count: number;
+  readonly offset: number;
+  readonly next_offset: number | null;
   readonly truncated: boolean;
   readonly stores: readonly RecallStoreEntry[];
+  readonly snapshot_basis_disclosure?: string;
 }
 
 export interface StoreSearchDuckDbRequest {
@@ -73,11 +82,40 @@ export interface StoreSearchDuckDbRequest {
   readonly dimShopPath: string | null;
 }
 
+export interface StoreSearchPreparedAggregate {
+  readonly snapshotId: string;
+  readonly source: 'real' | 'synthetic';
+  readonly ddaContractVersion: string;
+  readonly geoMatchMode: StoreGeoMatchMode;
+  readonly dimShopPresent: boolean;
+  readonly disclosure?: string;
+  readonly stores: readonly RecallStoreEntry[];
+  readonly geoUnmatchedStoreCount: number;
+}
+
+/** 验收受控进程内缓存：只存门店级已排序汇总，不存会员行，不持久化，不跨窗口。 */
+export interface StoreSearchCache {
+  get(key: string): StoreSearchPreparedAggregate | undefined;
+  set(key: string, value: StoreSearchPreparedAggregate): void;
+  clear(): void;
+}
+
+export function createStoreSearchCache(): StoreSearchCache {
+  const store = new Map<string, StoreSearchPreparedAggregate>();
+  return {
+    get(key) { return store.get(key); },
+    set(key, value) { store.set(key, deepFreeze(value)); },
+    clear() { store.clear(); },
+  };
+}
+
 export interface DdaStoreSearchOptions {
   readonly contract: DdaContractSummary;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly query?: DdaStoreSearchQuery;
   readonly runDuckDbQuery?: (req: StoreSearchDuckDbRequest) => readonly RecallStoreEntry[];
+  readonly profileLoader?: QualificationProfileLoader;
+  readonly storeSearchCache?: StoreSearchCache;
 }
 
 const SYNTHETIC_STORES: readonly RecallStoreEntry[] = Object.freeze([
@@ -139,7 +177,31 @@ const SYNTHETIC_STORES: readonly RecallStoreEntry[] = Object.freeze([
 ]);
 
 const PYTHON_STORE_SEARCH_RUNNER = `
-import json, sys, duckdb
+import json, os, sys, duckdb
+
+_acceptance_guard_raw = os.environ.get("AO_RECALL_ACCEPTANCE_PY_GUARD")
+if _acceptance_guard_raw:
+    import threading, time, hashlib
+    _guard = json.loads(_acceptance_guard_raw)
+    _guard_parent_pid = int(_guard.get("parent_pid", os.getppid()))
+    _guard_expires_at_ms = float(_guard["expires_at_ms"])
+    _guard_files = dict(_guard["files"])
+    def _acceptance_guard_watch():
+        while True:
+            try:
+                if os.getppid() != _guard_parent_pid:
+                    os._exit(143)
+                if time.time() * 1000 >= _guard_expires_at_ms:
+                    os._exit(143)
+                for _path, _expected in _guard_files.items():
+                    with open(_path, "rb") as _fh:
+                        _actual = hashlib.sha256(_fh.read()).hexdigest()
+                    if _actual != _expected:
+                        os._exit(143)
+            except Exception:
+                os._exit(143)
+            time.sleep(0.05)
+    threading.Thread(target=_acceptance_guard_watch, daemon=True).start()
 
 req = json.loads(sys.stdin.read())
 dim_member_path = req["dimMemberPath"]
@@ -252,9 +314,22 @@ function sanitizeStoreText(text: string): string {
     .replace(/(?<!\d)1[3-9]\d[-.\s]\d{4}[-.\s]\d{4}(?!\d)/g, '[REDACTED_PHONE]');
 }
 
+function mergedStoreChildEnv(
+  env: Readonly<Record<string, string | undefined>> | undefined,
+): NodeJS.ProcessEnv {
+  const merged: NodeJS.ProcessEnv = { ...process.env };
+  if (env !== undefined) {
+    for (const [key, value] of Object.entries(env)) {
+      if (value !== undefined) merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 function defaultRunStoreSearchDuckDb(
   pythonBin: string,
   req: StoreSearchDuckDbRequest,
+  env?: Readonly<Record<string, string | undefined>>,
 ): readonly RecallStoreEntry[] {
   let stdout: string;
   try {
@@ -262,13 +337,17 @@ function defaultRunStoreSearchDuckDb(
       input: JSON.stringify(req),
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
+      env: mergedStoreChildEnv(env),
     });
   } catch (err) {
+    const e = err as { status?: number; signal?: string | null };
+    const detail = [
+      typeof e.status === 'number' ? `exit=${String(e.status)}` : '',
+      typeof e.signal === 'string' && e.signal !== '' ? `signal=${e.signal}` : '',
+    ].filter(Boolean).join(',');
     throw new UpstreamReadonlyError(
       'UPSTREAM_INPUT_INVALID',
-      sanitizeStoreText(
-        `读取 DDA 门店 Parquet 失败：${err instanceof Error ? err.message : String(err)}`,
-      ),
+      `读取 DDA 门店 Parquet 失败（子进程异常${detail === '' ? '' : `; ${detail}`}）`,
     );
   }
   let parsed: unknown;
@@ -317,6 +396,7 @@ interface NormalizedStoreQuery {
   readonly region?: string;
   readonly store_codes?: readonly string[];
   readonly limit: number;
+  readonly offset: number;
 }
 
 function validateStoreSearchQuery(raw: DdaStoreSearchQuery): NormalizedStoreQuery {
@@ -376,6 +456,22 @@ function validateStoreSearchQuery(raw: DdaStoreSearchQuery): NormalizedStoreQuer
     limit = raw.limit;
   }
 
+  let offset = 0;
+  if (raw.offset !== undefined) {
+    if (
+      typeof raw.offset !== 'number' ||
+      !Number.isInteger(raw.offset) ||
+      raw.offset < 0 ||
+      raw.offset > DDA_STORE_SEARCH_MAX_OFFSET
+    ) {
+      throw new UpstreamReadonlyError(
+        'UPSTREAM_INPUT_INVALID',
+        `offset 必须是 0–${DDA_STORE_SEARCH_MAX_OFFSET} 之间的整数`,
+      );
+    }
+    offset = raw.offset;
+  }
+
   return {
     ...(snapshotId !== undefined ? { snapshot_id: snapshotId } : {}),
     ...(keyword !== undefined ? { keyword } : {}),
@@ -384,6 +480,7 @@ function validateStoreSearchQuery(raw: DdaStoreSearchQuery): NormalizedStoreQuer
     ...(region !== undefined ? { region } : {}),
     ...(storeCodes !== undefined ? { store_codes: storeCodes } : {}),
     limit,
+    offset,
   };
 }
 
@@ -476,21 +573,11 @@ function buildMatchNotice(
   return '当前上游快照未提供公开 dim_shop 标准省市维表（name_keyword_fallback），已按门店名称/编码关键词降级聚合检索；名称匹配可能存在异地同名道路误选或不含城市名门店漏选，请务必先与用户人工复核确认候选门店编码后再下单。';
 }
 
-function buildSearchOutput(input: {
-  readonly contract: DdaContractSummary;
-  readonly snapshotId: string;
-  readonly ddaContractVersion: string;
-  readonly source: 'real' | 'synthetic';
-  readonly geoMatchMode: StoreGeoMatchMode;
-  readonly dimShopPresent: boolean;
-  readonly rawStores: readonly RecallStoreEntry[];
-  readonly query: NormalizedStoreQuery;
-}): DdaStoreSearchOutput {
-  const codeSet = input.query.store_codes
-    ? new Set(input.query.store_codes.map((c) => c.trim().toUpperCase()))
-    : null;
-
-  const sanitized = input.rawStores.map((s) => ({
+function prepareStoreEntries(rawStores: readonly RecallStoreEntry[]): {
+  readonly stores: readonly RecallStoreEntry[];
+  readonly geoUnmatchedStoreCount: number;
+} {
+  const sanitized = rawStores.map((s) => ({
     store_code: sanitizeStoreText(s.store_code.trim()),
     store_name: sanitizeStoreText(s.store_name.trim()),
     province: s.province === null ? null : sanitizeStoreText(s.province),
@@ -501,22 +588,69 @@ function buildSearchOutput(input: {
     business_status: s.business_status == null ? null : sanitizeStoreText(s.business_status),
     member_count: Number.isFinite(s.member_count) ? Math.max(0, Math.trunc(s.member_count)) : 0,
   }));
-
   const geoUnmatchedStoreCount = sanitized.filter(
     (s) => s.province === null && s.city === null,
   ).length;
+  sanitized.sort((a, b) => b.member_count - a.member_count || a.store_code.localeCompare(b.store_code));
+  return { stores: sanitized, geoUnmatchedStoreCount };
+}
+
+function buildSearchOutput(input: {
+  readonly contract: DdaContractSummary;
+  readonly snapshotId: string;
+  readonly ddaContractVersion: string;
+  readonly source: 'real' | 'synthetic';
+  readonly geoMatchMode: StoreGeoMatchMode;
+  readonly dimShopPresent: boolean;
+  readonly rawStores: readonly RecallStoreEntry[];
+  readonly query: NormalizedStoreQuery;
+  readonly disclosure?: string;
+}): DdaStoreSearchOutput {
+  const prepared = prepareStoreEntries(input.rawStores);
+  return buildSearchOutputFromPrepared({
+    contract: input.contract,
+    snapshotId: input.snapshotId,
+    ddaContractVersion: input.ddaContractVersion,
+    source: input.source,
+    geoMatchMode: input.geoMatchMode,
+    dimShopPresent: input.dimShopPresent,
+    preparedStores: prepared.stores,
+    geoUnmatchedStoreCount: prepared.geoUnmatchedStoreCount,
+    query: input.query,
+    ...(input.disclosure === undefined ? {} : { disclosure: input.disclosure }),
+  });
+}
+
+function buildSearchOutputFromPrepared(input: {
+  readonly contract: DdaContractSummary;
+  readonly snapshotId: string;
+  readonly ddaContractVersion: string;
+  readonly source: 'real' | 'synthetic';
+  readonly geoMatchMode: StoreGeoMatchMode;
+  readonly dimShopPresent: boolean;
+  readonly preparedStores: readonly RecallStoreEntry[];
+  readonly geoUnmatchedStoreCount: number;
+  readonly query: NormalizedStoreQuery;
+  readonly disclosure?: string;
+}): DdaStoreSearchOutput {
+  const codeSet = input.query.store_codes
+    ? new Set(input.query.store_codes.map((c) => c.trim().toUpperCase()))
+    : null;
+  const geoUnmatchedStoreCount = input.geoUnmatchedStoreCount;
   const hasGeoFilter =
     input.query.province !== undefined ||
     input.query.city !== undefined ||
     input.query.region !== undefined;
   const manualReviewRequired =
     input.geoMatchMode !== 'standard_geo' || (hasGeoFilter && geoUnmatchedStoreCount > 0);
+  // 过滤保持已排序顺序；不对过滤后的结果二次排序，也不缓存任意搜索组合。
+  const matched = input.preparedStores
+    .filter((s) => matchesStoreFilters(s, input.query, input.geoMatchMode, codeSet));
 
-  const matched = sanitized
-    .filter((s) => matchesStoreFilters(s, input.query, input.geoMatchMode, codeSet))
-    .sort((a, b) => b.member_count - a.member_count || a.store_code.localeCompare(b.store_code));
-
-  const limited = matched.slice(0, input.query.limit);
+  const limited = matched.slice(input.query.offset, input.query.offset + input.query.limit);
+  const nextOffset = matched.length > input.query.offset + limited.length
+    ? input.query.offset + limited.length
+    : null;
   const output: DdaStoreSearchOutput = {
     contract_id: sanitizeStoreText(input.contract.contract_id),
     dda_contract_version: input.ddaContractVersion,
@@ -535,8 +669,11 @@ function buildSearchOutput(input: {
     ),
     total_matched: matched.length,
     returned_count: limited.length,
-    truncated: matched.length > limited.length,
+    offset: input.query.offset,
+    next_offset: nextOffset,
+    truncated: nextOffset !== null,
     stores: limited,
+    ...(input.disclosure === undefined ? {} : { snapshot_basis_disclosure: input.disclosure }),
   };
 
   try {
@@ -550,10 +687,58 @@ function buildSearchOutput(input: {
   return deepFreeze(output);
 }
 
+function storeSearchCacheKey(
+  profile: MonthlyProfile | undefined,
+  contract: DdaContractSummary,
+  requestedSnapshotId: string | undefined,
+): string | null {
+  if (requestedSnapshotId === undefined || profile === undefined ||
+      requestedSnapshotId !== profile.snapshot.snapshot_id) return null;
+  if (profile.receipt.candidate_use === 'synthetic_test_only' && profile.syntheticTest !== undefined) {
+    return [
+      canonicalJson(profile.syntheticTest),
+      profile.snapshot.manifest_sha256,
+      contract.contract_id,
+      contract.version,
+    ].join('|');
+  }
+  if (profile.dailyGrant !== undefined) {
+    return [
+      canonicalJson(profile.dailyGrant),
+      profile.snapshot.manifest_sha256,
+      contract.contract_id,
+      contract.version,
+    ].join('|');
+  }
+  if (profile.acceptance === undefined) return null;
+  return [
+    profile.acceptance.permit_sha256,
+    profile.acceptance.window_id,
+    profile.acceptance.run_id,
+    profile.snapshot.snapshot_id,
+    profile.snapshot.manifest_sha256,
+    contract.contract_id,
+    contract.version,
+  ].join('|');
+}
+
 /** 只读检索 DDA 快照门店维度与标准省市归属（零 member_key，零直读绕过）。 */
 export function searchRecallStores(options: DdaStoreSearchOptions): DdaStoreSearchOutput {
   const env = options.env ?? {};
   const query = validateStoreSearchQuery(options.query ?? {});
+  let testedProfile: MonthlyProfile | undefined;
+  if (options.profileLoader !== undefined) {
+    testedProfile = options.profileLoader(env);
+    if (!monthlyAllowsTool(testedProfile, 'dda_search_stores') ||
+        (testedProfile.dailyGrant !== undefined && !monthlyAllowsAction(testedProfile, 'read')) ||
+        (testedProfile.syntheticTest !== undefined && !monthlyAllowsSyntheticAction(testedProfile, 'read'))) {
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '002 日常候选未获准门店查询');
+    }
+  }
+  const effectiveQuery: NormalizedStoreQuery = testedProfile?.readOnlyLimits === undefined
+    ? query
+    : { ...query, limit: Math.min(query.limit, testedProfile.readOnlyLimits.store_search_max) };
+  const syntheticDisclosure = testedProfile ? analysisBasisDisclosure(testedProfile) : undefined;
 
   let snapshotsDir: string | null = null;
   try {
@@ -569,15 +754,14 @@ export function searchRecallStores(options: DdaStoreSearchOptions): DdaStoreSear
     const isRealDdaContract =
       options.contract.assets.some((a) => a.asset_id === 'fact_member_monthly_active') &&
       options.contract.assets.some((a) => a.asset_id === 'dim_member_profile');
-    const defaultSyntheticId = isRealDdaContract
-      ? `SNAP-DDA-${options.contract.version}-LATEST`
-      : 'SNAP-SYN-RECALL-2026-11';
-    const snapshotId = query.snapshot_id ?? defaultSyntheticId;
+    if (isRealDdaContract || env['DDA_CONTRACT_PATH'] !== undefined) {
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '已指定契约，缺少对应的月度快照目录');
+    }
+    const snapshotId = query.snapshot_id ?? 'SNAP-SYN-RECALL-2026-11';
     const knownSynthetic = new Set([
       'SNAP-SYN-RECALL-2026-11',
       'SNAP-SYN-RECALL-2026-12',
       'SNAP-SYN-RECALL-BAD',
-      ...(isRealDdaContract ? [defaultSyntheticId] : []),
     ]);
     if (
       snapshotId === 'SNAP-SYN-RECALL-UNKNOWN' ||
@@ -592,16 +776,72 @@ export function searchRecallStores(options: DdaStoreSearchOptions): DdaStoreSear
     return buildSearchOutput({
       contract: options.contract,
       snapshotId,
-      ddaContractVersion: options.contract.version || '1.1.0',
+      ddaContractVersion: '1.1.0',
       source: 'synthetic',
       geoMatchMode: 'standard_geo',
       dimShopPresent: true,
       rawStores: SYNTHETIC_STORES,
-      query,
+      query: effectiveQuery,
+      ...(syntheticDisclosure === undefined ? {} : { disclosure: syntheticDisclosure }),
     });
   }
 
-  const adapter = createParquetRecallAdapter({ snapshotsDir });
+  const cacheKey = options.storeSearchCache === undefined
+    ? null
+    : storeSearchCacheKey(testedProfile, options.contract, query.snapshot_id);
+  if (cacheKey !== null) {
+    const cached = options.storeSearchCache!.get(cacheKey);
+    if (cached !== undefined) {
+      if (testedProfile?.receipt.candidate_use === 'synthetic_test_only' &&
+          (cached.source !== 'synthetic' || !hasSyntheticSourceFiles(env))) {
+        throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '002 合成缓存来源或来源文件无效');
+      }
+      return buildSearchOutputFromPrepared({
+        contract: options.contract,
+        snapshotId: cached.snapshotId,
+        ddaContractVersion: cached.ddaContractVersion,
+        source: cached.source,
+        geoMatchMode: cached.geoMatchMode,
+        dimShopPresent: cached.dimShopPresent,
+        preparedStores: cached.stores,
+        geoUnmatchedStoreCount: cached.geoUnmatchedStoreCount,
+        query: effectiveQuery,
+        ...(cached.disclosure === undefined ? {} : { disclosure: cached.disclosure }),
+      });
+    }
+  }
+
+  if (testedProfile?.syntheticTest !== undefined && !isSyntheticProfileEvidenceValid(testedProfile, env)) {
+    throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '002 合成测试来源证据不一致或已失效');
+  }
+  if (testedProfile?.dailyGrant !== undefined && query.store_codes !== undefined && query.store_codes.length > 0) {
+    try {
+      assertDailyStoreScope(testedProfile.dailyGrant, query.store_codes);
+    } catch (error) {
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID',
+        error instanceof Error ? error.message : '002 日常正式资格门店范围不符');
+    }
+  }
+  const adapter = createParquetRecallAdapter({
+    snapshotsDir,
+    env,
+    ...(options.profileLoader === undefined ? {} : { profileLoader: options.profileLoader }),
+  });
+  if (options.profileLoader === undefined) {
+    const monthlyTarget = query.snapshot_id?.toUpperCase() === MONTHLY_PACKAGE ||
+      (query.snapshot_id === undefined && adapter.hasSnapshot(MONTHLY_PACKAGE));
+    if (monthlyTarget) {
+      try {
+        testedProfile = loadRuntimeQualificationProfile(env);
+      } catch {
+        throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '002 月度快照资格未通过');
+      }
+      if (!monthlyAllowsTool(testedProfile, 'dda_search_stores') ||
+          (testedProfile.dailyGrant !== undefined && !monthlyAllowsAction(testedProfile, 'read'))) {
+        throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '002 日常候选未获准门店查询');
+      }
+    }
+  }
   const targetId = query.snapshot_id ?? adapter.resolveLatestSnapshotId();
   if (targetId === null || !adapter.hasSnapshot(targetId)) {
     throw new UpstreamReadonlyError(
@@ -620,34 +860,77 @@ export function searchRecallStores(options: DdaStoreSearchOptions): DdaStoreSear
     );
   }
 
-  const dimShopCandidate = join(meta.snapshotDir, 'dim_shop.parquet');
+  if ((meta.monthly && !monthlyAllowsTool(meta.monthly, 'dda_search_stores')) || !meta.snapshot.quality_passed) {
+    throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', '快照尚未获准用于门店查询');
+  }
+  const activeDailyGrant = meta.monthly?.dailyGrant ?? testedProfile?.dailyGrant;
+  if (activeDailyGrant !== undefined && query.store_codes !== undefined && query.store_codes.length > 0) {
+    try {
+      assertDailyStoreScope(activeDailyGrant, query.store_codes);
+    } catch (error) {
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID',
+        error instanceof Error ? error.message : '002 日常正式资格门店范围不符');
+    }
+  }
   let dimShopPath: string | null = null;
-  if (existsSync(dimShopCandidate)) {
-    const realDimShop = realpathSync.native(dimShopCandidate);
+  if (meta.dimShopParquetPath !== undefined && existsSync(meta.dimShopParquetPath)) {
+    const realDimShop = realpathSync.native(meta.dimShopParquetPath);
     if (!isInsideDir(meta.snapshotDir, realDimShop)) {
-      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', 'dim_shop.parquet 符号链接越界');
+      throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', 'dim_shop 符号链接越界');
     }
     dimShopPath = realDimShop;
+  } else {
+    const dimShopCandidate = join(meta.snapshotDir, 'dim_shop.parquet');
+    if (existsSync(dimShopCandidate)) {
+      const realDimShop = realpathSync.native(dimShopCandidate);
+      if (!isInsideDir(meta.snapshotDir, realDimShop)) {
+        throw new UpstreamReadonlyError('UPSTREAM_INPUT_INVALID', 'dim_shop.parquet 符号链接越界');
+      }
+      dimShopPath = realDimShop;
+    }
   }
 
   const pyBinRaw = env[AO_DUCKDB_PYTHON_ENV];
   const pythonBin = pyBinRaw && pyBinRaw.trim() !== '' ? pyBinRaw.trim() : 'python3';
-  const rawStores = options.runDuckDbQuery
+  const rawStoresAll = options.runDuckDbQuery
     ? options.runDuckDbQuery({ dimMemberPath: meta.dimParquetPath, dimShopPath })
     : defaultRunStoreSearchDuckDb(pythonBin, {
         dimMemberPath: meta.dimParquetPath,
         dimShopPath,
-      });
+      }, env);
+  const allowedStoreSet = activeDailyGrant === undefined ? null : new Set(activeDailyGrant.allowed_store_codes);
+  const rawStores = allowedStoreSet === null
+    ? rawStoresAll
+    : rawStoresAll.filter((s) => allowedStoreSet.has(s.store_code.trim()));
 
   const geoMatchMode: StoreGeoMatchMode = dimShopPath !== null ? 'standard_geo' : 'name_keyword_fallback';
-  return buildSearchOutput({
+  const disclosure = analysisBasisDisclosure(meta.monthly);
+  const prepared = prepareStoreEntries(rawStores);
+  const snapshotSource = meta.monthly?.receipt.candidate_use === 'synthetic_test_only'
+    ? 'synthetic' : meta.monthly ? 'real' : 'synthetic';
+  if (cacheKey !== null && options.storeSearchCache !== undefined &&
+      targetId === testedProfile?.snapshot.snapshot_id) {
+    options.storeSearchCache.set(cacheKey, {
+      snapshotId: meta.snapshot.snapshot_id,
+      source: snapshotSource,
+      ddaContractVersion: meta.snapshot.dda_contract_version,
+      geoMatchMode,
+      dimShopPresent: dimShopPath !== null,
+      ...(disclosure === undefined ? {} : { disclosure }),
+      stores: prepared.stores,
+      geoUnmatchedStoreCount: prepared.geoUnmatchedStoreCount,
+    });
+  }
+  return buildSearchOutputFromPrepared({
     contract: options.contract,
     snapshotId: meta.snapshot.snapshot_id,
     ddaContractVersion: meta.snapshot.dda_contract_version,
-    source: 'real',
+    source: snapshotSource,
     geoMatchMode,
     dimShopPresent: dimShopPath !== null,
-    rawStores,
-    query,
+    preparedStores: prepared.stores,
+    geoUnmatchedStoreCount: prepared.geoUnmatchedStoreCount,
+    query: effectiveQuery,
+    ...(disclosure === undefined ? {} : { disclosure }),
   });
 }

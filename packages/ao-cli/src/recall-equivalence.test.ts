@@ -233,14 +233,12 @@ describe('CLI ≡ MCP：召回 7 工具成功与错误路径字节级等价', ()
         cliArgv: [
           'recall', 'report', '--snapshot-id', 'SNAP-SYN-RECALL-2026-11',
           '--stat-month', '2026-11', '--start-mode', 'fixed', '--start-month', '2026-08',
-          '--scope-label', '合成测试区',
         ],
         mcpArgs: {
           snapshot_id: 'SNAP-SYN-RECALL-2026-11',
           stat_month: '2026-11',
           start_mode: 'fixed',
           start_month: '2026-08',
-          scope_label: '合成测试区',
         },
       },
     ];

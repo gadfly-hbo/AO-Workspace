@@ -1,3 +1,4 @@
+import type { QualificationProfileLoader } from '../upstream/recall-monthly.js';
 /**
  * 运行态 8 工具 handler（分段 B2；spec §6 / §16.1–§16.3）。
  *
@@ -348,6 +349,7 @@ export interface CreateRuntimeToolsOptions {
   readonly recallBundleSource?: RecallBundleSource;
   readonly recallAdapter?: RecallParquetAdapter;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly profileLoader?: QualificationProfileLoader;
 }
 
 /**
@@ -385,6 +387,7 @@ export function createRuntimeTools(
       : { recallBundleSource: options.recallBundleSource }),
     ...(options.recallAdapter === undefined ? {} : { recallAdapter: options.recallAdapter }),
     ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.profileLoader === undefined ? {} : { profileLoader: options.profileLoader }),
   });
   return Object.freeze([...baseTools, ...recallTools]);
 }

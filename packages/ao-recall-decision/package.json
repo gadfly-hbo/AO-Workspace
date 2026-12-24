@@ -13,7 +13,8 @@
     }
   },
   "bin": {
-    "ao-recall-decision": "./dist/bin/decision-server.js"
+    "ao-recall-decision": "./dist/bin/decision-server.js",
+    "ao-recall-acceptance-preview": "./dist/bin/acceptance-preview.js"
   },
   "files": [
     "dist"

@@ -9,11 +9,17 @@ import { join, sep } from 'node:path';
 import {
   RUNTIME_DB_PATH_ENV,
   RecallKernelError,
+  canonicalJson,
+  assertDailyStoreScope,
+  isDailyExternalKnowledgeWindowActive,
+  isHistoricalDailyBatchSourceCompatible,
+  isRecall002Binding,
+  isRecall002DailyBinding,
   openRecallStore,
   recordHumanBatchDecision,
 } from '@ao/core';
-import type { RecallStore } from '@ao/core';
-import { renderDecisionPageHtml } from './render-html.js';
+import type { RecallStore, StoredBatchRecord } from '@ao/core';
+import { renderDecisionIndexHtml, renderDecisionPageHtml } from './render-html.js';
 import type { DecisionServerHandle, DecisionServerOptions } from './types.js';
 import { assertDecisionOutputSafe, buildDecisionViewModel, redactPiiText } from './view-model.js';
 
@@ -207,6 +213,93 @@ function resolveDeliveryDirStatus(
   }
 }
 
+
+function assertCurrentDecisionAuthority(
+  batch: StoredBatchRecord,
+  action: 'view' | 'decision_approve' | 'decision_reject',
+  options: DecisionServerOptions,
+  env: Readonly<Record<string, string | undefined>>,
+  now: Date,
+): void {
+  const storedSynthetic = batch.traceability.synthetic_test_binding;
+  const storedDaily = batch.traceability.daily_binding;
+  if (batch.snapshot_id !== 'SNAP-202611-002' &&
+      storedSynthetic === undefined && storedDaily === undefined) return;
+  if (batch.snapshot_id !== 'SNAP-202611-002' ||
+      batch.traceability.dda_contract_version !== '1.3.1' ||
+      (storedSynthetic === undefined && storedDaily === undefined) ||
+      (storedSynthetic !== undefined && storedDaily !== undefined)) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '002 批次缺少完整且唯一的正式或合成身份，禁止签核');
+  }
+  if (options.qualificationProfileLoader === undefined) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '缺少当前 002 资格守卫，禁止签核');
+  }
+  const currentProfile = options.qualificationProfileLoader(env);
+  const requiredActions = action === 'view' ? undefined : [action];
+  if (storedDaily !== undefined) {
+    const current = currentProfile.dailyGrant;
+    if (!isRecall002DailyBinding(current, {
+      snapshotId: batch.snapshot_id,
+      now,
+      ...(requiredActions === undefined ? {} : { requiredActions }),
+    })) {
+      throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '当前 002 日常正式资格已撤回、过期或未授权动作');
+    }
+    if (action !== 'view' && current.term_type === 'until_revoked' &&
+        !isDailyExternalKnowledgeWindowActive(currentProfile.externalKnowledgeWindow, now)) {
+      throw new RecallKernelError('RECALL_INPUT_INVALID', '外部 DKA/DOA 知识锚点有效期已到期，阻断受影响终审操作（长期资格仍有效）');
+    }
+    if (action !== 'view') {
+      assertDailyStoreScope(current, batch.work_orders.map((workOrder) => workOrder.store_code));
+    }
+    if (!isHistoricalDailyBatchSourceCompatible(storedDaily, current, {
+      snapshotId: batch.snapshot_id, batchCreatedAt: batch.created_at, now,
+      ...(requiredActions === undefined ? {} : { requiredActions }),
+    })) {
+      throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '当前 002 日常正式资格与批次历史来源不符');
+    }
+    return;
+  }
+  const current = currentProfile.syntheticTest;
+  if (!isRecall002Binding(current, {
+    snapshotId: batch.snapshot_id,
+    now,
+    ...(requiredActions === undefined ? {} : { requiredActions }),
+  }) || canonicalJson(current) !== canonicalJson(storedSynthetic)) {
+    throw new RecallKernelError('APPROVAL_FINGERPRINT_MISMATCH', '当前 002 合成资格已撤回、过期或与批次不符');
+  }
+}
+
+function lookupGateExpiresAt(store: RecallStore, batch: StoredBatchRecord | null): string | null {
+  if (batch === null) return null;
+  return store.getGateTokenByBatchId(batch.batch_id)?.expires_at ?? null;
+}
+
+function sendCurrentAuthorityError(
+  res: ServerResponse,
+  batch: StoredBatchRecord,
+  action: 'view' | 'decision_approve' | 'decision_reject',
+  options: DecisionServerOptions,
+  env: Readonly<Record<string, string | undefined>>,
+  now: Date,
+): boolean {
+  try {
+    assertCurrentDecisionAuthority(batch, action, options, env, now);
+    return false;
+  } catch (error) {
+    const kernelLike = error instanceof Error &&
+      typeof (error as { readonly code?: unknown }).code === 'string' &&
+      (error instanceof RecallKernelError ||
+        (error as { readonly name?: unknown }).name === 'RecallKernelError');
+    if (kernelLike) {
+      const kernel = error as Error & { readonly code: string };
+      sendApiError(res, 409, kernel.code, kernel.message);
+      return true;
+    }
+    throw error;
+  }
+}
+
 export async function createRecallDecisionServer(
   options: DecisionServerOptions = {},
 ): Promise<DecisionServerHandle> {
@@ -218,18 +311,39 @@ export async function createRecallDecisionServer(
     );
   }
   const env = options.env ?? process.env;
+  const readOnlyPreview = options.readOnlyPreview === true;
+  if (readOnlyPreview && options.port === undefined && (env[DECISION_PORT_ENV] ?? '').trim() === '') {
+    throw new DecisionServerError(
+      'DECISION_PORT_REQUIRED',
+      '只读预览模式必须显式指定本机回环端口，禁止默认占用正式 18799 端口',
+    );
+  }
   const port = parsePort(options, env);
+  if (readOnlyPreview && port === DEFAULT_DECISION_PORT) {
+    throw new DecisionServerError(
+      'DECISION_PORT_RESERVED',
+      '只读预览模式禁止使用正式 18799 端口',
+    );
+  }
   const ttlSeconds = parseTtlSeconds(options, env);
   const nowFn = options.now ?? (() => new Date());
 
-  // 启动即验证本机登录账户与 DB 路径可打开（Fail-Closed）
-  resolveLocalLoginAccount(options.resolveApprover);
-  const store: RecallStore = openRecallStore(env[RUNTIME_DB_PATH_ENV]);
+  // 只读报告预览模式不读取本机签核账户，也不打开/初始化业务库；完整模式保持既有 Fail-Closed 启动校验。
+  if (!readOnlyPreview) resolveLocalLoginAccount(options.resolveApprover);
+  const store: RecallStore | null = readOnlyPreview ? null : openRecallStore(env[RUNTIME_DB_PATH_ENV]);
   let closed = false;
   let boundPort = port;
 
   const server = createServer((req, res) => {
     void (async () => {
+      if (options.requestGuard !== undefined) {
+        try {
+          await options.requestGuard();
+        } catch {
+          sendApiError(res, 403, 'ACCEPTANCE_GUARD_STOPPED', '临时验收许可、撤回、占用或构建复核失败');
+          return;
+        }
+      }
       const hostHeader = req.headers.host;
       const expectedHost = `127.0.0.1:${String(boundPort)}`;
       if (hostHeader !== undefined && hostHeader.toLowerCase() !== expectedHost) {
@@ -247,6 +361,7 @@ export async function createRecallDecisionServer(
           ok: true,
           service: 'ao-recall-decision',
           host: '127.0.0.1',
+          ...(readOnlyPreview ? { read_only_preview: true } : {}),
           ...deliveryStatus,
         });
         return;
@@ -285,11 +400,191 @@ export async function createRecallDecisionServer(
         return;
       }
 
+      if (readOnlyPreview) {
+        sendApiError(res, 404, 'NOT_FOUND', '只读预览服务未启用签核与写入路由');
+        return;
+      }
+      if (store === null) {
+        sendApiError(res, 500, 'INTERNAL_ERROR', '业务存储不可用');
+        return;
+      }
+
+      // 无票据本机回环终审导航路由（GET /、GET /batches/:batch_id、POST /api/batches/:batch_id/decide）
+      if (method === 'GET' && path === '/') {
+        const approverHint = resolveLocalLoginAccount(options.resolveApprover);
+        const nowMs = nowFn().getTime();
+        const batches = store.listBatches(50);
+        const items = batches.map((b) => {
+          const approval = store.getLatestApproval(b.batch_id);
+          const view = buildDecisionViewModel({
+            ticket: b.batch_id,
+            batch: b,
+            approval,
+            nowMs,
+            ttlSeconds,
+            approverHint,
+            gateExpiresAt: lookupGateExpiresAt(store, b),
+          });
+          return {
+            batch_id: b.batch_id,
+            stat_month: b.stat_month,
+            status: b.status,
+            total_treatment_count: b.treatment_member_keys.length,
+            total_control_count: b.control_member_keys.length,
+            store_count: new Set(b.work_orders.map((wo) => wo.store_code)).size,
+            created_at: b.created_at,
+            is_expired: view.ticket_state === 'expired',
+          };
+        });
+        sendHtml(res, 200, renderDecisionIndexHtml(items, approverHint));
+        return;
+      }
+
+      const batchPageMatch = /^\/batches\/([^/]+)$/.exec(path);
+      if (method === 'GET' && batchPageMatch !== null) {
+        const batchId = safeDecodeTicket(batchPageMatch[1]!);
+        const approverHint = resolveLocalLoginAccount(options.resolveApprover);
+        const batch = batchId === null ? null : store.getBatch(batchId);
+        if (batch !== null && sendCurrentAuthorityError(res, batch, 'view', options, env, nowFn())) return;
+        const approval = batch === null ? null : store.getLatestApproval(batch.batch_id);
+        const model = buildDecisionViewModel({
+          ticket: batchId ?? '',
+          batch,
+          approval,
+          nowMs: nowFn().getTime(),
+          ttlSeconds,
+          approverHint,
+          gateExpiresAt: lookupGateExpiresAt(store, batch),
+        });
+        const status =
+          model.ticket_state === 'invalid' ? 404 : model.ticket_state === 'expired' ? 410 : 200;
+        const submitPath = `/api/batches/${encodeURIComponent(batch?.batch_id ?? batchId ?? '')}/decide`;
+        sendHtml(res, status, renderDecisionPageHtml(model, { submitPath, hideTicket: true }));
+        return;
+      }
+
+      const batchDecideMatch = /^\/api\/batches\/([^/]+)\/decide$/.exec(path);
+      if (method === 'POST' && batchDecideMatch !== null) {
+        const batchId = safeDecodeTicket(batchDecideMatch[1]!);
+        if (batchId === null || batchId.trim() === '') {
+          sendApiError(res, 400, 'RECALL_INPUT_INVALID', '批次编号无效');
+          return;
+        }
+        const originHeader = req.headers.origin;
+        const expectedOrigin = `http://${expectedHost}`;
+        if (originHeader !== undefined && originHeader !== expectedOrigin) {
+          sendApiError(res, 403, 'FORBIDDEN_ORIGIN', '拒绝跨源提交签核请求');
+          return;
+        }
+        let body: Record<string, unknown>;
+        try {
+          body = await readJsonBody(req);
+        } catch (error) {
+          if (error instanceof DecisionServerError) {
+            if (error.code === 'PAYLOAD_TOO_LARGE') {
+              res.setHeader('Connection', 'close');
+              res.once('finish', () => { req.destroy(); });
+            }
+            sendApiError(res, 400, error.code, error.message);
+            return;
+          }
+          sendApiError(res, 400, 'INVALID_JSON_BODY', '无法解析请求体');
+          return;
+        }
+        for (const forbiddenKey of SPOOF_APPROVER_KEYS) {
+          if (Object.hasOwn(body, forbiddenKey)) {
+            sendApiError(
+              res,
+              400,
+              'APPROVER_OVERRIDE_FORBIDDEN',
+              `禁止传入 ${forbiddenKey}；审批人身份强制由服务端本机登录账户确定`,
+            );
+            return;
+          }
+        }
+        const approverId = resolveLocalLoginAccount(options.resolveApprover);
+        const batch = store.getBatch(batchId);
+        if (batch === null) {
+          sendApiError(res, 404, 'BATCH_NOT_FOUND', '未找到对应召回批次');
+          return;
+        }
+        if (sendCurrentAuthorityError(res, batch, 'view', options, env, nowFn())) return;
+        const existingApproval = store.getLatestApproval(batch.batch_id);
+        const view = buildDecisionViewModel({
+          ticket: batch.approval_ticket,
+          batch,
+          approval: existingApproval,
+          nowMs: nowFn().getTime(),
+          ttlSeconds,
+          approverHint: approverId,
+          gateExpiresAt: lookupGateExpiresAt(store, batch),
+        });
+        if (view.ticket_state === 'approved' || view.ticket_state === 'rejected') {
+          sendApiError(res, 409, 'TICKET_ALREADY_USED', '该批次已完成终审，不得重复提交');
+          return;
+        }
+        if (view.ticket_state === 'expired') {
+          const expiredMessage =
+            batch.traceability.daily_binding !== undefined && view.state_reason !== null
+              ? view.state_reason
+              : '签核窗口已过期，请重新预览生成新工单';
+          sendApiError(res, 410, 'TICKET_EXPIRED', expiredMessage);
+          return;
+        }
+        const decision = body['decision'];
+        if (decision !== 'approved' && decision !== 'rejected') {
+          sendApiError(res, 400, 'RECALL_INPUT_INVALID', 'decision 必须是 approved 或 rejected');
+          return;
+        }
+        const authorityAction = decision === 'approved' ? 'decision_approve' : 'decision_reject';
+        if (sendCurrentAuthorityError(res, batch, authorityAction, options, env, nowFn())) return;
+        const expectedDigest = body['expected_summary_digest'];
+        if (typeof expectedDigest !== 'string' || expectedDigest.trim() === '') {
+          sendApiError(res, 400, 'RECALL_INPUT_INVALID', '缺少 expected_summary_digest');
+          return;
+        }
+        const rejectNote = typeof body['reject_note'] === 'string' ? body['reject_note'] : undefined;
+        try {
+          const currentDailyBinding = options.qualificationProfileLoader?.(env).dailyGrant;
+          const approval = recordHumanBatchDecision(
+            {
+              approval_ticket: batch.approval_ticket,
+              decision,
+              approver_id: approverId,
+              expected_summary_digest: expectedDigest,
+              ...(rejectNote === undefined ? {} : { reject_note: rejectNote }),
+            },
+            { store, now: nowFn, ...(currentDailyBinding !== undefined ? { currentDailyBinding } : {}) },
+          );
+          const { approval_ticket: _hidden, ...safeApproval } = approval;
+          sendJson(res, 200, {
+            ok: true,
+            approval: safeApproval,
+            halt_agent: decision === 'rejected',
+            next_step:
+              decision === 'rejected'
+                ? '工单已驳回，Agent 必须停顿，不得自动重试。'
+                : batch.traceability.daily_binding !== undefined
+                  ? '工单已完成人工批准记录；实际导出须在原 AO 本机会话有效期限内经运行端实时校验（过期或进程丢失时将拒绝导出且不承诺可交付，重新预览无法恢复旧批次）。'
+                  : '工单已批准，可返回对话继续执行受控本机导出。',
+          });
+        } catch (error) {
+          if (error instanceof RecallKernelError) {
+            const status = error.code === 'APPROVAL_FINGERPRINT_MISMATCH' ? 409 : 400;
+            sendApiError(res, status, error.code, error.message);
+            return;
+          }
+          throw error;
+        }
+        return;
+      }
+
       const pageMatch = /^\/decisions\/([^/]+)$/.exec(path);
       if (method === 'GET' && pageMatch !== null) {
         const ticket = safeDecodeTicket(pageMatch[1]!);
         const approverHint = resolveLocalLoginAccount(options.resolveApprover);
         const batch = ticket === null ? null : store.getBatchByTicket(ticket);
+        if (batch !== null && sendCurrentAuthorityError(res, batch, 'view', options, env, nowFn())) return;
         const approval = batch === null ? null : store.getLatestApproval(batch.batch_id);
         const model = buildDecisionViewModel({
           ticket: ticket ?? pageMatch[1]!,
@@ -298,6 +593,7 @@ export async function createRecallDecisionServer(
           nowMs: nowFn().getTime(),
           ttlSeconds,
           approverHint,
+          gateExpiresAt: lookupGateExpiresAt(store, batch),
         });
         const status =
           model.ticket_state === 'invalid' ? 404 : model.ticket_state === 'expired' ? 410 : 200;
@@ -314,6 +610,7 @@ export async function createRecallDecisionServer(
         }
         const approverHint = resolveLocalLoginAccount(options.resolveApprover);
         const batch = store.getBatchByTicket(ticket);
+        if (batch !== null && sendCurrentAuthorityError(res, batch, 'view', options, env, nowFn())) return;
         const approval = batch === null ? null : store.getLatestApproval(batch.batch_id);
         const model = buildDecisionViewModel({
           ticket,
@@ -322,6 +619,7 @@ export async function createRecallDecisionServer(
           nowMs: nowFn().getTime(),
           ttlSeconds,
           approverHint,
+          gateExpiresAt: lookupGateExpiresAt(store, batch),
         });
         const status =
           model.ticket_state === 'invalid' ? 404 : model.ticket_state === 'expired' ? 410 : 200;
@@ -380,6 +678,7 @@ export async function createRecallDecisionServer(
           sendApiError(res, 404, 'TICKET_NOT_FOUND', '未找到对应签核票据');
           return;
         }
+        if (sendCurrentAuthorityError(res, batch, 'view', options, env, nowFn())) return;
         const existingApproval = store.getLatestApproval(batch.batch_id);
         const view = buildDecisionViewModel({
           ticket,
@@ -388,13 +687,18 @@ export async function createRecallDecisionServer(
           nowMs: nowFn().getTime(),
           ttlSeconds,
           approverHint: approverId,
+          gateExpiresAt: lookupGateExpiresAt(store, batch),
         });
         if (view.ticket_state === 'approved' || view.ticket_state === 'rejected') {
           sendApiError(res, 409, 'TICKET_ALREADY_USED', '该一次性签核票据已使用，不得重复提交');
           return;
         }
         if (view.ticket_state === 'expired') {
-          sendApiError(res, 410, 'TICKET_EXPIRED', '签核票据已过期，请重新预览生成新工单');
+          const expiredMessage =
+            batch.traceability.daily_binding !== undefined && view.state_reason !== null
+              ? view.state_reason
+              : '签核票据已过期，请重新预览生成新工单';
+          sendApiError(res, 410, 'TICKET_EXPIRED', expiredMessage);
           return;
         }
 
@@ -403,6 +707,8 @@ export async function createRecallDecisionServer(
           sendApiError(res, 400, 'RECALL_INPUT_INVALID', 'decision 必须是 approved 或 rejected');
           return;
         }
+        const authorityAction = decision === 'approved' ? 'decision_approve' : 'decision_reject';
+        if (sendCurrentAuthorityError(res, batch, authorityAction, options, env, nowFn())) return;
         const expectedDigest = body['expected_summary_digest'];
         if (typeof expectedDigest !== 'string' || expectedDigest.trim() === '') {
           sendApiError(res, 400, 'RECALL_INPUT_INVALID', '缺少 expected_summary_digest');
@@ -411,6 +717,7 @@ export async function createRecallDecisionServer(
         const rejectNote = typeof body['reject_note'] === 'string' ? body['reject_note'] : undefined;
 
         try {
+          const currentDailyBinding = options.qualificationProfileLoader?.(env).dailyGrant;
           const approval = recordHumanBatchDecision(
             {
               approval_ticket: ticket,
@@ -419,7 +726,7 @@ export async function createRecallDecisionServer(
               expected_summary_digest: expectedDigest,
               ...(rejectNote === undefined ? {} : { reject_note: rejectNote }),
             },
-            { store, now: nowFn },
+            { store, now: nowFn, ...(currentDailyBinding !== undefined ? { currentDailyBinding } : {}) },
           );
           sendJson(res, 200, {
             ok: true,
@@ -428,7 +735,9 @@ export async function createRecallDecisionServer(
             next_step:
               decision === 'rejected'
                 ? '工单已驳回，Agent 必须停顿，不得自动重试。'
-                : '工单已批准，可继续执行受控导出。',
+                : batch.traceability.daily_binding !== undefined
+                  ? '工单已完成人工批准记录；实际导出须在原 AO 本机会话有效期限内经运行端实时校验（过期或进程丢失时将拒绝导出且不承诺可交付，重新预览无法恢复旧批次）。'
+                  : '工单已批准，可继续执行受控导出。',
           });
         } catch (error) {
           if (error instanceof RecallKernelError) {
@@ -460,7 +769,7 @@ export async function createRecallDecisionServer(
 
   await new Promise<void>((resolve, reject) => {
     const onError = (err: Error) => {
-      store.close();
+      if (store !== null) store.close();
       reject(err);
     };
     server.once('error', onError);
@@ -479,7 +788,7 @@ export async function createRecallDecisionServer(
     closed = true;
     await new Promise<void>((resolve) => {
       server.close(() => {
-        store.close();
+        if (store !== null) store.close();
         resolve();
       });
     });

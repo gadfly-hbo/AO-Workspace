@@ -26,8 +26,8 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 7. `ao_recall_anomaly_review`（`ao-runtime-mcp`）：只读 `list` 高频异常候选号；一期采用保守默认（不剔除任何候选号），无任何审批或改阈值写动作。
 8. `ao_recall_issue_batch`（`ao-runtime-mcp`）：按顺序执行三步闭环：
    - `preview`：预览圈选并留出 `>= 20%` 对比观察组；
-   - `issue`：签发 `RC-` 草稿工单与本机终审链接 `decision_url`（`http://127.0.0.1:...`）；
-   - `export`：仅在终审页批准后调用，生成仓库外仅含计划触达名单的导出请求文件及隔离交付包（含 `-report.html`、`-report.md`、`-manifest.json` 与 `report_url`）。
+   - `issue`：签发 `RC-` 草稿工单。**002 日常运营名单流程**仅返回无票据本机终审导航链接 `decision_nav_url`（`http://127.0.0.1:<port>/batches/<batch_id>`），预览凭证与随机分组 `seed` 均由 AO 本机进程生成与托管（`credential_custody: "local_process_session"`），**严禁展示旧含票链接（如 `/decisions/TKT-...`），严禁要求模型或用户传入/转述 `gate_token` 或 `seed`**；其他既有非 002 兼容入口仍兼容沿用 `decision_url`（`http://127.0.0.1:...`）；
+   - `export`：仅在终审页批准后且原 AO 本机会话有效期限内调用，生成仓库外仅含计划触达/实验组名单的导出请求文件及隔离交付包（含 `-report.html`、`-report.md`、`-manifest.json` 与 `report_url`）。002 日常模式严禁模型传入 `gate_token`；已批准仅代表审批结果，不承诺过期或进程丢失后可交付。
 9. `ao_recall_review_batch`（`ao-runtime-mcp`）：L4 次月复盘与增量评估。**正式执行复盘（`action: "run"`，默认）时约定传入 `include_delivery_pack: true`**，生成 `-review-report.html` 经营报告与 `report_url`，并锁定结论；**如需只读查看已锁定复盘或按需补出交付包，使用 `action: "get"`（绝不覆盖原结论）**。
 10. `doa_validate_shacl`（`upstream-readonly-mcp`，**仅限召回 4 Shape**）：按需显式复核时仅限传入 `MemberOriginMatrix`、`DormantRecallPool`、`AmountMetricBlocked`、`PublicPayloadNoPII`，**严禁用于 M1–M7 旧 Shape（`AudiencePLS`、`ProductFABE`、`ChannelFabeOrder`）**；5/6 个运行态工具会自动校验并携带 `doa_shacl_validated` / `doa_shacl_source` 内部留痕。
 
@@ -41,9 +41,12 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 本 Skill 遵守**双入口隔离与协议硬锁**，Agent 永远不得、也无法替人审批：
 
 1. 工具集中已硬移除 `approve`、`confirm`、`keep`、`revoke`、`set_threshold` 动作；严禁在参数中试探或伪造上述字段，也严禁即使用户在对话里催促「直接同意并导出」时试图绕过门禁。
-2. 每次 `ao_recall_issue_batch(action: "issue")` 成功生成 `RC-` 工单草稿后，必须向使用者原样展示本机回环 **`decision_url`**（`http://127.0.0.1:...`），清晰说明预计触达人数、对照组预留人数与各门店工单号，并提示：**「请打开上方本机终审页链接核对后点击批准；签核完成后再告诉我继续导出。」**
+2. 每次 `ao_recall_issue_batch(action: "issue")` 成功生成 `RC-` 工单草稿后：
+   - **002 日常运营名单流程**：必须向使用者原样展示实际返回的无票据本机回环导航链接 **`decision_nav_url`**（`http://127.0.0.1:<port>/batches/<batch_id>`），清晰说明实验组人数、对照组预留人数与各门店工单号，并提示：**「请打开上方本机终审页链接核对并决定批准或驳回；批准仅完成审批记录，实际导出须在原会话有效期限内实时校验。」** 严禁展示旧含票链接，严禁要求模型或用户传入或转述 `gate_token` 或 `seed`。
+   - **其他既有非 002 兼容入口**：兼容原样展示 `decision_url`（`http://127.0.0.1:...`）。
 3. 若用户在终审页点击**驳回**（工单进入 `rejected` 终态），Agent 必须**立即停顿并如实告知驳回原因**，严禁自动重试 `export`、严禁擅自修改参数重签。
-4. 如用户未在终审页签核即直接要求导出，须实调或依据 `RECALL_APPROVAL_REQUIRED` 如实拒绝并再次引导点击 `decision_url`。
+4. 如用户未在终审页签核即直接要求导出，须实调或依据 `RECALL_APPROVAL_REQUIRED` 如实拒绝并再次引导打开本机终审链接（002 日常用 `decision_nav_url`，非 002 兼容入口用 `decision_url`）。
+5. **凭证过期或进程重启停核**：002 日常批次以从预览起算的实际有效截止时刻为准；若已超过截止时刻或因进程重启导致本机进程托管凭证丢失，已建批次将完整保全，Agent 必须**停核提示**，严禁自动重建批次、重复交付，**严禁声称“重新预览可以恢复旧批次”**。
 
 ## Fail-Closed 恢复动作
 
@@ -52,7 +55,7 @@ description: 老客召回分析、圈选发单、本机人工终审引导与次�
 - `UPSTREAM_QUALITY_BLOCKED` → `STOP_AND_SHOW_SNAPSHOT_QUALITY`：快照未发布或质量校验未通过，立即停顿并如实展示快照 ID 与质检失败项，严禁估算人数或继续圈选。
 - `COVERAGE_INSUFFICIENT` → `PROMPT_ADJUST_START_MONTH_OR_MARK_PENDING`：历史月覆盖不足（如无法完整识别目标周期桶或 `2026-01` 前 `R>=25` 受限），提示调整分析起算月或标注待核/受限披露。
 - `ANOMALY_UNCONFIRMED` → `STOP_AND_REQUIRE_HUMAN_ANOMALY_REVIEW`：高频异常号存在未裁定或阻塞项，停顿说明候选情况（一期只读保守保留，不可越权剔除）。
-- `RECALL_APPROVAL_REQUIRED` → `STOP_AND_OPEN_DECISION_PAGE`：尚未通过本机终审页人工签核（或参数摘要变化需重签），停顿并再次附上 `decision_url`。
+- `RECALL_APPROVAL_REQUIRED` → `STOP_AND_OPEN_DECISION_PAGE`：尚未通过本机终审页人工签核（或参数摘要变化需重签），停顿并再次附上本机终审链接（002 日常用 `decision_nav_url`；其他既有非 002 兼容入口用 `decision_url`）。
 - `HOLDOUT_CONTACT_FORBIDDEN` → `REJECT_HOLDOUT_CONTACT_OR_ALTERATION`：严禁接触对照组、混入导出文件或调小 `20%` 对照组比例，立即拒绝并保持原比例。
 - `PII_LEAK_BLOCKED` → `REJECT_AND_REDACT_PII`：拦截任何真实/合成 `mk_` / `SYN-` 会员键、会员明细与手机号外泄，拒绝透传并提示脱敏。
 - `REVIEW_SNAPSHOT_NOT_READY` → `WAIT_FOR_NEXT_MONTH_SNAPSHOT`：次月复盘观察快照尚未覆盖至 `T+1` 月或质量未过，必须停顿等待次月快照就绪，严禁推算回流增量。

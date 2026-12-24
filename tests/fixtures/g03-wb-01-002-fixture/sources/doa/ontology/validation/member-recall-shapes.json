@@ -1,0 +1,477 @@
+{
+  "@context": {
+    "sh": "http://www.w3.org/ns/shacl#",
+    "doa": "urn:doa:member-recall:",
+    "xsd": "http://www.w3.org/2001/XMLSchema#"
+  },
+  "@graph": [
+    {
+      "@id": "doa:MemberOriginMatrix",
+      "@type": "sh:NodeShape",
+      "doa:shapeName": "MemberOriginMatrix",
+      "sh:targetClass": "doa:MemberOriginMatrixPayload",
+      "sh:property": [
+        {
+          "sh:path": "doa:doa_contract_version",
+          "sh:hasValue": "0.2.0-draft",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:analysis_month",
+          "sh:datatype": "xsd:string",
+          "sh:pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:start_month",
+          "sh:datatype": "xsd:string",
+          "sh:pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:matrix_status",
+          "sh:in": {
+            "@list": [
+              "verified",
+              "limited"
+            ]
+          },
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:total_members",
+          "sh:datatype": "xsd:integer",
+          "sh:minInclusive": 1,
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:assignments",
+          "sh:minCount": 1,
+          "sh:node": {
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              {
+                "sh:path": "doa:member_key",
+                "sh:datatype": "xsd:string",
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:origin_type",
+                "sh:in": {
+                  "@list": [
+                    "recent_history_month",
+                    "pre_start_history",
+                    "pure_new",
+                    "pending_review"
+                  ]
+                },
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:origin_month",
+                "sh:datatype": "xsd:string",
+                "sh:pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:first_order_date",
+                "sh:datatype": "xsd:string",
+                "sh:pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:data_status",
+                "sh:in": {
+                  "@list": [
+                    "ok",
+                    "first_order_missing",
+                    "first_order_conflict",
+                    "coverage_insufficient"
+                  ]
+                },
+                "sh:maxCount": 1
+              }
+            ]
+          }
+        },
+        {
+          "sh:path": "doa:sources",
+          "sh:minCount": 1,
+          "sh:node": {
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              {
+                "sh:path": "doa:category",
+                "sh:datatype": "xsd:string",
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:count",
+                "sh:datatype": "xsd:integer",
+                "sh:minInclusive": 0,
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:share",
+                "sh:minInclusive": 0,
+                "sh:maxInclusive": 1,
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "sh:sparql": [
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #1",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #2",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #3",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #4",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #5",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #6",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #7",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #8",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #9",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #10",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #11",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #12",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #13",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #14",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #15",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #16",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #17",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #18",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #19",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #20",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #21",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "MemberOriginMatrix SPARQL constraint #22",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        }
+      ]
+    },
+    {
+      "@id": "doa:DormantRecallPool",
+      "@type": "sh:NodeShape",
+      "doa:shapeName": "DormantRecallPool",
+      "sh:targetClass": "doa:DormantRecallPoolPayload",
+      "sh:property": [
+        {
+          "sh:path": "doa:doa_contract_version",
+          "sh:hasValue": "0.2.0-draft",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:stat_month",
+          "sh:datatype": "xsd:string",
+          "sh:pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:assignments",
+          "sh:minCount": 0,
+          "sh:node": {
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              {
+                "sh:path": "doa:member_key",
+                "sh:datatype": "xsd:string",
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:r_months",
+                "sh:datatype": "xsd:integer",
+                "sh:minInclusive": 0,
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:bucket",
+                "sh:in": {
+                  "@list": [
+                    "B0",
+                    "B1",
+                    "B2",
+                    "B3",
+                    "B4"
+                  ]
+                },
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:coverage_status",
+                "sh:in": {
+                  "@list": [
+                    "sufficient",
+                    "insufficient"
+                  ]
+                },
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              }
+            ]
+          }
+        },
+        {
+          "sh:path": "doa:pools",
+          "sh:minCount": 1,
+          "sh:node": {
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              {
+                "sh:path": "doa:bucket",
+                "sh:in": {
+                  "@list": [
+                    "B0",
+                    "B1",
+                    "B2",
+                    "B3",
+                    "B4"
+                  ]
+                },
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              },
+              {
+                "sh:path": "doa:pool_status",
+                "sh:in": {
+                  "@list": [
+                    "available",
+                    "no_stock",
+                    "pending_review"
+                  ]
+                },
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "sh:sparql": [
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #1",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #2",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #3",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #4",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #5",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #6",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #7",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #8",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #9",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "DormantRecallPool SPARQL constraint #10",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        }
+      ]
+    },
+    {
+      "@id": "doa:AmountMetricBlocked",
+      "@type": "sh:NodeShape",
+      "doa:shapeName": "AmountMetricBlocked",
+      "sh:targetClass": "doa:AmountMetricBlockedPayload",
+      "sh:property": [
+        {
+          "sh:path": "doa:doa_contract_version",
+          "sh:hasValue": "0.2.0-draft",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:dda_contract_version",
+          "sh:hasValue": "1.1.0",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        },
+        {
+          "sh:path": "doa:declared_gaps",
+          "sh:minCount": 3,
+          "sh:maxCount": 3
+        },
+        {
+          "sh:path": "doa:metrics",
+          "sh:minCount": 1,
+          "sh:node": {
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              {
+                "sh:path": "doa:metric_id",
+                "sh:datatype": "xsd:string",
+                "sh:in": {
+                  "@list": [
+                    "member_count",
+                    "recall_rate",
+                    "incremental_recall_rate",
+                    "returned_member_count",
+                    "prior_pool_count"
+                  ]
+                },
+                "sh:minCount": 1,
+                "sh:maxCount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "sh:sparql": [
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #1",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #2",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #3",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #4",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #5",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #6",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #7",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #8",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        },
+        {
+          "sh:message": "AmountMetricBlocked SPARQL constraint #9",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        }
+      ]
+    },
+    {
+      "@id": "doa:PublicPayloadNoPII",
+      "@type": "sh:NodeShape",
+      "doa:shapeName": "PublicPayloadNoPII",
+      "sh:targetSubjectsOf": "doa:doa_contract_version",
+      "sh:property": [
+        {
+          "sh:path": "doa:doa_contract_version",
+          "sh:hasValue": "0.2.0-draft",
+          "sh:minCount": 1,
+          "sh:maxCount": 1
+        }
+      ],
+      "sh:sparql": [
+        {
+          "sh:message": "PublicPayloadNoPII SPARQL constraint #1",
+          "sh:select": "PREFIX doa: <urn:doa:member-recall:> SELECT $this WHERE { $this ?p ?o }"
+        }
+      ]
+    }
+  ]
+}

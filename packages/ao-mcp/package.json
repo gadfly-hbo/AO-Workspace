@@ -14,7 +14,13 @@
   },
   "bin": {
     "ao-upstream-readonly-mcp": "./dist/bin/upstream-readonly-mcp.js",
-    "ao-runtime-mcp": "./dist/bin/ao-runtime-mcp.js"
+    "ao-runtime-mcp": "./dist/bin/ao-runtime-mcp.js",
+    "ao-recall-upstream-mcp": "./dist/bin/recall-upstream-mcp.js",
+    "ao-recall-runtime-mcp": "./dist/bin/recall-runtime-mcp.js",
+    "ao-recall-acceptance-upstream-mcp": "./dist/bin/recall-acceptance-upstream-mcp.js",
+    "ao-recall-acceptance-runtime-mcp": "./dist/bin/recall-acceptance-runtime-mcp.js",
+    "ao-recall-c02-preview-mcp": "./dist/bin/recall-c02-preview-mcp.js",
+    "ao-recall-c02-init-state": "./dist/bin/recall-c02-init-state.js"
   },
   "files": [
     "dist"

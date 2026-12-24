@@ -17,6 +17,8 @@ import {
   ruleAnomalyCandidate,
 } from './index.js';
 
+import { recallUuid } from './guards.js';
+
 const tempDirs: string[] = [];
 
 function makeTempDir(prefix: string): string {
@@ -35,6 +37,14 @@ afterEach(() => {
 });
 
 describe('召回 8 类 Fail-Closed 门禁与边界校验（guards）', () => {
+  it('本机生成编号遇手机号模式重抽，外来同值仍拒绝', () => {
+    const collision = 'abcde138-1234-4567-8abc-abcdefabcdef';
+    const clean = 'abcdefab-1234-4567-8abc-abcdefabcdef';
+    const ids = [collision, clean];
+    expect(recallUuid(() => ids.shift()!)).toBe(clean);
+    expect(() => assertNoPiiPayload({ run_id: 'RUN-' + collision })).toThrow();
+  });
+
   it('PII_LEAK_BLOCKED：拦截 11 位与带分隔符手机号且不回显原号码，放行纯小数 0.13800138000', () => {
     for (const badPayload of [
       { note: '联系 13800138000' },

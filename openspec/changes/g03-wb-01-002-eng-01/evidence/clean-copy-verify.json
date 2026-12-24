@@ -1,0 +1,50 @@
+{
+  "candidate_manifest_sha256": "ee0c078ed4a3bb7cb7c1228c5491fe2298e3746a224c8437f24c25277f156dd5",
+  "candidate_file_count": 141,
+  "baseline_main": "b586dba5115e32f493850ddb070a4b6a11d8451a",
+  "clean_copy": "git clone --depth 1 --branch main file://<HOME>/Dev/Audience-Operation-Workspace <TMP>/ENG01-Clean-Verify (HEAD b586dba) + only candidate.sha256 141 files overlaid",
+  "checked_at": "2026-12-24T23:30:06+08:00",
+  "results": {
+    "candidate_shasum_ok": "141/141 OK (0 NOT_OK)",
+    "pnpm_install_frozen_lockfile_rc": 0,
+    "pnpm_build_rc": 0,
+    "pnpm_typecheck_rc": 0,
+    "pnpm_vitest_run_rc": 0,
+    "vitest": "Test Files 87 passed | 1 skipped (88); Tests 2124 passed | 12 skipped (2136)",
+    "verify_dda_contract_rc": 0,
+    "verify_repository_boundary_rc": 0,
+    "verify_repository_boundary": "PASS violations=0 scanned_files=8509 findings=[]",
+    "compileall_rc": 0
+  },
+  "skips": {
+    "total": 12,
+    "items": [
+      {
+        "file": "packages/ao-mcp/src/runtime/recall-doa-gate.test.ts",
+        "count": 2,
+        "reason": "requires real env (realEnv all set: real qualification/handover/DOA)"
+      },
+      {
+        "file": "packages/ao-mcp/src/runtime/recall-live-regressions.test.ts",
+        "count": 7,
+        "reason": "whole describe skipped: realEnv (real qualification/snapshot/handover/DuckDB env) not set"
+      },
+      {
+        "file": "packages/ao-mcp/src/upstream/dka-recall-loader.test.ts",
+        "count": 1,
+        "reason": "hasRealDka false (real DKA_ROOT not set)"
+      },
+      {
+        "file": "packages/ao-mcp/src/upstream/doa-recall-shacl.test.ts",
+        "count": 1,
+        "reason": "hasRealDoa false (real DOA_ROOT/expectations not set)"
+      },
+      {
+        "file": "packages/ao-mcp/src/runtime/recall-anomaly-isolated.test.ts",
+        "count": 1,
+        "reason": "realEnv not set"
+      }
+    ],
+    "note": "002 核心测试全部真跑：c02-isolated-preview 5、recall-parquet-adapter 11、recall-tools 10、daily-long-term 7、recall-long-term-routing 4、server-long-term 2、recall-daily-formal 9；未因缺少外部私有夹具跳过任何 002 核心测试"
+  }
+}

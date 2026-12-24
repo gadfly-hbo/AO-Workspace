@@ -1,0 +1,102 @@
+{
+  "contract_id": "domain-data-contract",
+  "version": "1.3.1",
+  "status": "active",
+  "schema_migration": "011",
+  "database_engine": {
+    "type": "duckdb",
+    "version": "1.4.4"
+  },
+  "access": {
+    "read_only": true,
+    "default_row_limit": 100,
+    "max_row_limit": 1000
+  },
+  "assets": [
+    {
+      "asset_id": "fact_member_monthly_active",
+      "table": "fact_member_monthly_active",
+      "domain": "member",
+      "kind": "fact"
+    },
+    {
+      "asset_id": "dim_member_profile",
+      "table": "dim_member_profile",
+      "domain": "member",
+      "kind": "dimension"
+    },
+    {
+      "asset_id": "fact_member_order_line",
+      "table": "fact_member_order_line",
+      "domain": "member",
+      "kind": "fact"
+    },
+    {
+      "asset_id": "shop",
+      "table": "dim_shop",
+      "domain": "shop",
+      "kind": "dimension"
+    },
+    {
+      "asset_id": "product_style",
+      "table": "dim_product",
+      "domain": "product",
+      "kind": "dimension"
+    },
+    {
+      "asset_id": "product_attr_snapshot",
+      "table": "product_attr_snapshot",
+      "domain": "product",
+      "kind": "snapshot"
+    },
+    {
+      "asset_id": "channel_account",
+      "table": "dim_channel_shop_account",
+      "domain": "channel",
+      "kind": "dimension"
+    },
+    {
+      "asset_id": "portrait_context",
+      "table": "portrait_context",
+      "domain": "portrait",
+      "kind": "context"
+    },
+    {
+      "asset_id": "audience_portrait_fact",
+      "table": "audience_portrait_fact",
+      "domain": "portrait",
+      "kind": "fact"
+    }
+  ],
+  "non_public_tables": [],
+  "declared_gaps": [
+    "coupon_redemption",
+    "inventory_availability"
+  ],
+  "member_semantics": {
+    "coverage_snapshot_id": "SNAP-202611-002"
+  },
+  "member_order_semantics": {
+    "grain": "fact_member_order_line 以一条原始 Excel 会员订单商品行一行为一条事实行（member_order_line_id 唯一）；每条进入标准层的行与 ods_member_order_detail 中通过手机号/订单类型/订单时间/必填与数值校验的原始行一一对应，被排除行仅留非公开 ODS 并记质量异常；不静默去重，重复行与订单号＋货号重复保留为源数据事实并计入质量统计。",
+    "member_key_rule": "member_key 严格复用 R11 member_key_rule（同本机盐、同算法、同格式）：member_key = 'mk_' + lower(hex(HMAC-SHA256(salt, 手机号数字 UTF-8)))；盐不进 Git／契约／日志；本资产不写入、不改动 map_member_phone_vault；手机空或非法行只留非公开 ODS，不进标准层并计质量异常。",
+    "amount_rule": "transaction_amount 为源行级「商品实付总金额」的带符号原值（已含优惠分摊与运费）；销售行通常为正值、退货行通常为负值；保留源符号、不四舍五入、不静默修正；按会员／周期直接 SUM(transaction_amount) 即净实付。本口径仅限会员订单事实范围（不覆盖 R1 销售订单全量或其他渠道），且数据与快照发布前不得据此提前解除 AO Fail-Closed。",
+    "refund_rule": "refund_flag 以源「订单类型=退货」为准（标准值 order_type='RETURN'）；refund_amount 仅退货行取 ABS(transaction_amount)，销售行为 NULL；refund_amount 仅供查看，不得与 transaction_amount 相加或重复冲减；销售负金额、退货非负金额等符号异常原样保留并计数披露。本口径仅限会员订单事实范围（不覆盖 R1 销售订单全量或其他渠道），且数据与快照发布前不得据此提前解除 AO Fail-Closed。",
+    "time_rule": "order_date 由 order_time_raw 按 Excel 1899-12-30 纪元严格解析日期，order_month 由 order_date 派生 YYYY-MM；不使用文件名月份冒充订单月；只物化行级事实，月报由 order_date 上卷。",
+    "first_order_date_rule": "有效消费行＝order_type='SALE' 且 order_date 有效；退货行不计入首单；dim_member_profile.first_order_date 保持 R11 权威且不回写；质量结果与快照 manifest 披露最早有效消费日与 first_order_date 的一致／早于／晚于／无档案计数。",
+    "store_join_rule": "service_store_code 按完整原值与 dim_shop.shop_code 精确等值关联，不得按 service_store_name 匹配；未匹配如实计数，不按名称猜配。",
+    "product_join_rule": "product_code 为源商品货号（款级）原值，按完整编码与 dim_product.style_code 精确等值关联，不截断 11／13 位变体、不模糊匹配；源空串转换为 NULL 并计入质量统计。",
+    "coverage_scope": "会员订单源覆盖范围按全量实测声明：参考样本 234,012 行含 TM000001 天猫旗舰店 17,599 行、DY000001 抖音官方旗舰店 14,532 行、DYLK000001 抖音来客官方旗舰店 224 行（合计 13.83%）；2024-01～2026-11 全量入库标准层 52,522,732 行中同三码为 TM000001 3,416,414 行、DY000001 2,443,037 行、DYLK000001 22,407 行（合计 5,881,858 行＝11.20%，均未在 dim_shop 匹配）；标准层按源全量保留，不宣称纯线下；全量覆盖边界以 G0 实测与快照声明为准，下游按该声明使用。",
+    "sales_order_link_rule": "订单编号末 8 位不作为标准键／外键或标准关联约束：样本 107,935 个完整订单编号对应末 8 位 84,439 个，14,198 组末 8 位对应多个完整订单编号（涉及 37,694 单；跨店 14,133 组、跨日 11,629 组）；R1 旧实测命中 85.6% 但仅 7.7% 无歧义且门店一致；该勾稽仅作质量分析候选映射，全量实测后再裁决。",
+    "availability_rule": "SNAP-202611-003 已发布并登记；金额／退款口径仅限会员订单事实范围（不覆盖 R1 销售订单全量或其他渠道）；coupon_redemption、inventory_availability 缺口及会员订单事实范围之外的问题继续 Fail-Closed。",
+    "monthly_boundary_rule": "月度包（文件名匹配 ^\\d{6}(?:会员)?订单_会员订单明细_ 的容器）与补充会员订单包在接续日存在重叠：对任一订单日期，若任一补充包包含该日期，则月度包该日期的全部行不进入入库（ODS 与标准层均跳过，记录跳过计数），仅使用补充包该日数据；2024-01（接续日 2024-01-17）与 2026-01（接续日 2026-01-10）实测月度包当日不完整；2024-01～2026-11 全量 G0 盘点共 35 个接续日、弃用月度包行 1,118,597，源 53,697,110 行、入库 ODS 52,578,513 行。",
+    "extra_protected_fields_note": "coupon_redemption 与 inventory_availability 继续保留在 declared_gaps；本资产不硬造源表不存在的券、库存与齐码字段。",
+    "coverage_snapshot_id": "SNAP-202611-003",
+    "coverage_min_month": "2024-01",
+    "coverage_max_month": "2026-11",
+    "coverage_min_date": "2024-01-01",
+    "coverage_max_date": "2026-11-30",
+    "snapshot_kind": "member_order_fact",
+    "snapshot_export_rule": "会员订单快照包只读不可变：data/snapshots/SNAP-202611-003/ 含 fact_member_order_line.parquet（列白名单为 member_order_line_id、member_key、order_no、order_type、refund_flag、order_date、order_month、service_store_code、service_store_name、product_code、sales_qty、transaction_amount、refund_amount、source_batch_id、source_lineage_json、mapping_version 与导出期派生常量列 snapshot_id；排除 created_at；按 member_order_line_id 升序）、dim_shop.parquet（列白名单与派生 snapshot_id 同 shop_semantics.snapshot_export_rule，按 shop_code 升序）、manifest.json、SHA256SUMS；文件 0444／目录 0555；manifest 登记 snapshot_id、snapshot_kind=member_order_fact、contract_version、coverage_min/max_month、coverage_min/max_date（2024-01-01～2026-11-30）、source_batch_ids、processing_version=member-order-snapshot-v1、quality_result（含 gate.passed 与 totals）、tables（fact_member_order_line／dim_shop 的 file、sha256、bytes、row_count）、dimension_coverage（门店/商品/会员档案/保险箱匹配与未匹配）、dim_shop_coverage、channel_scope（含线上虚拟店实测）与 monthly_boundary（35 个接续日弃 1,118,597 行）；meta_publish_snapshot 以 SNAP-202611-003 行登记 manifest 哈希与 207 项批次/源文件血缘（append-only，不改 SNAP-202611-001/002）；既有快照不可变，后续事实变更须发布新快照。"
+  },
+  "note": "纯合成测试夹具最小契约（仅保留校验必需字段；member_order_semantics 为版本 1.3.1 固定口径对象）"
+}

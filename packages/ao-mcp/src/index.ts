@@ -308,3 +308,107 @@ export type {
   RuntimeStoreEnv,
   RuntimeTraceabilityOptions,
 } from './runtime/deps.js';
+// --- 日常只读候选（G03-WB-01·002 未激活候选）---
+export {
+  DAILY_CANDIDATE_QUALIFICATION_SHA256,
+  HANDOVER_ROOT_ENV,
+  MONTHLY_PACKAGE,
+  MONTHLY_QUALIFICATION_SHA256,
+  MONTHLY_READ_TOOLS,
+  PROPOSED_READ_ONLY_TOOLS,
+  QUALIFICATION_PATH_ENV,
+  SNAPSHOT_ANALYSIS_DISCLOSURE,
+  analysisBasisDisclosure,
+  equalGaps,
+  identityGapFor,
+  loadDailyCandidateProfile,
+  loadMonthlyProfile,
+  monthlyAllowsAction,
+  monthlyAllowsTool,
+} from './upstream/recall-monthly.js';
+export type {
+  AcceptanceProfileBinding,
+  DailyCandidateProfile,
+  MonthlyAnalysisBasis,
+  MonthlyGapPolicy,
+  MonthlyProfile,
+  MonthlyQualificationReceipt,
+  QualificationProfileLoader,
+  RecallQualificationAction,
+} from './upstream/recall-monthly.js';
+export {
+  loadDailyQualificationProfile,
+  loadRuntimeQualificationProfile,
+} from './upstream/recall-daily-formal.js';
+export type { LoadDailyQualificationProfileOptions } from './upstream/recall-daily-formal.js';
+export {
+  RECALL_UPSTREAM_MCP_SERVER_NAME,
+  RECALL_UPSTREAM_MCP_SERVER_VERSION,
+  createRecallDailyUpstreamServer,
+} from './upstream/recall-daily-server.js';
+export type { RecallDailyUpstreamServerOptions } from './upstream/recall-daily-server.js';
+export {
+  AO_RECALL_RUNTIME_DB_PATH_ENV,
+  RECALL_RUNTIME_MCP_SERVER_NAME,
+  RECALL_RUNTIME_MCP_SERVER_VERSION,
+  createRecallDailyRuntimeServer,
+} from './runtime/recall-daily-server.js';
+export type {
+  RecallDailyRuntimeServer,
+  RecallDailyRuntimeServerOptions,
+} from './runtime/recall-daily-server.js';
+
+// --- G03-WB-01·002 A 阶段临时验收入口（专用 bin，不改变日常候选/通用入口）---
+export {
+  RECALL_ACCEPTANCE_RUNTIME_SERVER_NAME,
+  RECALL_ACCEPTANCE_RUNTIME_SERVER_VERSION,
+  assertAcceptancePreviewHealth,
+  assertAcceptanceRuntimeDbAndPaths,
+  createRecallAcceptanceRuntimeServer,
+} from './acceptance/runtime-server.js';
+export type {
+  AcceptanceRuntimePreconditions,
+  RecallAcceptanceRuntimeServer,
+  RecallAcceptanceRuntimeServerOptions,
+} from './acceptance/runtime-server.js';
+export {
+  RECALL_ACCEPTANCE_UPSTREAM_SERVER_NAME,
+  RECALL_ACCEPTANCE_UPSTREAM_SERVER_VERSION,
+  createRecallAcceptanceUpstreamServer,
+} from './acceptance/upstream-server.js';
+export type {
+  RecallAcceptanceUpstreamServer,
+  RecallAcceptanceUpstreamServerOptions,
+} from './acceptance/upstream-server.js';
+export {
+  assertAcceptancePreviewPortEnv,
+  assertAcceptanceSourceEnvPaths,
+  assertNoFormalExportEnv,
+  assertPreviewEnv,
+  assertRuntimeDeliveryEnv,
+  buildAcceptanceProfile,
+  createAcceptanceProfileLoader,
+  verifyAcceptanceSnapshot,
+  verifyAcceptanceSnapshotQuick,
+  verifyAcceptanceSources,
+} from './acceptance/profile.js';
+export type { AcceptanceProfileLoaderOptions } from './acceptance/profile.js';
+
+// --- G03-WB-01/002-C02 方案 A 专用隔离预览入口（未激活，非日常）---
+export {
+  loadC02IsolatedPreviewProfile,
+  loadC02IsolatedPreviewProfileWithContext,
+} from './upstream/recall-c02-preview.js';
+export type {
+  LoadC02IsolatedPreviewProfileOptions,
+  LoadedC02ProfileResult,
+} from './upstream/recall-c02-preview.js';
+export {
+  RECALL_C02_PREVIEW_SERVER_NAME,
+  RECALL_C02_PREVIEW_SERVER_VERSION,
+  createRecallC02PreviewServer,
+} from './c02/preview-server.js';
+export type {
+  RecallC02PreviewServer,
+  RecallC02PreviewServerOptions,
+} from './c02/preview-server.js';

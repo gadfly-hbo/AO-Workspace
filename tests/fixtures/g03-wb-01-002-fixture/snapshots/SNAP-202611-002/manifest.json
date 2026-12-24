@@ -1,0 +1,44 @@
+{
+  "snapshot_id": "SNAP-202611-002",
+  "contract_version": "1.2.2",
+  "processing_version": "member-monthly-snapshot-v2",
+  "coverage_min_month": "2024-01",
+  "coverage_max_month": "2026-11",
+  "status": "published",
+  "published": true,
+  "synthetic": true,
+  "quality_result": {
+    "gate": {
+      "passed": true,
+      "baseline_rate": 0.0002
+    },
+    "reconciliation": {
+      "status": "PASS"
+    },
+    "totals": {
+      "anomaly_rate": 0.001,
+      "dim_rows": 13,
+      "fact_rows": 40
+    }
+  },
+  "tables": {
+    "dim_shop": {
+      "file": "dim_shop.parquet",
+      "bytes": 1213,
+      "sha256": "4e9432b61d5829d75e0351c385c461448c2bc8ff6afaf3ae809309190547d95e"
+    },
+    "dim_member_profile": {
+      "file": "dim_member_profile.parquet",
+      "bytes": 1084,
+      "sha256": "65df87e702f2f7f91121ce1192690b6bbb6dbf02d4fbe4723c6321ced43f59c6"
+    },
+    "fact_member_monthly_active": {
+      "file": "fact_member_monthly_active.parquet",
+      "bytes": 586,
+      "sha256": "b90c83c72c8bcf202a68e57069ed008464c8ae96c012344184a968da6e35fabb"
+    }
+  },
+  "dim_shop_coverage": {
+    "unmatched_distinct_store_codes": 0
+  }
+}
